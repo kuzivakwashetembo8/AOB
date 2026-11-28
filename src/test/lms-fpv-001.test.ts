@@ -52,7 +52,7 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   const presentation=player.split("function setFirstPersonPresentation")[1]?.split("function applyWeaponVisibility")[0]??"";
   expect(player).toContain("function weaponAimGroup():AnimationGroup|null");
   expect(presentation).toContain('if(handItem==="gun")');
-  expect(presentation).toContain('if(handItem==="gun")play(weaponAimGroup(),true,enabled)');
+  expect(presentation).toContain('if(handItem==="gun")play(enabled?firstPersonReadyGroup():weaponAimGroup(),true,enabled)');
   expect(presentation).toContain("firstPersonAiming=false");
   expect(player).toContain("return groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle");
   expect(player).toContain("return groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle");
@@ -72,6 +72,9 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   const runtime=read("src/game/experiments/north-heights-city-8.ts");
   expect(player).toContain("let firstPersonAiming=false");
   expect(player).toContain("function weaponAdsGroup():AnimationGroup|null");
+  expect(player).toContain("function firstPersonReadyGroup():AnimationGroup|null");
+  expect(player).toContain("groups.rifleFirstPersonReady=createCrouchedFireGroup001");
+  expect(player).toContain("groups.rifleFirstPersonWalkReady=createCrouchedFireGroup001");
   expect(player).toContain("setFirstPersonAiming(enabled:boolean)");
   expect(player).toContain("firstPersonActive&&firstPersonAiming");
   expect(runtime).toContain("setReeseFirstPersonAiming(active){actor?.setFirstPersonAiming(active);}");
