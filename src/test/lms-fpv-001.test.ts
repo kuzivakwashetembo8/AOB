@@ -28,6 +28,8 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   const firstPersonBlock=runtime.split("if(firstPerson){")[1]?.split("const computed=")[0]??"";
   expect(firstPersonBlock).toContain("Math.sin(pitch),");
   expect(firstPersonBlock).not.toContain("-Math.sin(pitch)");
+  expect(runtime).toContain("firstPersonCameraActive=firstPerson");
+  expect(runtime).toContain("actor.updateControlled(last,firstPersonCameraActive?yaw:headingYaw");
  });
  it("uses Reese's live skinned arms and the same bone-mounted weapon in first person",()=>{
   const player=read("src/game/character/reese-player-001.ts");
