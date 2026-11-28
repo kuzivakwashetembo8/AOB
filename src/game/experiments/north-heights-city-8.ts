@@ -167,6 +167,7 @@ export async function createNorthHeightsCity8(
   let paused=false,uiBlocked=false,analog={x:0,y:0},keyboardUsed=false;
   let renderLast=0;
   let yaw = 0, pitch = 0, closed = false;
+  let firstPersonCameraActive=false;
   let treeHandle: {dispose:()=>void;update:(camera:Vector3,dt:number)=>void} | null = null;
   let lampHandle:NorthHeightsLampRenderer012|null=null;
   let lampTime:NorthHeightsTime="dusk";
@@ -361,6 +362,7 @@ export async function createNorthHeightsCity8(
       mode==="walk"&&!ridingSedanId&&!machineView&&!paused&&
       !liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin&&
       !liftFrame?.traveling&&!genericLiftFrame?.traveling);
+    firstPersonCameraActive=firstPerson;
     actor?.setFirstPersonPresentation(camera,firstPerson);
     if(firstPerson){
       // Rapier's player position is the capsule centre (.92m above the feet).
@@ -653,7 +655,7 @@ export async function createNorthHeightsCity8(
         }else footstepTravel=0;
         if(result.speed>.07)headingYaw=Math.atan2(forward.x,forward.z);
         if(settings.enableCharacter){
-          actor.updateControlled(last,headingYaw,result.speed,1/60,
+          actor.updateControlled(last,firstPersonCameraActive?yaw:headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
         }else{
           humanoid.root.position.set(last.x,last.y,last.z);
