@@ -52,8 +52,8 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   const presentation=player.split("function setFirstPersonPresentation")[1]?.split("function applyWeaponVisibility")[0]??"";
   expect(player).toContain("function weaponAimGroup():AnimationGroup|null");
   expect(presentation).toContain('if(handItem==="gun")');
-  expect(presentation).toContain("if(enabled)play(weaponAimGroup(),true,true)");
-  expect(presentation).toContain("else play(weaponAimGroup())");
+  expect(presentation).toContain('if(handItem==="gun")play(weaponAimGroup(),true,enabled)');
+  expect(presentation).toContain("firstPersonAiming=false");
   expect(player).toContain("return groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle");
   expect(player).toContain("return groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle");
  });
