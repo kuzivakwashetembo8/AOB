@@ -367,21 +367,8 @@ function NorthHeightsPreview(){
         data-testid="lms-first-person-reticle"
         aria-label={"Aim guide · "+heldItem.toUpperCase()}
         aria-pressed={firstPersonAiming}
-        title="Hold to aim"
-        onPointerDown={event=>{
-          event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
-          setAimGuideActive(true);
-        }}
-        onPointerUp={()=>setAimGuideActive(false)}
-        onPointerCancel={()=>setAimGuideActive(false)}
-        onLostPointerCapture={()=>setAimGuideActive(false)}
-        onKeyDown={event=>{
-          if((event.key===" "||event.key==="Enter")&&!event.repeat){event.preventDefault();setAimGuideActive(true);}
-        }}
-        onKeyUp={event=>{
-          if(event.key===" "||event.key==="Enter"){event.preventDefault();setAimGuideActive(false);}
-        }}
-        onBlur={()=>setAimGuideActive(false)}/>}
+        title={firstPersonAiming?"Return to ready":"Aim down sights"}
+        onClick={()=>setAimGuideActive(!firstPersonAiming)}/>
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
