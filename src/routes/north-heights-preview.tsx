@@ -162,6 +162,14 @@ function NorthHeightsPreview(){
   const firstPersonAvailable=settings.firstPersonShooting&&settings.enableCharacter&&
     heldItem!=="hand"&&mode==="walk"&&!paused&&!vehicle&&!mapOpen&&!machineView&&
     !elevator?.moving&&!buildingLift?.moving;
+  const [firstPersonAiming,setFirstPersonAiming]=useState(false);
+  const setAimGuideActive=(active:boolean)=>{
+    setFirstPersonAiming(active);
+    controller.current?.setReeseFirstPersonAiming(active);
+  };
+  useEffect(()=>{
+    if(!firstPersonAvailable)setAimGuideActive(false);
+  },[firstPersonAvailable]);
   const sedanPassenger=vehicle?.startsWith("Sedan · ")??false;
   const sedanManual=vehicle?.startsWith("Sedan · Manual")??false;
   const send=(command:GameCommand)=>{
@@ -355,8 +363,25 @@ function NorthHeightsPreview(){
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
       {ready&&firstPersonAvailable&&
-       <div className="gtd-first-person-reticle" data-testid="lms-first-person-reticle"
-        role="img" aria-label={heldItem.toUpperCase()+" aiming reticle"}/>}
+       <button type="button" className="gtd-first-person-reticle"
+        data-testid="lms-first-person-reticle"
+        aria-label={"Aim guide · "+heldItem.toUpperCase()}
+        aria-pressed={firstPersonAiming}
+        title="Hold to aim"
+        onPointerDown={event=>{
+          event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
+          setAimGuideActive(true);
+        }}
+        onPointerUp={()=>setAimGuideActive(false)}
+        onPointerCancel={()=>setAimGuideActive(false)}
+        onLostPointerCapture={()=>setAimGuideActive(false)}
+        onKeyDown={event=>{
+          if((event.key===" "||event.key==="Enter")&&!event.repeat){event.preventDefault();setAimGuideActive(true);}
+        }}
+        onKeyUp={event=>{
+          if(event.key===" "||event.key==="Enter"){event.preventDefault();setAimGuideActive(false);}
+        }}
+        onBlur={()=>setAimGuideActive(false)}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
