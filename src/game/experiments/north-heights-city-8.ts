@@ -94,6 +94,7 @@ export interface NorthHeightsInspection {
   reportDianeMission: () => boolean;
   setReeseHandItem:(item:"hand"|"gun")=>void;
   setReeseWeapon:(id:"hand"|"m4a1"|"mpx9"|"p19")=>void;
+  setReeseFirstPersonAiming:(active:boolean)=>void;
   setFinchTalking:(active:boolean)=>void;
   dispose: () => void;
 }
@@ -1006,6 +1007,7 @@ export async function createNorthHeightsCity8(
     reportDianeMission(){return dianeLevel?.report()??false;},
     setReeseHandItem(item){actor?.setHandItem(item);},
     setReeseWeapon(id){actor?.setWeapon(id);},
+    setReeseFirstPersonAiming(active){actor?.setFirstPersonAiming(active);},
     setFinchTalking(active){finchSuite?.setTalking(active);},
     travelFinchElevator(floor){
       if(!finchLobby?.requestTravel(floor)){
