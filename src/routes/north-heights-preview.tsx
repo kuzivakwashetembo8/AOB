@@ -168,7 +168,10 @@ function NorthHeightsPreview(){
     controller.current?.setReeseFirstPersonAiming(active);
   };
   useEffect(()=>{
-    if(!firstPersonAvailable)setAimGuideActive(false);
+    if(!firstPersonAvailable){
+      setFirstPersonAiming(false);
+      controller.current?.setReeseFirstPersonAiming(false);
+    }
   },[firstPersonAvailable]);
   const sedanPassenger=vehicle?.startsWith("Sedan · ")??false;
   const sedanManual=vehicle?.startsWith("Sedan · Manual")??false;
