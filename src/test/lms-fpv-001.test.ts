@@ -59,12 +59,20 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   const route=read("src/routes/north-heights-preview.tsx");
   const css=read("src/styles.css");
   expect(route).toContain('data-testid="lms-first-person-reticle"');
-  expect(route).toContain('settings.firstPersonShooting&&');
-  expect(route).toContain('settings.enableCharacter&&heldItem!=="hand"');
-  expect(route).toContain("!vehicle&&!mapOpen&&!machineView");
-  expect(route).toContain('aria-label={heldItem.toUpperCase()+" aiming reticle"}');
-  expect(css).toContain(".gtd-first-person-reticle");
-  expect(css).toContain("pointer-events:none");
+  expect(route).toContain('aria-label={firstPersonAiming?"Return to ready/hip-fire view":"Aim down sights"}');
+  expect(route).toContain("setReeseFirstPersonAiming(next)");
+  expect(route).toContain("firstPersonAvailable=settings.firstPersonShooting&&settings.enableCharacter");
+  const reticleStyle=css.split(".gtd-first-person-reticle{")[1]?.split("}")[0]??"";
+  expect(reticleStyle).toContain("pointer-events:auto");
+ });
+ it("routes the centered aim guide through a first-person-only ADS state",()=>{
+  const player=read("src/game/character/reese-player-001.ts");
+  const runtime=read("src/game/experiments/north-heights-city-8.ts");
+  expect(player).toContain("let firstPersonAiming=false");
+  expect(player).toContain("function weaponAdsGroup():AnimationGroup|null");
+  expect(player).toContain("setFirstPersonAiming(enabled:boolean)");
+  expect(player).toContain("firstPersonActive&&firstPersonAiming");
+  expect(runtime).toContain("setReeseFirstPersonAiming(active){actor?.setFirstPersonAiming(active);}");
  });
  it("does not expand the existing animation-and-audio-only combat contract",()=>{
   const player=read("src/game/character/reese-player-001.ts");
