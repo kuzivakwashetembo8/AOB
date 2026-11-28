@@ -57,18 +57,21 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   expect(player).toContain("return groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle");
   expect(player).toContain("return groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle");
  });
- it("shows a centered accessible reticle only for an armed first-person on-foot view",()=>{
+ it("uses the existing centered aim guide as a hold-to-aim control",()=>{
   const route=read("src/routes/north-heights-preview.tsx");
   const css=read("src/styles.css");
   expect(route).toContain('data-testid="lms-first-person-reticle"');
-  expect(route).toContain('role="img" aria-label={heldItem.toUpperCase()+" aiming reticle"}');
-  expect(route).not.toContain("setReeseFirstPersonAiming");
+  expect(route).toContain('aria-label={"Aim guide · "+heldItem.toUpperCase()}');
+  expect(route).toContain("onPointerDown=");
+  expect(route).toContain("onPointerUp=");
+  expect(route).toContain("setReeseFirstPersonAiming(active)");
+  expect(route).toContain("aria-pressed={firstPersonAiming}");
   expect(route).toContain("firstPersonAvailable=settings.firstPersonShooting&&settings.enableCharacter");
   expect(route).toContain("firstPersonAvailable=settings.firstPersonShooting&&settings.enableCharacter");
   const reticleStyle=css.split(".gtd-first-person-reticle{")[1]?.split("}")[0]??"";
-  expect(reticleStyle).toContain("pointer-events:none");
+  expect(reticleStyle).toContain("pointer-events:auto");
  });
- it("keeps the ADS runtime hook dormant rather than inventing a new aim control",()=>{
+ it("routes the existing aim guide to first-person ADS without changing Fire/Punch controls",()=>{
   const player=read("src/game/character/reese-player-001.ts");
   const runtime=read("src/game/experiments/north-heights-city-8.ts");
   const route=read("src/routes/north-heights-preview.tsx");
@@ -76,7 +79,9 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   const desktop=read("src/ui/hud/desktop-controls.tsx");
   expect(player).toContain("setFirstPersonAiming(enabled:boolean)");
   expect(runtime).toContain("setReeseFirstPersonAiming(active){actor?.setFirstPersonAiming(active);}");
-  expect(route).not.toContain("setReeseFirstPersonAiming");
+  expect(route).toContain("setReeseFirstPersonAiming(active)");
+  expect(route).toContain("onPointerDown=");
+  expect(route).toContain("onPointerUp=");
   expect(touch).toContain('const actualLabel=action==="combat"?(armed?"Fire pistol":"Punch"):label;');
   expect(desktop).toContain('const actualLabel=action==="combat"?(armed?"Fire pistol":"Punch"):label;');
  });
