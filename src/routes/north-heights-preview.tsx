@@ -368,7 +368,7 @@ function NorthHeightsPreview(){
         aria-label={"Aim guide · "+heldItem.toUpperCase()}
         aria-pressed={firstPersonAiming}
         title={firstPersonAiming?"Return to ready":"Aim down sights"}
-        onClick={()=>setAimGuideActive(!firstPersonAiming)}/>
+        onClick={()=>setAimGuideActive(!firstPersonAiming)}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
