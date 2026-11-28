@@ -67,6 +67,7 @@ function NorthHeightsPreview(){
   const [mode,setMode]=useState<"walk"|"fly">("walk");
   const [machineView,setMachineView]=useState(false);
   const [heldItem,setHeldItem]=useState<"hand"|"m4a1"|"mpx9"|"p19">("hand");
+  const [firstPersonAiming,setFirstPersonAiming]=useState(false);
   const weaponCycle=["hand","m4a1","mpx9","p19"] as const;
   const nextWeapon=()=>weaponCycle[(weaponCycle.indexOf(heldItem)+1)%weaponCycle.length]!;
   const [location,setLocation]=useState("NORTH HEIGHTS // MERIDIAN CITY");
@@ -159,6 +160,15 @@ function NorthHeightsPreview(){
   const failed=/failed|failure|error/i.test(status);
   const touchVisible=coarse&&!(settings.autoHide&&inputMode==="keyboard");
   const desktopVisible=!coarse&&settings.desktopControls;
+  const firstPersonAvailable=settings.firstPersonShooting&&settings.enableCharacter&&
+    heldItem!=="hand"&&mode==="walk"&&!paused&&!vehicle&&!mapOpen&&!machineView&&
+    !elevator?.moving&&!buildingLift?.moving;
+  useEffect(()=>{
+    if(!firstPersonAvailable){
+      setFirstPersonAiming(false);
+      controller.current?.setReeseFirstPersonAiming(false);
+    }
+  },[firstPersonAvailable]);
   const sedanPassenger=vehicle?.startsWith("Sedan · ")??false;
   const sedanManual=vehicle?.startsWith("Sedan · Manual")??false;
   const send=(command:GameCommand)=>{
@@ -351,11 +361,17 @@ function NorthHeightsPreview(){
       </aside>}
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
-      {ready&&!paused&&!vehicle&&!mapOpen&&!machineView&&mode==="walk"&&
-       !elevator?.moving&&!buildingLift?.moving&&settings.firstPersonShooting&&
-       settings.enableCharacter&&heldItem!=="hand"&&
-       <div className="gtd-first-person-reticle" data-testid="lms-first-person-reticle"
-        role="img" aria-label={heldItem.toUpperCase()+" aiming reticle"}/>}
+      {ready&&firstPersonAvailable&&
+       <button type="button" className="gtd-first-person-reticle"
+        data-testid="lms-first-person-reticle"
+        aria-label={firstPersonAiming?"Return to ready/hip-fire view":"Aim down sights"}
+        title={firstPersonAiming?"Return to ready/hip-fire view":"Aim down sights"}
+        aria-pressed={firstPersonAiming}
+        onClick={()=>{
+          const next=!firstPersonAiming;
+          setFirstPersonAiming(next);
+          controller.current?.setReeseFirstPersonAiming(next);
+        }}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
@@ -438,7 +454,9 @@ function NorthHeightsPreview(){
          aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
          title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
          className="gtd-hand-always z-40 flex items-center justify-center border border-white/20 bg-black/55"
-         onClick={()=>{const next=nextWeapon();setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
+         onClick={()=>{const next=nextWeapon();setFirstPersonAiming(false);
+           controller.current?.setReeseFirstPersonAiming(false);
+           setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
          {heldItem==="hand"?<Hand size={18}/>:<Crosshair size={18}/>}
        </Button>}
       {ready&&!settings.hud&&<button type="button" className="absolute top-5 right-5 z-20"
