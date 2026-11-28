@@ -57,13 +57,14 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   expect(player).toContain("return groups.rifleReadyAim??groups.rifleCrouchAimMinimal??groups.rifleAim??groups.rifleIdle??groups.idle");
   expect(player).toContain("return groups.pistolReadyAim??groups.pistolCrouchAimMinimal??groups.pistolAim??groups.idle");
  });
- it("uses the existing centered aim guide as a hold-to-aim control",()=>{
+ it("toggles first-person ADS with a single tap on the existing aim guide",()=>{
   const route=read("src/routes/north-heights-preview.tsx");
   const css=read("src/styles.css");
   expect(route).toContain('data-testid="lms-first-person-reticle"');
   expect(route).toContain('aria-label={"Aim guide · "+heldItem.toUpperCase()}');
-  expect(route).toContain("onPointerDown=");
-  expect(route).toContain("onPointerUp=");
+  expect(route).toContain("onClick={()=>setAimGuideActive(!firstPersonAiming)}");
+  expect(route).toContain('title={firstPersonAiming?"Return to ready":"Aim down sights"}');
+  expect(route).not.toContain("onPointerDown=");
   expect(route).toContain("setReeseFirstPersonAiming(active)");
   expect(route).toContain("aria-pressed={firstPersonAiming}");
   expect(route).toContain("firstPersonAvailable=settings.firstPersonShooting&&settings.enableCharacter");
@@ -80,8 +81,8 @@ describe("LMS-FPV-001 optional first-person shooting view",()=>{
   expect(player).toContain("setFirstPersonAiming(enabled:boolean)");
   expect(runtime).toContain("setReeseFirstPersonAiming(active){actor?.setFirstPersonAiming(active);}");
   expect(route).toContain("setReeseFirstPersonAiming(active)");
-  expect(route).toContain("onPointerDown=");
-  expect(route).toContain("onPointerUp=");
+  expect(route).toContain("onClick={()=>setAimGuideActive(!firstPersonAiming)}");
+  expect(route).not.toContain("onPointerUp=");
   expect(touch).toContain('const actualLabel=action==="combat"?(armed?"Fire pistol":"Punch"):label;');
   expect(desktop).toContain('const actualLabel=action==="combat"?(armed?"Fire pistol":"Punch"):label;');
  });
