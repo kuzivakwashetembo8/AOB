@@ -77,7 +77,10 @@ export function solveReeseCameraArm001(chain:ArmChain,target:Vector3):number {
 export function createReeseFirstPersonArms001(
   scene:Scene,source:AssetContainer,scale:number,
 ){
-  // We must own editable real Mesh geometry. An InstancedMesh cannot have\n  // per-viewmodel indices or an independently animated skeleton.\n  const clone=source.instantiateModelsToScene(name=>"reese-fpv-arms:"+name,true,\n    {doNotInstantiate:true});
+  // We must own editable real Mesh geometry. An InstancedMesh cannot have
+  // per-viewmodel indices or an independently animated skeleton.
+  const clone=source.instantiateModelsToScene(name=>"reese-fpv-arms:"+name,true,
+    {doNotInstantiate:true});
   const root=new TransformNode("reese-fpv-arms-root",scene);
   root.scaling.setAll(scale);
   // The GLB is authored with a ~1.7m standing body. Translate that rig
@@ -93,18 +96,35 @@ export function createReeseFirstPersonArms001(
   const retained:Mesh[]=[];
   const extractionAudit:{name:string;vertices:number;armTriangles:number;reason?:string}[]=[];
   for(const mesh of meshes){
-    if(!(mesh instanceof Mesh)||!mesh.skeleton||!mesh.getTotalVertices()){\n      if(mesh.getTotalVertices()>0)extractionAudit.push({name:mesh.name,vertices:mesh.getTotalVertices(),armTriangles:0,reason:"Not an editable skinned Mesh"});\n      continue;\n    }
+    if(!(mesh instanceof Mesh)||!mesh.skeleton||!mesh.getTotalVertices()){
+      if(mesh.getTotalVertices()>0)extractionAudit.push({name:mesh.name,vertices:mesh.getTotalVertices(),armTriangles:0,reason:"Not an editable skinned Mesh"});
+      continue;
+    }
     const armJoints=new Set<number>();
     for(let i=0;i<mesh.skeleton.bones.length;i++)
       if(armName.test(mesh.skeleton.bones[i]?.name??""))armJoints.add(i);
     const joints=mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
     const weights=mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
     const indices=mesh.getIndices();
-    if(!indices||!joints||!weights){\n      extractionAudit.push({name:mesh.name,vertices:mesh.getTotalVertices(),armTriangles:0,reason:"Missing indexed skin geometry"});\n      mesh.setEnabled(false);continue;\n    }\n    const filtered=reeseArmTriangles001(indices,joints,weights,armJoints);\n    extractionAudit.push({name:mesh.name,vertices:mesh.getTotalVertices(),armTriangles:filtered.length/3});\n    if(!filtered.length){mesh.setEnabled(false);continue;}
+    if(!indices||!joints||!weights){
+      extractionAudit.push({name:mesh.name,vertices:mesh.getTotalVertices(),armTriangles:0,reason:"Missing indexed skin geometry"});
+      mesh.setEnabled(false);continue;
+    }
+    const filtered=reeseArmTriangles001(indices,joints,weights,armJoints);
+    extractionAudit.push({name:mesh.name,vertices:mesh.getTotalVertices(),armTriangles:filtered.length/3});
+    if(!filtered.length){mesh.setEnabled(false);continue;}
     // Cloned source meshes may share a geometry object with the world actor.
     // Isolate it before replacing triangle indices, so third person is unchanged.
     mesh.makeGeometryUnique();
-    mesh.setIndices(filtered);\n    // GLB source materials/meshes may inherit hidden state from the asset\n    // container. Only the extracted arm triangles are ever activated.\n    mesh.isVisible=true;mesh.visibility=1;mesh.setEnabled(true);\n    mesh.alwaysSelectAsActiveMesh=true;\n    mesh.isPickable=false;\n    mesh.checkCollisions=false;\n    retained.push(mesh);\n    triangles+=filtered.length/3;
+    mesh.setIndices(filtered);
+    // GLB source materials/meshes may inherit hidden state from the asset
+    // container. Only the extracted arm triangles are ever activated.
+    mesh.isVisible=true;mesh.visibility=1;mesh.setEnabled(true);
+    mesh.alwaysSelectAsActiveMesh=true;
+    mesh.isPickable=false;
+    mesh.checkCollisions=false;
+    retained.push(mesh);
+    triangles+=filtered.length/3;
   }
   const bones=clone.skeletons.flatMap(s=>s.bones);
   const reference=retained[0]??null;
@@ -116,11 +136,24 @@ export function createReeseFirstPersonArms001(
     return shoulder&&elbow&&hand&&mesh?{shoulder,elbow,hand,mesh}:null;
   };
   const right=chain("Right"),left=chain("Left");
-  if(!triangles||!right||!left){\n    console.error("[FPV-HANDS-001] Failed real-mesh extraction",\n      {triangles,retained:retained.length,extractionAudit,\n       bones:bones.map(b=>b.name)});\n    clone.dispose();root.dispose();\n    throw new Error("FPV-HANDS-001: Reese skinned arm extraction failed");\n  }\n  console.info("[FPV-HANDS-001] Extracted real skinned arm geometry",\n    {triangles,meshCount:retained.length,extractionAudit});
+  if(!triangles||!right||!left){
+    console.error("[FPV-HANDS-001] Failed real-mesh extraction",
+      {triangles,retained:retained.length,extractionAudit,
+       bones:bones.map(b=>b.name)});
+    clone.dispose();root.dispose();
+    throw new Error("FPV-HANDS-001: Reese skinned arm extraction failed");
+  }
+  console.info("[FPV-HANDS-001] Extracted real skinned arm geometry",
+    {triangles,meshCount:retained.length,extractionAudit});
   const rightArm:ArmChain=right,leftArm:ArmChain=left;
   let active:AnimationGroup|null=null;
   let mounted:TransformNode|null=null;
-  let reported=false;\n  let pendingWeapon:TransformNode|null=null;\n  let pendingId:ReeseWeaponId001|null=null;\n  let observedFrames=0;\n  let gripResidualR=Infinity,gripResidualL=Infinity;\n  const clips=clone.animationGroups;
+  let reported=false;
+  let pendingWeapon:TransformNode|null=null;
+  let pendingId:ReeseWeaponId001|null=null;
+  let observedFrames=0;
+  let gripResidualR=Infinity,gripResidualL=Infinity;
+  const clips=clone.animationGroups;
   function setAnimation(id:ReeseWeaponId001|null,aiming:boolean){
     if(!id||!mounted){active?.stop();active=null;return;}
     const names=id==="p19"
@@ -133,7 +166,15 @@ export function createReeseFirstPersonArms001(
     active?.stop();active=next;
     active?.start(true);
   }
-  function attach(parent:TransformNode|null){\n    if(parent===mounted)return;\n    mounted=parent;root.parent=parent;\n    root.setEnabled(!!parent);\n    if(!parent){\n      pendingWeapon=null;pendingId=null;active?.stop();active=null;\n      reported=false;observedFrames=0;\n    }\n  }
+  function attach(parent:TransformNode|null){
+    if(parent===mounted)return;
+    mounted=parent;root.parent=parent;
+    root.setEnabled(!!parent);
+    if(!parent){
+      pendingWeapon=null;pendingId=null;active?.stop();active=null;
+      reported=false;observedFrames=0;
+    }
+  }
   function update(
     weapon:TransformNode|null,id:ReeseWeaponId001|null,aiming:boolean,
   ){
@@ -184,6 +225,12 @@ export function createReeseFirstPersonArms001(
   });
   root.setEnabled(false);
   return {
-    attach,update,dispose(){\n      attach(null);scene.onBeforeRenderObservable.remove(renderObserver);\n      clone.dispose();root.dispose();\n    },\n    get triangleCount(){return triangles;},\n    get visibleMeshCount(){return retained.filter(m=>m.isEnabled()&&m.isVisible&&m.visibility>0).length;},\n    get gripErrors(){return {right:gripResidualR,left:gripResidualL};},
+    attach,update,dispose(){
+      attach(null);scene.onBeforeRenderObservable.remove(renderObserver);
+      clone.dispose();root.dispose();
+    },
+    get triangleCount(){return triangles;},
+    get visibleMeshCount(){return retained.filter(m=>m.isEnabled()&&m.isVisible&&m.visibility>0).length;},
+    get gripErrors(){return {right:gripResidualR,left:gripResidualL};},
   };
 }
