@@ -83,9 +83,14 @@ export function createReeseFirstPersonArms001(
     {doNotInstantiate:true});
   const root=new TransformNode("reese-fpv-arms-root",scene);
   root.scaling.setAll(scale);
-  // The GLB is authored with a ~1.7m standing body. Translate that rig
-  // behind/below the optical center before solving toward the weapon.
-  root.position.set(0,-1.58,-.18);
+  // Audited Reese.glb has a 2.19 m source height, so the game's 1.78 m
+  // fit scale puts the arm origins at ~0.81 of their exported coordinates.
+  // Facing the rig down the camera's +Z axis brings RightArm to screen-right.
+  // A +Z shoulder origin is necessary: the previous -0.18 m offset put the
+  // rifle's forward grip beyond the 0.52 m scaled shoulder-to-wrist reach.
+  // Keep the shoulder seams low while allowing both hands to reach ready/ADS.
+  root.rotation.y=Math.PI;
+  root.position.set(.19,-1.75,.53);
   for(const node of clone.rootNodes)node.parent=root;
   const meshes=new Set<AbstractMesh>();
   for(const node of clone.rootNodes){
