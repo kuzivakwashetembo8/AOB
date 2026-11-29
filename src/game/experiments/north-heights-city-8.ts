@@ -94,7 +94,7 @@ export interface NorthHeightsInspection {
   reportDianeMission: () => boolean;
   setReeseHandItem:(item:"hand"|"gun")=>void;
   setReeseWeapon:(id:"hand"|"m4a1"|"mpx9"|"p19")=>void;
-  setReeseFirstPersonAiming:(active:boolean)=>void;
+  setReeseAiming:(active:boolean)=>void;
   setFinchTalking:(active:boolean)=>void;
   dispose: () => void;
 }
@@ -168,6 +168,8 @@ export async function createNorthHeightsCity8(
   let renderLast=0;
   let yaw = 0, pitch = 0, closed = false;
   let firstPersonCameraActive=false;
+  let reeseAiming=false;
+  let savedFirstPersonOrbit={yaw:Math.PI,pitch:0};
   let treeHandle: {dispose:()=>void;update:(camera:Vector3,dt:number)=>void} | null = null;
   let lampHandle:NorthHeightsLampRenderer012|null=null;
   let lampTime:NorthHeightsTime="dusk";
@@ -362,8 +364,19 @@ export async function createNorthHeightsCity8(
       mode==="walk"&&!ridingSedanId&&!machineView&&!paused&&
       !liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin&&
       !liftFrame?.traveling&&!genericLiftFrame?.traveling);
+    if(firstPerson&&!firstPersonCameraActive){
+      // First-person starts along Reese's current heading, not the old orbit.
+      savedFirstPersonOrbit={yaw,pitch};
+      yaw=headingYaw;
+    }else if(!firstPerson&&firstPersonCameraActive){
+      // Preserve the last first-person facing while restoring the third-person orbit.
+      headingYaw=yaw;
+      yaw=savedFirstPersonOrbit.yaw;
+      pitch=savedFirstPersonOrbit.pitch;
+    }
     firstPersonCameraActive=firstPerson;
     actor?.setFirstPersonPresentation(camera,firstPerson);
+    actor?.setAimDirection(yaw,pitch);
     if(firstPerson){
       // Rapier's player position is the capsule centre (.92m above the feet).
       // Reese is 1.78m tall; +.68m places the camera near the measured eye line.
@@ -655,7 +668,7 @@ export async function createNorthHeightsCity8(
         }else footstepTravel=0;
         if(result.speed>.07)headingYaw=Math.atan2(forward.x,forward.z);
         if(settings.enableCharacter){
-          actor.updateControlled(last,firstPersonCameraActive?yaw:headingYaw,result.speed,1/60,
+          actor.updateControlled(last,(firstPersonCameraActive||reeseAiming)?yaw:headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
         }else{
           humanoid.root.position.set(last.x,last.y,last.z);
@@ -952,6 +965,8 @@ export async function createNorthHeightsCity8(
       paused=value;
       vehicleAudio.setPaused(value);
       if(value){
+        reeseAiming=false;
+        actor?.setAiming(false);
         actor?.clearCombatFX();
         actor?.setFirstPersonPresentation(camera,false);
         if(walk&&!ridingSedanId&&!machineView)setCameraAt(walk.physics.playerPosition());
@@ -960,6 +975,7 @@ export async function createNorthHeightsCity8(
       else {renderLast=0;trafficAccumulator=0;engine.resize();}
     },
     reset() {
+      reeseAiming=false;actor?.setAiming(false);
       machineView=false;onMachineModeChange?.(false);
       if(ridingSedanId){
         if(traffic?.isManualDriving(ridingSedanId)){
@@ -1009,7 +1025,14 @@ export async function createNorthHeightsCity8(
     reportDianeMission(){return dianeLevel?.report()??false;},
     setReeseHandItem(item){actor?.setHandItem(item);},
     setReeseWeapon(id){actor?.setWeapon(id);},
-    setReeseFirstPersonAiming(active){actor?.setFirstPersonAiming(active);},
+    setReeseAiming(active){
+      const wasAiming=reeseAiming;
+      reeseAiming=Boolean(active)&&Boolean(actor?.handItem==="gun")&&
+        mode==="walk"&&!ridingSedanId&&!machineView&&!paused;
+      actor?.setAiming(reeseAiming);
+      if(wasAiming&&!reeseAiming&&!firstPersonCameraActive)headingYaw=yaw;
+      if(!firstPersonCameraActive&&reeseAiming)headingYaw=yaw;
+    },
     setFinchTalking(active){finchSuite?.setTalking(active);},
     travelFinchElevator(floor){
       if(!finchLobby?.requestTravel(floor)){

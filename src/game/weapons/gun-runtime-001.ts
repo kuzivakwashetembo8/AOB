@@ -18,14 +18,18 @@ export type ReeseWeaponId001 = "m4a1" | "mpx9" | "p19";
  * uses +Z as forward, so aim its +Z toward character-back.
  */
 export function solveReeseWeaponMountRotation001(
- mountWorld: import('@babylonjs/core').Matrix, characterForward: Vector3,
+ mountWorld: import('@babylonjs/core').Matrix, muzzleForward: Vector3,
+ muzzleUp: Vector3 = Vector3.Up(),
 ): Quaternion {
  const inverseMount = mountWorld.clone();
  inverseMount.invert();
- const localBack = Vector3.TransformNormal(characterForward, inverseMount).normalize();
- const rawUp = Vector3.TransformNormal(Vector3.Up(), inverseMount).normalize();
+ // Procedural source muzzle is local -Z; Babylon's LH look rotation aligns
+ // local +Z, so point +Z opposite the requested bore direction.
+ const localBack = Vector3.TransformNormal(muzzleForward.scale(-1), inverseMount).normalize();
+ const rawUp = Vector3.TransformNormal(muzzleUp, inverseMount).normalize();
  const localUp = rawUp.subtract(localBack.scale(Vector3.Dot(rawUp, localBack))).normalize();
- if (localBack.lengthSquared() < 0.99 || localUp.lengthSquared() < 0.99) throw new Error('LMS weapon mount basis is degenerate');
+ if (localBack.lengthSquared() < 0.99 || localUp.lengthSquared() < 0.99)
+  throw new Error('LMS weapon aim basis is degenerate');
  return Quaternion.FromLookDirectionLH(localBack, localUp);
 }
 
