@@ -6,9 +6,10 @@
  * No duplicate weapon model is created.
  */
 import {
-  AbstractMesh, AnimationGroup, Bone, Mesh, Quaternion, Space, TransformNode,
-  Vector3, VertexBuffer, type AssetContainer, type Camera, type Scene,
+  AbstractMesh, AnimationGroup, Bone, Mesh, Quaternion, TransformNode,
+  Vector3, VertexBuffer, type AssetContainer, type Scene,
 } from "@babylonjs/core";
+import { Space } from "@babylonjs/core/Maths/math.axis";
 import type { ReeseWeaponId001 } from "../weapons/gun-runtime-001";
 
 const armName = /(?:shoulder|forearm|arm|hand|thumb|index|middle|ring|pinky)/i;
@@ -35,7 +36,7 @@ export function reeseArmTriangles001(
   for(let i=0;i+2<indices.length;i+=3){
     const a=Number(indices[i]),b=Number(indices[i+1]),c=Number(indices[i+2]);
     if(a===b||a===c||b===c)continue;
-    if(affinity[a]>=threshold&&affinity[b]>=threshold&&affinity[c]>=threshold)
+    if((affinity[a]??0)>=threshold&&(affinity[b]??0)>=threshold&&(affinity[c]??0)>=threshold)
       result.push(a,b,c);
   }
   return result;
@@ -93,7 +94,7 @@ export function createReeseFirstPersonArms001(
     if(!(mesh instanceof Mesh)||!mesh.skeleton||!mesh.getTotalVertices())continue;
     const armJoints=new Set<number>();
     for(let i=0;i<mesh.skeleton.bones.length;i++)
-      if(armName.test(mesh.skeleton.bones[i].name))armJoints.add(i);
+      if(armName.test(mesh.skeleton.bones[i]?.name??""))armJoints.add(i);
     const joints=mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
     const weights=mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
     const indices=mesh.getIndices();
@@ -154,7 +155,7 @@ export function createReeseFirstPersonArms001(
       const values=weapon.metadata?.[key] as number[]|null|undefined;
       return values&&values.length>=3
         ?Vector3.TransformCoordinates(
-          new Vector3(values[0],values[1],values[2]),weapon.getWorldMatrix())
+          new Vector3(values[0]??0,values[1]??0,values[2]??0),weapon.getWorldMatrix())
         :null;
     };
     const rightGrip=grip("gripR"),leftGrip=grip("gripL");
