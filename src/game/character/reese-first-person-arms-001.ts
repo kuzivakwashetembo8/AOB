@@ -1,0 +1,179 @@
+/**
+ * FPV-HANDS-001: camera-space Reese arms, extracted from the owner's skinned GLB.
+ *
+ * The cloned model is only a source of actual arm triangles, textures, bones
+ * and animation tracks. Its torso, head and legs never enter the render path.
+ * No duplicate weapon model is created.
+ */
+import {
+  AbstractMesh, AnimationGroup, Bone, Mesh, Quaternion, Space, TransformNode,
+  Vector3, VertexBuffer, type AssetContainer, type Camera, type Scene,
+} from "@babylonjs/core";
+import type { ReeseWeaponId001 } from "../weapons/gun-runtime-001";
+
+const armName = /(?:shoulder|forearm|arm|hand|thumb|index|middle|ring|pinky)/i;
+const nameKey = (s:string) => s.toLowerCase().replace(/[^a-z0-9]/g,"");
+
+/** Preserve only complete triangles dominated by the arm/hand joints. */
+export function reeseArmTriangles001(
+  indices: ArrayLike<number>, joints: ArrayLike<number>, weights: ArrayLike<number>,
+  armJoints: ReadonlySet<number>, threshold=.48,
+): number[] {
+  const affinity:number[]=[];
+  for(let v=0;v<Math.floor(joints.length/4);v++){
+    let total=0,arm=0;
+    for(let k=0;k<4;k++){
+      const joint=Number(joints[v*4+k]);
+      const weight=Number(weights[v*4+k]);
+      if(!Number.isFinite(weight)||weight<=0)continue;
+      total+=weight;
+      if(armJoints.has(joint))arm+=weight;
+    }
+    affinity.push(total>0?arm/total:0);
+  }
+  const result:number[]=[];
+  for(let i=0;i+2<indices.length;i+=3){
+    const a=Number(indices[i]),b=Number(indices[i+1]),c=Number(indices[i+2]);
+    if(a===b||a===c||b===c)continue;
+    if(affinity[a]>=threshold&&affinity[b]>=threshold&&affinity[c]>=threshold)
+      result.push(a,b,c);
+  }
+  return result;
+}
+
+type ArmChain = { shoulder:Bone; elbow:Bone; hand:Bone; mesh:AbstractMesh };
+
+/**
+ * CCD adjusts only the cloned first-person arm bones, never the world actor.
+ * World-space targets come from the existing authoritative weapon's grip nodes.
+ */
+export function solveReeseCameraArm001(chain:ArmChain,target:Vector3):number {
+  const {shoulder,elbow,hand,mesh}=chain;
+  mesh.computeWorldMatrix(true);
+  for(let iteration=0;iteration<8;iteration++){
+    const wrist=hand.getAbsolutePosition(mesh);
+    if(Vector3.DistanceSquared(wrist,target)<.0001)break;
+    for(const joint of [elbow,shoulder]){
+      const pivot=joint.getAbsolutePosition(mesh);
+      const from=hand.getAbsolutePosition(mesh).subtract(pivot);
+      const to=target.subtract(pivot);
+      const fromLength=from.length(),toLength=to.length();
+      if(fromLength<1e-5||toLength<1e-5)continue;
+      from.scaleInPlace(1/fromLength);to.scaleInPlace(1/toLength);
+      const dot=Math.max(-1,Math.min(1,Vector3.Dot(from,to)));
+      const axis=Vector3.Cross(from,to);
+      if(axis.lengthSquared()<1e-9)continue;
+      axis.normalize();
+      const angle=Math.min(.35,Math.acos(dot));
+      const delta=Quaternion.RotationAxis(axis,angle);
+      const existing=joint.getRotationQuaternion(Space.WORLD,mesh)??Quaternion.Identity();
+      joint.setRotationQuaternion(delta.multiply(existing),Space.WORLD,mesh);
+    }
+  }
+  return Vector3.Distance(hand.getAbsolutePosition(mesh),target);
+}
+
+export function createReeseFirstPersonArms001(
+  scene:Scene,source:AssetContainer,scale:number,
+){
+  const clone=source.instantiateModelsToScene(name=>"reese-fpv-arms:"+name,true);
+  const root=new TransformNode("reese-fpv-arms-root",scene);
+  root.scaling.setAll(scale);
+  // The GLB is authored with a ~1.7m standing body. Translate that rig
+  // behind/below the optical center before solving toward the weapon.
+  root.position.set(0,-1.58,-.18);
+  for(const node of clone.rootNodes)node.parent=root;
+  const meshes=new Set<AbstractMesh>();
+  for(const node of clone.rootNodes){
+    if(node instanceof AbstractMesh)meshes.add(node);
+    for(const mesh of node.getChildMeshes(false))meshes.add(mesh);
+  }
+  let triangles=0;
+  for(const mesh of meshes){
+    if(!(mesh instanceof Mesh)||!mesh.skeleton||!mesh.getTotalVertices())continue;
+    const armJoints=new Set<number>();
+    for(let i=0;i<mesh.skeleton.bones.length;i++)
+      if(armName.test(mesh.skeleton.bones[i].name))armJoints.add(i);
+    const joints=mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
+    const weights=mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
+    const indices=mesh.getIndices();
+    if(!indices||!joints||!weights){mesh.setEnabled(false);continue;}
+    const filtered=reeseArmTriangles001(indices,joints,weights,armJoints);
+    if(!filtered.length){mesh.setEnabled(false);continue;}
+    // Cloned source meshes may share a geometry object with the world actor.
+    // Isolate it before replacing triangle indices, so third person is unchanged.
+    mesh.makeGeometryUnique();
+    mesh.setIndices(filtered);
+    mesh.isPickable=false;
+    mesh.checkCollisions=false;
+    triangles+=filtered.length/3;
+  }
+  const bones=clone.skeletons.flatMap(s=>s.bones);
+  const reference=[...meshes].find(mesh=>
+    mesh.getTotalVertices()>0 && !!mesh.skeleton && mesh.isEnabled());
+  const chain=(side:"Left"|"Right"):ArmChain|null=>{
+    if(!reference)return null;
+    const pick=(part:string)=>bones.find(b=>nameKey(b.name)===nameKey(side+part));
+    const shoulder=pick("Arm"),elbow=pick("ForeArm"),hand=pick("Hand");
+    const mesh=[...meshes].find(m=>m.skeleton===hand?.getSkeleton()&&m.isEnabled());
+    return shoulder&&elbow&&hand&&mesh?{shoulder,elbow,hand,mesh}:null;
+  };
+  const right=chain("Right"),left=chain("Left");
+  if(!triangles||!right||!left){
+    clone.dispose();root.dispose();
+    throw new Error("FPV-HANDS-001: Reese skinned arm extraction failed");
+  }
+  let active:AnimationGroup|null=null;
+  let mounted:TransformNode|null=null;
+  let reported=false;
+  const clips=clone.animationGroups;
+  function setAnimation(id:ReeseWeaponId001|null,aiming:boolean){
+    if(!id||!mounted){active?.stop();active=null;return;}
+    const names=id==="p19"
+      ?["pistol_aim","Pistol aim"]
+      :aiming?["rifle_aim","Rifle aim idle"]
+      :["rifle_idle","Rifle idle (low ready)","rifle_aim","Rifle aim idle"];
+    const next=names.map(name=>clips.find(c=>nameKey(c.name)===nameKey(name)))
+      .find((c):c is AnimationGroup=>!!c)??null;
+    if(next===active)return;
+    active?.stop();active=next;
+    active?.start(true);
+  }
+  function attach(parent:TransformNode|null){
+    mounted=parent;root.parent=parent;
+    root.setEnabled(!!parent);
+    if(!parent){active?.stop();active=null;reported=false;}
+  }
+  function update(
+    weapon:TransformNode|null,id:ReeseWeaponId001|null,aiming:boolean,
+  ){
+    setAnimation(id,aiming);
+    if(!weapon||!mounted||!id)return;
+    weapon.computeWorldMatrix(true);
+    const grip=(key:"gripR"|"gripL"):Vector3|null=>{
+      const values=weapon.metadata?.[key] as number[]|null|undefined;
+      return values&&values.length>=3
+        ?Vector3.TransformCoordinates(
+          new Vector3(values[0],values[1],values[2]),weapon.getWorldMatrix())
+        :null;
+    };
+    const rightGrip=grip("gripR"),leftGrip=grip("gripL");
+    if(rightGrip){
+      const rightError=solveReeseCameraArm001(right,rightGrip);
+      const leftError=leftGrip?solveReeseCameraArm001(left,leftGrip):0;
+      if(!reported){
+        console.info("[FPV-HANDS-001] Initial arm grip alignment",{
+          weapon:id,rightError,leftError,triangles,
+        });
+        reported=true;
+      }
+    }
+  }
+  root.setEnabled(false);
+  return {
+    attach,update,dispose(){
+      attach(null);clone.dispose();root.dispose();
+    },
+    get triangleCount(){return triangles;},
+  };
+}
