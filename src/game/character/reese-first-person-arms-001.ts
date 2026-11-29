@@ -114,7 +114,7 @@ export function createReeseFirstPersonArms001(
     mesh.getTotalVertices()>0 && !!mesh.skeleton && mesh.isEnabled());
   const chain=(side:"Left"|"Right"):ArmChain|null=>{
     if(!reference)return null;
-    const pick=(part:string)=>bones.find(b=>nameKey(b.name)===nameKey(side+part));
+    const pick=(part:string)=>bones.find(b=>nameKey(b.name).endsWith(nameKey(side+part)));
     const shoulder=pick("Arm"),elbow=pick("ForeArm"),hand=pick("Hand");
     const mesh=[...meshes].find(m=>m.skeleton===hand?.getSkeleton()&&m.isEnabled());
     return shoulder&&elbow&&hand&&mesh?{shoulder,elbow,hand,mesh}:null;
@@ -134,7 +134,7 @@ export function createReeseFirstPersonArms001(
       ?["pistol_aim","Pistol aim"]
       :aiming?["rifle_aim","Rifle aim idle"]
       :["rifle_idle","Rifle idle (low ready)","rifle_aim","Rifle aim idle"];
-    const next=names.map(name=>clips.find(c=>nameKey(c.name)===nameKey(name)))
+    const next=names.map(name=>clips.find(c=>nameKey(c.name).endsWith(nameKey(name))))
       .find((c):c is AnimationGroup=>!!c)??null;
     if(next===active)return;
     active?.stop();active=next;
