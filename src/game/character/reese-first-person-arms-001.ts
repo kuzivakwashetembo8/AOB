@@ -90,7 +90,7 @@ export function createReeseFirstPersonArms001(
   // rifle's forward grip beyond the 0.52 m scaled shoulder-to-wrist reach.
   // Keep the shoulder seams low while allowing both hands to reach ready/ADS.
   root.rotation.y=Math.PI;
-  root.position.set(.19,-1.75,.53);
+  root.position.set(.175,-1.75,.50);
   for(const node of clone.rootNodes)node.parent=root;
   const meshes=new Set<AbstractMesh>();
   for(const node of clone.rootNodes){
