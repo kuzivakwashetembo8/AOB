@@ -1,8 +1,8 @@
 # FPV-AIM-002 — First-Person Camera, Weapon Alignment and Unified Aim Guide
 **Date:** 2026-11-29  
 **Target branch:** `feat/optional-first-person-shooting-view`  
-**Planning status:** Awaiting owner approval  
-**Implementation status:** Not started — this document is the only authorised change in this phase
+**Planning status:** Owner approved — 2026-11-29  
+**Implementation status:** In progress — runtime implementation commit `d9e9e0a47e7a07d09892929e9d892fa42013c470`; visual/automated verification pending
 
 ## 1. Objective
 
@@ -83,6 +83,21 @@ File: `src/ui/hud/touch-controls.tsx`
 - Do not add a second touch aim action. The existing central aim-guide control is the interaction to extend across camera modes.
 
 ### 3.4 Weapon runtime and firing authority
+### 3.5 WP-01 result — authoritative firing-path audit
+
+**Finding: no authoritative weapon hit/projectile path exists in this branch.**
+
+The current accepted shot path is presentation-only:
+
+- `src/game/character/reese-player-001.ts` resolves the authored muzzle point, selects the firing animation/overlay and emits muzzle light. `triggerCombat()` is explicitly documented as animation-and-audio-only.
+- The character shot handler accepts a weapon ID only. It does not carry a muzzle origin or bore direction.
+- `src/game/experiments/north-heights-city-8.ts` registers the callback to start/stop automatic-fire audio or play the pistol shoot cue.
+- The existing combat regression tests and prior combat decisions explicitly exclude raycasts, hit detection, damage, ammunition and projectiles. No authoritative hit resolver or projectile owner was found in the branch tree/code search.
+
+**Scope decision:** this implementation does not add damage, hit detection, ammo or projectiles and does not create a parallel combat authority. The new weapon solver aligns the authored local -Z bore to the shared 3D aim basis, but the live shot remains animation/audio/muzzle presentation only. Therefore the acceptance item requiring a real shot trajectory is **blocked**, not passed.
+
+**Smallest owner-reviewable follow-up:** approve a separate combat-foundation work package defining one authoritative hitscan contract backed by the existing Rapier world and a target/damage interface. Its shot input should be a single immutable solution containing weapon ID, transformed muzzle origin and transformed bore direction; the resolver should own range/filtering and apply at most one hit/damage result per accepted shot. Do not implement that resolver as part of this FPV presentation patch without its own approved scope.
+
 
 File: `src/game/weapons/gun-runtime-001.ts`
 
@@ -248,15 +263,15 @@ Every result must be recorded as **passed**, **failed** or **not run**, with pre
 
 | File | Planned responsibility |
 |---|---|
-| `src/game/experiments/north-heights-city-8.ts` | First-person entry yaw seeding, shared yaw/facing, camera aim vector, controller API, shot firing-solution integration |
-| `src/game/character/reese-player-001.ts` | Camera-mode-agnostic aim state, full 3D weapon orientation, ready/ADS presentation, muzzle/bore solution, shot callback contract |
-| `src/game/weapons/gun-runtime-001.ts` | Reusable weapon basis/forward-vector solver and landmark helpers; preserve local axis contract |
-| `src/routes/north-heights-preview.tsx` | Armed aim-guide visibility and unified toggle state in first-/third-person |
+| `src/game/experiments/north-heights-city-8.ts` | First-person entry yaw seeding, saved third-person orbit restoration, shared yaw/facing and unified aim controller API |
+| `src/game/character/reese-player-001.ts` | Camera-mode-agnostic aim state, full 3D weapon orientation and ready/ADS presentation on the existing Reese rig |
+| `src/game/weapons/gun-runtime-001.ts` | Full 3D weapon basis solver using the authored local -Z muzzle axis and camera-up vector |
+| `src/routes/north-heights-preview.tsx` | Armed aim-guide visibility and unified toggle state in first-/third-person, independent of the FP camera preference |
 | `src/game/core/types.ts` | Only if the established command/controller contract needs a typed aim or firing-solution event; avoid adding redundant input actions |
 | Authoritative combat/hit/projectile source (TBD by WP-01) | Consume muzzle origin and bore direction using existing damage/impact authority |
 | Existing relevant test files (TBD by repository audit) | Unit, integration and regression coverage |
 
-No file in this inventory is authorised for runtime editing until this plan is approved. The test paths and authoritative hit-system path must be confirmed from the branch before implementation; they are deliberately not guessed here.
+Implementation approval was received on 2026-11-29. The branch audit confirmed the test path `src/test/lms-fpv-001.test.ts`; the authoritative hit-system path does not exist and is recorded in WP-01 above.
 
 ## 7. Risks and mitigations
 
@@ -298,4 +313,34 @@ No file in this inventory is authorised for runtime editing until this plan is a
 5. Do not claim visual verification until the required manual checks have actually been run and recorded.
 6. If the WP-01 audit proves the authoritative projectile/hit path is absent, report the exact gap and pause that portion for owner direction; do not invent a parallel combat authority.
 
-**Current decision requested:** review and approve or amend this plan. No runtime implementation has been performed.
+## 10. Implementation checkpoint — 2026-11-29
+
+**Implementation commit:** `d9e9e0a47e7a07d09892929e9d892fa42013c470`
+
+**Runtime files changed**
+- `src/game/experiments/north-heights-city-8.ts`: first-person entry now seeds yaw from Reese's current heading; exit restores the saved third-person orbit while retaining the last first-person character heading. First-person and third-person aiming share the same yaw authority while aiming.
+- `src/game/weapons/gun-runtime-001.ts`: weapon orientation solver now accepts a full 3D muzzle-forward vector and a stable up vector; it accounts for the authored local -Z bore axis.
+- `src/game/character/reese-player-001.ts`: replaced first-person-only ADS state with one camera-mode-independent aiming state; added full 3D camera aim basis; applies ADS/ready clips in both camera modes while retaining the existing hand-mounted weapon and Reese rig.
+- `src/routes/north-heights-preview.tsx`: existing aim guide is now available whenever armed in eligible on-foot play, regardless of selected camera mode. POV changes clear ADS; no new aim button or touch action was added.
+- `src/test/lms-fpv-001.test.ts`: replaced FP-only assertions with shared-aim/camera-transition contracts and a numerical near-vertical local -Z bore-alignment test.
+
+**Verification state**
+- GitHub confirms the implementation commit is on the target feature branch and all five changed files were fetched back successfully.
+- GitHub reported no commit status checks and no associated workflow runs. Automated tests/build have **not been run**.
+- Manual visual QA has **not been run**. First-person framing, support-hand contact at high pitch, and third-person ADS appearance remain unverified.
+- No Vercel preview was created or opened. Implementation approval did not include preview authorization.
+- No merge or production deployment was performed.
+
+**Remaining gates**
+1. Run the automated test suite and production build after preview/build authorization or in an approved non-deploying CI environment.
+2. Perform the documented desktop/touch visual matrix in a preview after explicit preview authorization.
+3. Keep actual muzzle-origin/bore-direction hit resolution blocked pending a separate approved combat-foundation scope, as described in WP-01.
+
+## 11. Delivery and authorisation boundaries
+
+1. Implementation was explicitly approved on 2026-11-29 and is in progress on the existing feature branch.
+2. This approval does not authorize a Vercel preview. Preview must be separately requested or explicitly included in a later instruction.
+3. Do not merge, promote or production-deploy without explicit owner approval.
+4. Do not claim visual verification until the required manual checks have actually been run and recorded.
+5. WP-01 confirmed that the authoritative hit/projectile path is absent. The live shot-trajectory portion remains blocked; do not invent a parallel combat authority.
+6. Do not mark the feature complete until automated verification and the required visual QA are recorded, and the shot-authority scope decision is resolved.
