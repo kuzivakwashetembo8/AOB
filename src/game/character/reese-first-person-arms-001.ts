@@ -50,10 +50,54 @@ type ArmChain = { shoulder:Bone; elbow:Bone; hand:Bone; mesh:AbstractMesh };
  */
 export function solveReeseCameraArm001(chain:ArmChain,target:Vector3):number {
   const {shoulder,elbow,hand,mesh}=chain;
+  // The glTF loader links bones to TransformNodes. The skeleton copies the
+  // linked nodes back into its bone matrices during prepare(), so bone-only
+  // rotations are lost at GPU skinning time. Always solve the linked nodes
+  // themselves when the imported rig supplies them.
+  const shoulderNode=shoulder.getTransformNode();
+  const elbowNode=elbow.getTransformNode();
+  const handNode=hand.getTransformNode();
+  if(shoulderNode&&elbowNode&&handNode){
+    for(let iteration=0;iteration<18;iteration++){
+      handNode.computeWorldMatrix(true);
+      if(Vector3.DistanceSquared(handNode.getAbsolutePosition(),target)<.000025)break;
+      for(const joint of [elbowNode,shoulderNode]){
+        joint.computeWorldMatrix(true);
+        handNode.computeWorldMatrix(true);
+        const pivot=joint.getAbsolutePosition().clone();
+        const from=handNode.getAbsolutePosition().subtract(pivot);
+        const to=target.subtract(pivot);
+        const fromLength=from.length(),toLength=to.length();
+        if(fromLength<1e-6||toLength<1e-6)continue;
+        from.scaleInPlace(1/fromLength);to.scaleInPlace(1/toLength);
+        const dot=Math.max(-1,Math.min(1,Vector3.Dot(from,to)));
+        const axis=Vector3.Cross(from,to);
+        if(axis.lengthSquared()<1e-10)continue;
+        axis.normalize();
+        // The correction axis is computed in world space, but a linked
+        // TransformNode's rotationQuaternion is LOCAL to its parent.
+        const parent=joint.parent;
+        const parentAxis=parent
+          ?Vector3.TransformNormal(axis,parent.computeWorldMatrix(true).clone().invert())
+          :axis;
+        if(parentAxis.lengthSquared()<1e-10)continue;
+        parentAxis.normalize();
+        const angle=Math.min(.45,Math.acos(dot));
+        const prior=joint.rotationQuaternion
+          ??Quaternion.FromEulerVector(joint.rotation);
+        joint.rotationQuaternion=Quaternion.RotationAxis(parentAxis,angle)
+          .multiply(prior).normalize();
+        joint.computeWorldMatrix(true);
+      }
+    }
+    handNode.computeWorldMatrix(true);
+    return Vector3.Distance(handNode.getAbsolutePosition(),target);
+  }
+  // Non-glTF skeletons can have no linked nodes. Preserve this secondary
+  // path for procedural/test rigs, never as the imported Reese path.
   mesh.computeWorldMatrix(true);
   for(let iteration=0;iteration<8;iteration++){
-    const wrist=hand.getAbsolutePosition(mesh);
-    if(Vector3.DistanceSquared(wrist,target)<.0001)break;
+    if(Vector3.DistanceSquared(hand.getAbsolutePosition(mesh),target)<.0001)break;
     for(const joint of [elbow,shoulder]){
       const pivot=joint.getAbsolutePosition(mesh);
       const from=hand.getAbsolutePosition(mesh).subtract(pivot);
@@ -66,9 +110,9 @@ export function solveReeseCameraArm001(chain:ArmChain,target:Vector3):number {
       if(axis.lengthSquared()<1e-9)continue;
       axis.normalize();
       const angle=Math.min(.35,Math.acos(dot));
-      const delta=Quaternion.RotationAxis(axis,angle);
       const existing=joint.getRotationQuaternion(Space.WORLD,mesh)??Quaternion.Identity();
-      joint.setRotationQuaternion(delta.multiply(existing),Space.WORLD,mesh);
+      joint.setRotationQuaternion(
+        Quaternion.RotationAxis(axis,angle).multiply(existing),Space.WORLD,mesh);
     }
   }
   return Vector3.Distance(hand.getAbsolutePosition(mesh),target);
