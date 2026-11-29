@@ -33,3 +33,24 @@ Root cause remains unverified. Investigate arm mesh creation and retained triang
 ### Disposition
 
 Visual failure count for this feature: 1. Documentation only at this checkpoint. No corrective runtime changes, manual preview request, merge, production deployment or DDD decommission authorized by this log. Retain the branch for investigation. Await owner direction before corrective work.
+
+
+## Corrective engineering candidate — 2026-11-29 (not a visual test)
+
+**Owner authorization:** Correction approved after the first failed visual acceptance. The recorded failure count remains **1** until a newly rendered candidate is actually inspected.
+
+### Verified problems and changes
+
+1. The extraction logic assumed an editable `Mesh` and previously supplied no mesh-level retained-triangle audit. It now explicitly requests real cloned geometry (`doNotInstantiate:true`), logs per-mesh triangle retention and requires both skinned arm chains. Merely creating an `AssetContainer` clone was not proof of arm rendering.
+2. A retained mesh can inherit hidden/inactive flags. The extracted skinned meshes are explicitly enabled, visible and selected for rendering; non-arm geometry is still disabled, and cloned geometry is isolated from the world actor.
+3. The old camera-space rig origin `(0,-1.58,-.18)` puts the source-model arm/shoulder joints behind the forward-positioned weapon grip targets. The supplied `Reese.glb` has a mesh height of approximately 2.19 source units, scaled to 1.78 game metres. Arm bone translations place upper-arm joints at approximately ±0.233 source X, Y=1.788; forearm and hand offsets yield about 0.636 source units total reach (roughly 0.52 game metres). The previous relative placement makes some ready/ADS wrist targets unreachable. The candidate uses 180° yaw and origin `(0.175,-1.75,0.50)` to bring the shoulder anchors within the target envelope without moving the weapon, while preserving offscreen shoulder entry.
+4. The authored GLB animation groups can overwrite arm IK if IK executes before the engine evaluates animation for that frame. Target alignment has been moved to a Babylon pre-render observer so wrist solving happens after the animation update and before drawing.
+5. Added a Babylon NullEngine integration test that constructs a genuine indexed skinned mesh and bone chains, asserts triangle filtering and camera-space activation, exercises `gripR`/`gripL` through the render observer, and checks detach/dispose. This is stronger than source-string assertions, but is not equivalent to browser/GPU visual acceptance.
+6. On-screen witness logging now includes the extracted triangle count, active mesh count, wrist/grip positions and residuals after animation/render staging. A residual above 0.15m after 30 active frames is logged as an error. Browser-side diagnostics are needed to validate that these witnesses reflect an actual draw.
+
+### Remaining gates
+
+- Confirm TypeScript compilation and the new NullEngine test in CI/preview build.
+- Capture actual client-side render and verify arm silhouettes enter from the bottom of the screen, both visible hands contact the weapon, and no torso/arm extraction seams are visible.
+- Verify M4A1, MPX-9 and P-19 at ready and ADS, weapon changes and third-person return.
+- Never count a passed build or server HTTP response as a visual pass. The branch remains unmerged.
