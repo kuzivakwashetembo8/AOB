@@ -14,8 +14,8 @@ import { buildPistol } from "./source/models/pistol.js";
 export type ReeseWeaponId001 = "m4a1" | "mpx9" | "p19";
 /**
  * Solve weapon-root rotation in the attached hand mount's local frame.
- * Source weapon forward is -Z and its top is +Y. Babylon LH look rotation
- * uses +Z as forward, so aim its +Z toward character-back.
+ * Source weapon forward is -Z and its top is +Y. Babylon's LH look-direction
+ * quaternion maps the weapon's local -Z forward axis to the supplied direction.
  */
 export function solveReeseWeaponMountRotation001(
  mountWorld: import('@babylonjs/core').Matrix, muzzleForward: Vector3,
@@ -23,14 +23,14 @@ export function solveReeseWeaponMountRotation001(
 ): Quaternion {
  const inverseMount = mountWorld.clone();
  inverseMount.invert();
- // Procedural source muzzle is local -Z; Babylon's LH look rotation aligns
- // local +Z, so point +Z opposite the requested bore direction.
- const localBack = Vector3.TransformNormal(muzzleForward.scale(-1), inverseMount).normalize();
+ // FromLookDirectionLH uses the weapon's local -Z forward convention here;
+ // transform the requested bore direction into mount-local space unchanged.
+ const localForward = Vector3.TransformNormal(muzzleForward, inverseMount).normalize();
  const rawUp = Vector3.TransformNormal(muzzleUp, inverseMount).normalize();
- const localUp = rawUp.subtract(localBack.scale(Vector3.Dot(rawUp, localBack))).normalize();
- if (localBack.lengthSquared() < 0.99 || localUp.lengthSquared() < 0.99)
+ const localUp = rawUp.subtract(localForward.scale(Vector3.Dot(rawUp, localForward))).normalize();
+ if (localForward.lengthSquared() < 0.99 || localUp.lengthSquared() < 0.99)
   throw new Error('LMS weapon aim basis is degenerate');
- return Quaternion.FromLookDirectionLH(localBack, localUp);
+ return Quaternion.FromLookDirectionLH(localForward, localUp);
 }
 
 /** Root offset that brings an authored weapon-local grip point to its parent origin. */
