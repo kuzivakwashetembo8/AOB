@@ -124,6 +124,7 @@ export function createReeseFirstPersonArms001(
     clone.dispose();root.dispose();
     throw new Error("FPV-HANDS-001: Reese skinned arm extraction failed");
   }
+  const rightArm:ArmChain=right,leftArm:ArmChain=left;
   let active:AnimationGroup|null=null;
   let mounted:TransformNode|null=null;
   let reported=false;
@@ -160,8 +161,8 @@ export function createReeseFirstPersonArms001(
     };
     const rightGrip=grip("gripR"),leftGrip=grip("gripL");
     if(rightGrip){
-      const rightError=solveReeseCameraArm001(right,rightGrip);
-      const leftError=leftGrip?solveReeseCameraArm001(left,leftGrip):0;
+      const rightError=solveReeseCameraArm001(rightArm,rightGrip);
+      const leftError=leftGrip?solveReeseCameraArm001(leftArm,leftGrip):0;
       if(!reported){
         console.info("[FPV-HANDS-001] Initial arm grip alignment",{
           weapon:id,rightError,leftError,triangles,
