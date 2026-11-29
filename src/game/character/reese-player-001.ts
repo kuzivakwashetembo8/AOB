@@ -323,13 +323,13 @@ export function createReesePlayer001(scene:Scene,
    ?groups.rifleAim??weaponAimGroup()
    :groups.pistolAim??weaponAimGroup();
  }
- /** The authored rifle low-ready clip is the first-person hip-fire baseline. */
+ /** First-person long guns stay in a raised, camera-aligned shoulder-ready pose. */
  function firstPersonReadyGroup():AnimationGroup|null{
   if(handItem!=="gun")return null;
   if(reeseIsLongGun001(selectedWeapon)){
    if(currentGait==="walk")
-    return groups.rifleFirstPersonWalkReady??groups.rifleWalk??groups.rifleFirstPersonReady??weaponAimGroup();
-   return groups.rifleFirstPersonReady??weaponAimGroup();
+    return groups.rifleWalkAim??groups.rifleFirstPersonWalkReady??groups.rifleWalk??groups.rifleFirstPersonReady??weaponAimGroup();
+   return groups.rifleReadyAim??groups.rifleFirstPersonReady??weaponAimGroup();
   }
   // The current P-19 GLB has no separate low-ready clip; retain its authored
   // pistol-ready pose until a distinct pistol hip-fire pose is available.
@@ -405,8 +405,8 @@ export function createReesePlayer001(scene:Scene,
   // Only the upper body is replaced with the accepted weapon-ready animation.
   groups.rifleReadyAim=createCrouchedFireGroup001(scene,"reese-rifle-ready-aim",groups.idle,groups.rifleAim,groups.idle,groups.rifleAim?.to,1);
   groups.pistolReadyAim=createCrouchedFireGroup001(scene,"reese-pistol-ready-aim",groups.idle,groups.pistolAim,groups.idle,groups.pistolAim?.to,1);
-  // First-person hip-fire uses the authored Rifle idle (low ready) upper-body
-  // pose, while ADS uses the separate Rifle aim idle clip.
+  // First-person presentation uses the raised rifle-aim upper-body pose so
+  // the complete firearm remains visible; ADS retains the authored rifle aim clip.
   groups.rifleFirstPersonReady=createCrouchedFireGroup001(scene,"reese-rifle-first-person-ready",groups.idle,groups.rifleIdle,groups.idle,groups.rifleIdle?.to,1);
   groups.rifleFirstPersonWalkReady=createCrouchedFireGroup001(scene,"reese-rifle-first-person-walk-ready",groups.walk,groups.rifleIdle,groups.idle,groups.rifleIdle?.to,1);
   groups.rifleCrouchWalkMinimal=createCrouchedFireGroup001(scene,"reese-rifle-crouch-walk-minimal",groups.rifleCrouchWalk,groups.rifleWalk,groups.idle,groups.rifleWalk?.to,.12);
@@ -934,8 +934,8 @@ export function createReesePlayer001(scene:Scene,
      :firstPersonActive
       ?currentRunning?(groups[key]??groups.rifleRun)
        :currentGait==="walk"
-        ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleFirstPersonWalkReady)??groups.rifleFirstPersonReady??groups.rifleWalk
-        :(lowCrouch?groups.rifleCrouchAimMinimal:groups.rifleFirstPersonReady)??groups.rifleIdle??weaponAimGroup()
+        ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleWalkAim)??groups.rifleFirstPersonWalkReady??groups.rifleFirstPersonReady??groups.rifleWalk
+        :(lowCrouch?groups.rifleCrouchAimMinimal:groups.rifleReadyAim)??groups.rifleFirstPersonReady??groups.rifleIdle??weaponAimGroup()
       :currentRunning?(groups[key]??groups.rifleRun):
        currentGait==="walk"
         ?(lowCrouch?groups.rifleCrouchWalk:groups.rifleWalkAim)??groups.rifleWalk
