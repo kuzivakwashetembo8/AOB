@@ -4,6 +4,7 @@ import {resolve} from "node:path";
 import {Matrix,Vector3} from "@babylonjs/core";
 import {defaults} from "../ui/menus/settings-state";
 import {solveReeseWeaponMountRotation001} from "../game/weapons/gun-runtime-001";
+import {northHeightsPointerPitchDelta} from "../game/input/north-heights-pointer-look";
 
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
 
@@ -58,6 +59,19 @@ describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
   expect(route).toContain("onClick={()=>setAimGuideActive(!aiming)}");
   expect(route).toContain("aria-pressed={aiming}");
   expect(route).toContain("setReeseAiming(active)");
+ });
+
+ it("maps vertical pointer drags naturally and preserves invert-Y as a vertical-only override",()=>{
+  const gain=.01;
+  expect(northHeightsPointerPitchDelta(-10,gain,false)).toBeCloseTo(.1);
+  expect(northHeightsPointerPitchDelta(10,gain,false)).toBeCloseTo(-.1);
+  expect(northHeightsPointerPitchDelta(-10,gain,true)).toBeCloseTo(-.1);
+  expect(northHeightsPointerPitchDelta(10,gain,true)).toBeCloseTo(.1);
+  expect(northHeightsPointerPitchDelta(Number.NaN,gain,false)).toBe(0);
+  expect(northHeightsPointerPitchDelta(10,Number.NaN,false)).toBe(0);
+  const runtime=read("src/game/experiments/north-heights-city-8.ts");
+  expect(runtime).toContain("yaw += dx*gain");
+  expect(runtime).toContain("northHeightsPointerPitchDelta(dy,gain,settings.invertY)");
  });
  it("solves the authored local -Z muzzle bore to a near-vertical 3D aim direction",()=>{
   const yaw=.73,pitch=1.54;
