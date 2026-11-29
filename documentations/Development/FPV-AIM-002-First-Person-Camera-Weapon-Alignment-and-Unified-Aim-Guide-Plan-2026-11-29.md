@@ -337,3 +337,16 @@ Implementation approval was received on 2026-11-29. The branch audit confirmed t
 3. Keep actual muzzle-origin/bore-direction hit resolution blocked pending a separate approved combat-foundation scope, as described in WP-01.
 
 
+
+
+## 11. Failed preview diagnosis and corrective patch — 2026-11-29
+
+**Failed preview:** `dpl_gGRJv3MZW2F6bmGHhpfJGBwudF6c`  
+**Failed commit:** `c9ee626755223db2a25eb794e8dfa914b24a8215`  
+**Failure stage:** Vitest; the production build command did not run because the test command exited non-zero.
+
+The preview reported 829 passing tests and 4 failing tests across 2 files. Three failures were in `src/test/lms-gun-hand-equip-001.test.ts` and one was in `src/test/lms-fpv-001.test.ts`. All four exposed the same sign error: the weapon mount solver negated the requested bore direction before passing it to Babylon's `Quaternion.FromLookDirectionLH`. The resulting transformed local -Z bore pointed opposite the expected character/camera forward vector, including at near-vertical pitch.
+
+**Correction committed:** `488e2da7fa47f42cfab3f4c0a7a95145ffb5d069` (`fix(weapons): correct LH weapon bore direction`). The solver now transforms the requested muzzle-forward vector into mount-local space without negating it, then builds the orthogonal up basis against that same forward vector. Existing coordinate-contract and near-vertical tests remain unchanged so they continue to enforce the intended axis mapping rather than weakening the assertions.
+
+**Verification state after correction:** source was fetched back from the feature branch to verify the updated solver. The focused tests and full suite have not yet been rerun. A new preview deployment is authorized by the owner and will be used to execute the repository's deployment test/build pipeline. Manual visual QA remains pending until the preview reaches READY. No merge or production deployment is authorized.
