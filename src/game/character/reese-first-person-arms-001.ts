@@ -76,7 +76,7 @@ export function solveReeseCameraArm001(chain:ArmChain,target:Vector3):number {
         axis.normalize();
         // The correction axis is computed in world space, but a linked
         // TransformNode's rotationQuaternion is LOCAL to its parent.
-        const parent=joint.parent;
+        const parent=joint.parent as TransformNode|null;
         const parentAxis=parent
           ?Vector3.TransformNormal(axis,parent.computeWorldMatrix(true).clone().invert())
           :axis;
@@ -258,8 +258,10 @@ export function createReeseFirstPersonArms001(
         enabledMeshes:visible.length,viewmodelEnabled:root.isEnabled(),
         camera:camera?.name??null,
         rightError:gripResidualR,leftError:gripResidualL,
-        rightWrist:rightArm.hand.getAbsolutePosition(rightArm.mesh).asArray(),
-        leftWrist:leftArm.hand.getAbsolutePosition(leftArm.mesh).asArray(),
+        rightWrist:(rightArm.hand.getTransformNode()?.getAbsolutePosition()
+          ??rightArm.hand.getAbsolutePosition(rightArm.mesh)).asArray(),
+        leftWrist:(leftArm.hand.getTransformNode()?.getAbsolutePosition()
+          ??leftArm.hand.getAbsolutePosition(leftArm.mesh)).asArray(),
         rightGrip:rightGrip.asArray(),leftGrip:leftGrip?.asArray()??null,
       };
       console.info("[FPV-HANDS-001] Live pre-render arm witness",diagnostics);
