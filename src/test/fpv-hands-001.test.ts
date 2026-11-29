@@ -2,10 +2,10 @@ import {describe,expect,it} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {
- Bone,Matrix,Mesh,NullEngine,Scene,Skeleton,TransformNode,Vector3,VertexBuffer,
+ Bone,Matrix,Mesh,NullEngine,Quaternion,Scene,Skeleton,TransformNode,Vector3,VertexBuffer,
  type AssetContainer,
 } from "@babylonjs/core";
-import {createReeseFirstPersonArms001,reeseArmTriangles001}
+import {createReeseFirstPersonArms001,reeseArmTriangles001,solveReeseCameraArm001}
  from "../game/character/reese-first-person-arms-001";
 
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
@@ -100,6 +100,50 @@ describe("FPV-HANDS-001 actual Babylon mesh/skin integration",()=>{
    arms.dispose();
    expect(disposed).toBe(true);
    weapon.dispose();cameraSpace.dispose();
+  }finally{scene.dispose();engine.dispose();}
+ });
+});
+
+describe("FPV-HANDS-001 linked glTF bone grip solver",()=>{
+ it("moves linked arm nodes and GPU skinning source toward an actual weapon grip",()=>{
+  const engine=new NullEngine();
+  const scene=new Scene(engine);
+  try{
+   const skeleton=new Skeleton("linked-test-skeleton","linked-test-skeleton",scene);
+   const shoulder=new Bone("RightArm",skeleton,null,Matrix.Identity());
+   const elbow=new Bone("RightForeArm",skeleton,shoulder,Matrix.Translation(0,-.25,-.08));
+   const hand=new Bone("RightHand",skeleton,elbow,Matrix.Translation(0,-.25,-.1));
+   const root=new TransformNode("viewmodel-root",scene);
+   root.position.set(.1,-.4,.1);
+   const shoulderNode=new TransformNode("RightArm-node",scene);
+   shoulderNode.position.set(.2,-.25,.55);shoulderNode.parent=root;
+   const elbowNode=new TransformNode("RightForeArm-node",scene);
+   elbowNode.position.set(0,-.25,-.08);elbowNode.parent=shoulderNode;
+   const handNode=new TransformNode("RightHand-node",scene);
+   handNode.position.set(0,-.25,-.1);handNode.parent=elbowNode;
+   shoulderNode.rotationQuaternion=Quaternion.Identity();
+   elbowNode.rotationQuaternion=Quaternion.Identity();
+   handNode.rotationQuaternion=Quaternion.Identity();
+   shoulder.linkTransformNode(shoulderNode);
+   elbow.linkTransformNode(elbowNode);
+   hand.linkTransformNode(handNode);
+   const mesh=new Mesh("actual-skinned-mesh",scene);mesh.skeleton=skeleton;
+   handNode.computeWorldMatrix(true);
+   const target=new Vector3(.18,-.83,.23);
+   const before=Vector3.Distance(handNode.getAbsolutePosition(),target);
+   const result=solveReeseCameraArm001({shoulder,elbow,hand,mesh},target);
+   handNode.computeWorldMatrix(true);
+   const after=Vector3.Distance(handNode.getAbsolutePosition(),target);
+   expect(before).toBeGreaterThan(.15);
+   expect(after).toBeLessThan(before*.5);
+   expect(result).toBeCloseTo(after,5);
+   expect(shoulderNode.rotationQuaternion!.equals(Quaternion.Identity())).toBe(false);
+   // Skeleton.prepare must retain the linked node pose instead of reverting it.
+   skeleton.prepare();
+   handNode.computeWorldMatrix(true);
+   expect(Vector3.Distance(handNode.getAbsolutePosition(),target)).toBeCloseTo(after,5);
+   // No source actor or weapon root was rotated/reparented by this solver.
+   expect(root.rotationQuaternion).toBeNull();
   }finally{scene.dispose();engine.dispose();}
  });
 });
