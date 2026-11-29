@@ -87,7 +87,7 @@ describe("FPV-HANDS-001 actual Babylon mesh/skin integration",()=>{
    const cameraSpace=new TransformNode("camera-space",scene);
    arms.attach(cameraSpace);
    expect(arms.visibleMeshCount).toBe(1);
-   expect(mesh.getIndices()).toEqual([0,1,2,3,4,5]);
+   expect(Array.from(mesh.getIndices()??[])).toEqual([0,1,2,3,4,5]);
    const weapon=new TransformNode("single-existing-weapon",scene);
    weapon.parent=cameraSpace;
    weapon.metadata={gripR:[.15,-.34,.12],gripL:[-.15,-.34,.12]};
