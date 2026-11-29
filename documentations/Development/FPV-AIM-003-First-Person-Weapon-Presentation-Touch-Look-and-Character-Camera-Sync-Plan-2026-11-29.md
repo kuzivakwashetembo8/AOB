@@ -320,3 +320,25 @@ A passing build alone is insufficient. No merge, production deployment, or claim
 This document is the technical plan for owner review. It authorizes documentation of the requested requirements and future camera-sync setting only.
 
 **No runtime files have been changed for FPV-AIM-003.** Implementation, preview deployment and merge require their respective explicit approvals. The existing branch remains unmerged and unacceptable for merge until the owner reviews the corrective work and accepts its visual results.
+
+
+---
+
+## 8. Corrective execution checkpoint — 2026-11-29
+
+**Owner authorization:** Patch the rejected vertical-look behaviour and create a new Vercel preview. This authorization is limited to the vertical pointer-look defect; it does not authorize the camera-relative weapon presentation work package or the future character-camera synchronization setting.
+
+### WP-01 implementation
+
+- Root cause confirmed in `src/game/experiments/north-heights-city-8.ts`: screen-space `clientY` increases downward, while positive camera pitch points upward. The previous expression added the downward delta to pitch, reversing the natural mapping.
+- Added `src/game/input/north-heights-pointer-look.ts` with a finite-safe `northHeightsPointerPitchDelta` mapping. Default drag-up now produces positive pitch and drag-down produces negative pitch. `invertY` reverses only the vertical mapping.
+- Routed the existing desktop/touch pointer handler through the helper. Horizontal yaw accumulation and both sensitivity paths are unchanged; existing pitch clamping remains unchanged.
+- Added deterministic coverage for both vertical directions, both invert-Y states, non-finite input handling, and preservation of horizontal yaw mapping.
+
+### Verification and release boundary
+
+- Automated verification: pending preview build/test output.
+- Manual preview verification: pending; specifically test drag-up/down and left/right with invert-Y disabled and enabled, on desktop pointer and touch input.
+- WP-02 first-person camera-relative weapon presentation remains outstanding and is not addressed by this patch.
+- WP-05 character-camera synchronization remains documentation-only.
+- Branch remains **unaccepted for merge** until all applicable FPV-AIM-003 acceptance criteria pass and the owner visually accepts the result.
