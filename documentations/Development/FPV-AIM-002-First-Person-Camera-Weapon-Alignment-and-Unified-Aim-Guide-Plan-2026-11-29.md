@@ -111,7 +111,7 @@ Files: `src/game/experiments/north-heights-city-8.ts`, `src/game/character/reese
 - The character combat implementation tracks shot cadence, animation and muzzle FX; its public shot callback receives a weapon ID only.
 - Before implementation changes firing direction, trace the repository's authoritative damage/hit/projectile path and establish whether one exists for these weapons. The inspected character callback is not that authority. If no authoritative shot simulation exists, document that as a concrete integration gap and propose the smallest owner-reviewable extension; do not claim a real trajectory is fixed by rotating a mesh or reticle.
 
-### 3.5 Relevant existing documentation
+### 3.6 Relevant existing documentation
 
 - `documentations/Combat-Issues/COMBAT-003-First-Person-Weapon-Viewmodel-and-Aiming.md`
 - `documentations/Development/GTD-LMS-FPV-001-Optional-First-Person-Shooting-View-Comprehensive-Technical-Implementation-Plan-2026-11-21.md`
@@ -306,12 +306,12 @@ Implementation approval was received on 2026-11-29. The branch audit confirmed t
 
 ## 9. Delivery and authorisation boundaries
 
-1. This commit is documentation only and records the proposed implementation.
-2. After the owner reviews this document, implementation requires explicit approval.
-3. Implementation approval does not authorise a Vercel preview. Preview must be separately requested or explicitly included in the implementation instruction.
-4. Do not merge, promote or production-deploy without explicit owner approval.
-5. Do not claim visual verification until the required manual checks have actually been run and recorded.
-6. If the WP-01 audit proves the authoritative projectile/hit path is absent, report the exact gap and pause that portion for owner direction; do not invent a parallel combat authority.
+1. Implementation was explicitly approved on 2026-11-29 and is in progress on the existing feature branch.
+2. This approval does not authorize a Vercel preview. Preview must be separately requested or explicitly included in a later instruction.
+3. Do not merge, promote or production-deploy without explicit owner approval.
+4. Do not claim visual verification until the required manual checks have actually been run and recorded.
+5. WP-01 confirmed that the authoritative hit/projectile path is absent. The live shot-trajectory portion remains blocked; do not invent a parallel combat authority.
+6. Do not mark the feature complete until automated verification and the required visual QA are recorded, and the shot-authority scope decision is resolved.
 
 ## 10. Implementation checkpoint — 2026-11-29
 
@@ -336,11 +336,4 @@ Implementation approval was received on 2026-11-29. The branch audit confirmed t
 2. Perform the documented desktop/touch visual matrix in a preview after explicit preview authorization.
 3. Keep actual muzzle-origin/bore-direction hit resolution blocked pending a separate approved combat-foundation scope, as described in WP-01.
 
-## 11. Delivery and authorisation boundaries
 
-1. Implementation was explicitly approved on 2026-11-29 and is in progress on the existing feature branch.
-2. This approval does not authorize a Vercel preview. Preview must be separately requested or explicitly included in a later instruction.
-3. Do not merge, promote or production-deploy without explicit owner approval.
-4. Do not claim visual verification until the required manual checks have actually been run and recorded.
-5. WP-01 confirmed that the authoritative hit/projectile path is absent. The live shot-trajectory portion remains blocked; do not invent a parallel combat authority.
-6. Do not mark the feature complete until automated verification and the required visual QA are recorded, and the shot-authority scope decision is resolved.
