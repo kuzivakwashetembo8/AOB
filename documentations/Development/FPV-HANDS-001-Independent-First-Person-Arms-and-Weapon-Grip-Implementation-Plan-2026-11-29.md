@@ -181,3 +181,20 @@ Stop and report if the asset audit reveals that preserving the existing arm geom
 - **Feature branch:** Not created.
 - **Runtime code:** Unchanged.
 - **Preview/deployment:** Not authorized.
+
+
+## 9. Implementation progress — asset audit gate blocked
+
+**Implementation authorization received:** 2026-11-29.  
+**Feature branch created:** `feature/fpv-hands-001-independent-first-person-arms`.  
+**Base:** `main` at `7efc55691a6a351901d6cc5afb39c240e8a1caf7`.
+
+The runtime source audit reconfirmed that the first-person mount is camera-parented while Reese's original skinned body and hand bones remain in character space. The existing weapon is reparented between camera and character mounts, and the weapon metadata exposes the required grip landmarks.
+
+**Hard gate:** The plan requires inspection of the actual runtime GLB mesh primitives, skin bindings, joint indices/weights, skeleton hierarchy and animation targets before selecting an arm extraction strategy. The GitHub connector can retrieve UTF-8 source files, but it cannot return binary GLB content. A binary fetch through the repository fetch endpoint is rejected as non-UTF-8; the file-content endpoint's base64 response for the GLB is empty. Consequently, the actual mesh/skeleton partition cannot be verified from the available repository access.
+
+No runtime code has been changed. Implementing an extraction path without this evidence risks producing invisible arms, malformed skinning, or a duplicate full-body actor—the exact failure modes the plan's asset-audit gate is intended to prevent.
+
+**Required unblock:** Provide the runtime GLB (`public/GLBs/Reese (1).glb`) as a conversation attachment, or provide an asset-audit export containing mesh/primitive names, skeleton and bone hierarchy, skin joint/weight attributes, and animation channel target names. Once available, continue from step 1 of the implementation sequence on this branch.
+
+**Current status:** Branch created; implementation paused at the mandatory asset-audit gate; no preview or deployment authorized.
