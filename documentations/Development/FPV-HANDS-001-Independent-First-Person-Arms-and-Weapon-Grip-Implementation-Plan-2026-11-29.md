@@ -198,3 +198,18 @@ No runtime code has been changed. Implementing an extraction path without this e
 **Required unblock:** Provide the runtime GLB (`public/GLBs/Reese (1).glb`) as a conversation attachment, or provide an asset-audit export containing mesh/primitive names, skeleton and bone hierarchy, skin joint/weight attributes, and animation channel target names. Once available, continue from step 1 of the implementation sequence on this branch.
 
 **Current status:** Branch created; implementation paused at the mandatory asset-audit gate; no preview or deployment authorized.
+
+
+## Implementation checkpoint — 2026-11-29
+
+**Authorization:** Owner explicitly authorized implementation, and subsequently authorized preview *only after there is meaningful gameplay presentation to review*. Merge and production deployment remain prohibited.
+
+**Canonical asset change:** The owner supplied `Reese.glb`, now committed at `public/GLBs/Characters/Reese.glb`. The uploaded 3,678,200-byte binary's Git blob SHA-1 (`ac033dc75f568dcc84c4adc3008f1b175420efdc`) matches the committed GitHub blob exactly. It contains the same documented 70-animation/69-joint contracts and no separate pistol mesh. The runtime path is changed from `/GLBs/Reese%20(1).glb` to `/GLBs/Characters/Reese.glb`; the previous asset is not deleted.
+
+**Branch implementation:** `feature/fpv-hands-001-independent-first-person-arms`.
+- `src/game/character/reese-first-person-arms-001.ts`: clones the source rig and animated skeleton independently; retains weighted arm/hand triangles only; detaches shared geometry before modifying indices; drives authored rifle/pistol pose and solves camera-space hand alignment toward the authoritative weapon's `gripR` and `gripL` targets with bounded CCD.
+- `src/game/character/reese-player-001.ts`: updates the canonical asset path and manages the independent first-person arms across view changes, equipment, aiming, controlled/hidden states and disposal. Existing world actor and single weapon instance are preserved. Arm extraction failures log an error and retain the preexisting weapon runtime instead of breaking the playable character.
+- `src/test/reese-player-001.test.ts`: updated canonical-asset assertion.
+- `src/test/fpv-hands-001.test.ts`: tests triangle selection, skin-affinity thresholding, integration isolation, asset-path contract, and cleanup wiring.
+
+**Validation record:** The first Vercel preview build (`88d4e36`) failed TypeScript on two arm-chain nullability assertions. Both were corrected in commit `30401a505c833afae25fd1627517ecfdcf76365d`. A second preview build is running against this revised commit. Do not claim functional or visual acceptance until its build/tests pass and the owner inspects the game. No merge or production deployment has been authorized.
