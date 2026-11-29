@@ -54,3 +54,8 @@ Visual failure count for this feature: 1. Documentation only at this checkpoint.
 - Capture actual client-side render and verify arm silhouettes enter from the bottom of the screen, both visible hands contact the weapon, and no torso/arm extraction seams are visible.
 - Verify M4A1, MPX-9 and P-19 at ready and ADS, weapon changes and third-person return.
 - Never count a passed build or server HTTP response as a visual pass. The branch remains unmerged.
+
+
+## Visual test 02 — FAILED
+
+Owner evidence: Screenshot (857).png, supplied in conversation. Corrective preview candidate 343ad417. Partial dark limb-like geometry and a small skin-colored region now enter the lower viewport, but no visible hand-to-rifle contact exists. Rifle remains suspended. Geometry visibility has improved, anatomical continuity has not. Exact skeletal cause remains unverified. Failure count: 2. Owner authorizes one final corrective attempt; if visual test 03 fails, document all attempted solutions, prohibit merging and delete the branch under DDD. No merge or production deployment authorized.
