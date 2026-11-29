@@ -27,6 +27,7 @@ import type {GameAction} from "@/game/core/types";
 import {northHeightsActionControl007,northHeightsUnavailableAction007} from "./north-heights-controls-007";
 import { createNorthHeightsWalk005,northHeightsBuildingCollision005, type NorthHeightsWalk005 } from "./north-heights-physics-005";
 import {resolveNorthHeightsThirdPersonCamera,northHeightsSkyLookTarget,clampNorthHeightsPitch,clampNorthHeightsActorXZ,type CameraBox} from "@/game/camera/third-person-camera-constraints";
+import {northHeightsPointerPitchDelta} from "@/game/input/north-heights-pointer-look";
 import {northHeightsLocationAt} from "@/game/world-generation/north-heights-location-009";
 import {
   nearestBoardableVehicle,sedanExitCandidates,overlapsAnotherTrafficSedan,
@@ -320,7 +321,7 @@ export async function createNorthHeightsCity8(
     const gain=touch ? touchCameraRadiansPerPixel(settings.touchSensitivity) :
       .004*Math.max(.15,settings.sensitivity/50);
     yaw += dx*gain;
-    pitch=clampNorthHeightsPitch(pitch + dy*gain*(settings.invertY?-1:1));
+    pitch=clampNorthHeightsPitch(pitch + northHeightsPointerPitchDelta(dy,gain,settings.invertY));
   };
   const pointerUp = (event: PointerEvent) => {
     if (dragPointer === event.pointerId) dragPointer = null;
