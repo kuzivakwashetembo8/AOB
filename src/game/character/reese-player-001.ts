@@ -630,7 +630,13 @@ export function createReesePlayer001(scene:Scene,
   }
   // Clone and isolate actual weighted arm triangles without altering the
   // source/third-person geometry or animated skeleton.
-  firstPersonArms=createReeseFirstPersonArms001(scene,source,scale);
+  try{
+   firstPersonArms=createReeseFirstPersonArms001(scene,source,scale);
+  }catch(error){
+   // An extraction failure must never prevent the playable character from loading.
+   console.error("[FPV-HANDS-001] Arm extraction unavailable; keeping existing weapon runtime",error);
+   firstPersonArms=null;
+  }
   // The embedded pistol is absent from this new source GLB. Our three LMS guns are
   // prebuilt and managed by the right-hand mount above.
    applyWeaponVisibility();
