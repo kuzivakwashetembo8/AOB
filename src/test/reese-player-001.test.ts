@@ -106,7 +106,7 @@ describe("REESE-001 armed standing leg stance",()=>{
 
 describe("REESE-001 playable actor replacement",()=>{
  it("references exactly the owner-committed asset and requires the full clip set",()=>{
-  expect(REESE_PLAYER_PATH_001).toBe("/GLBs/Reese%20(1).glb");
+  expect(REESE_PLAYER_PATH_001).toBe("/GLBs/Characters/Reese.glb");
   expect(REESE_PLAYER_EXPECTED_ANIMATIONS_001).toBe(70);
   expect(REESE_PLAYER_HEIGHT_001).toBe(1.78);
  });
