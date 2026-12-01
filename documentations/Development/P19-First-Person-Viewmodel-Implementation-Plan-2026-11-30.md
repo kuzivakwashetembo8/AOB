@@ -1,6 +1,6 @@
 # Reese P-19 first-person viewmodel
 
-**Status** — Proposed for implementation review.  
+**Status** — Implementation approved. Isolated visual review in progress.  
 **Baseline** — `main` at `07cd2f0`, the released M4A1 and MPX-9 integration.
 
 Reuse the released Reese hand and sleeve geometry, materials and finger detail. Author a pistol-specific pose against the existing P-19 mesh. Its source model already defines distinct `gripR` and `gripL` landmarks near the handle. Use those as initial references and verify contact against the actual mesh.
@@ -20,3 +20,17 @@ Reuse the released Reese hand and sleeve geometry, materials and finger detail. 
 2. Attach the existing P-19 instance to its socket in North Heights. Move hands and pistol together during ready and ADS. Preserve existing P-19 firing behavior and restore the world mount on camera exit, unequip and driving.
 3. Verify rapid M4A1, MPX-9 and P-19 changes while assets are loading, including actor disposal. Verify the camera stays clear of the local body and that the two released poses still look the same.
 4. Run focused validation, TypeScript, the full test suite and build. Obtain separate authorization for Vercel preview and for any merge or production deployment.
+
+
+## P-19 visual acceptance standard
+
+The 1 December review compares the mobile landscape capture `242154.jpg` from preview commit `bc23be0` with the supplied illustrated reference `242140.webp`. Use the illustration for the hand silhouette and the actual game camera for framing.
+
+| Area | Acceptance standard | Observation on `bc23be0` |
+| --- | --- | --- |
+| Two-handed silhouette | Both hands converge around one handle. Each hand remains identifiable where the meshes overlap. | The overlapping hands read as a single shape. |
+| Visible contact | The visible fingers read as part of their palm and the hands read as one continuous hold around the handle. Check both side views for gaps or visible intersections. | The digits read as a broken stack down one side. |
+| Wrist and cuff | Each sleeve leads visibly into its own wrist. The support cuff leaves enough of the wrist and palm visible to explain the overlap. | The support cuff crosses the hand silhouette and hides the transition. |
+| First-person framing | At desktop and mobile landscape sizes, the slide and sights remain readable and enough of the wrist and handle stays in frame to assess the hold. | The mobile bottom crop hides much of the lower grip and wrists. |
+
+First resolve support cuff and wrist visibility. Then check the hand outline and finger continuity at the same scale from the first-person camera. Review both side angles before accepting the isolated pose for North Heights. Reuse Reese's released hand and sleeve geometry as the art baseline. The owner set the starting DDD tally at 0/3 and has not assigned a failed attempt for this comparison.
