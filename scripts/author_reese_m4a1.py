@@ -236,6 +236,10 @@ if p19:
             posed.x += .013 * palm_weight
             posed.z -= .028 * blend
             posed.x += (.069 - posed.x) * .70 * blend
+            # Keep the visible upper thumb on its own side of the seam.
+            thumb_weight = min(1, max(0, (posed.z - .043) / .030)) * (1 - blend)
+            posed.x -= .031 * thumb_weight
+            posed.y += .033 * thumb_weight
         vertex.co = target_left + posed
     right_hand.data = left_hand.data.copy()
     for vertex in right_hand.data.vertices:
@@ -253,14 +257,13 @@ if p19:
             else:
                 weight = min(1, max(0, (vertex.co.z + .145) / .13))
             vertex.co += weight * delta
+            if not separated and sleeve == left_sleeve:
+                vertex.co.x += (-.11 - vertex.co.x) * (1 - weight) * .52
+                vertex.co += point((.021, .003, -.006)) * weight ** 3
 
     if not separated:
         # Straighten the source sleeve below its cuff, then mirror the full
         # sleeve mesh together with the hand and its wrist placement.
-        for vertex in left_sleeve.data.vertices:
-            cuff_weight = min(1, max(0, (vertex.co.y + .04) / .20))
-            vertex.co.x += (-.11 - vertex.co.x) * (1 - cuff_weight) * .52
-            vertex.co.x += .036 * cuff_weight ** 3
         right_sleeve.data = left_sleeve.data.copy()
         for vertex in right_sleeve.data.vertices:
             vertex.co.x = -vertex.co.x
