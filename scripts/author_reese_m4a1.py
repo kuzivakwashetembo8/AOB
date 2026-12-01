@@ -205,6 +205,26 @@ if mpx9:
         vertex.co += displacement * weight
     right_wrist = (right_wrist[0], right_wrist[1] - .002, right_wrist[2] + .003)
 
+# The pistol uses a compact pose: both sleeve ends meet at the same grip.
+p19 = '--p19' in sys.argv[sys.argv.index('--') + 2:]
+if p19:
+    original_wrist = point(left_wrist)
+    left_wrist = (-.058, .001, .074)
+    cuff_offset = point(left_wrist) - original_wrist
+    for vertex in left_sleeve.data.vertices:
+        weight = min(1, max(0, (vertex.co.y + .04) / .20))
+        vertex.co += cuff_offset * weight
+
+    # Reuse the authored finger and palm mesh with mirrored handedness.
+    left_hand.data = right_hand.data.copy()
+    for vertex in left_hand.data.vertices:
+        vertex.co.x = -.064 - vertex.co.x
+        vertex.co.z -= .026
+        vertex.co.y -= .006
+    for face in left_hand.data.polygons:
+        face.flip()
+    left_hand.data.update()
+
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
 bpy.context.collection.objects.link(rig)
@@ -241,7 +261,7 @@ for pose_bone in rig.pose.bones:
     pose_bone.rotation_mode = 'QUATERNION'
     for frame in (1, 2):
         pose_bone.keyframe_insert(data_path='rotation_quaternion', frame=frame)
-rig.animation_data.action.name = 'MPX9_Ready' if mpx9 else 'M4A1_Ready'
+rig.animation_data.action.name = 'P19_Ready' if p19 else 'MPX9_Ready' if mpx9 else 'M4A1_Ready'
 bpy.context.scene.frame_set(1)
 output = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 bpy.ops.wm.save_as_mainfile(filepath=str(output.with_suffix('.blend')))

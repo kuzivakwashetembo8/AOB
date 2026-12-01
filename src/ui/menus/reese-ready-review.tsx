@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReeseReadyWeapon } from "@/game/character/reese-first-person-viewmodel";
 
 export function ReeseReadyReview({ weapon }: { weapon: ReeseReadyWeapon }) {
-  const label = weapon === "mpx9" ? "MPX-9" : "M4A1";
+  const label = weapon === "p19" ? "P-19" : weapon === "mpx9" ? "MPX-9" : "M4A1";
   const canvas = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState("Loading the authored ready pose…");
 

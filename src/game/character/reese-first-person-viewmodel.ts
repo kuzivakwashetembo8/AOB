@@ -6,11 +6,12 @@ import {
 import "@babylonjs/loaders/glTF";
 import { createReeseWeapon001, reeseFirstPersonWeaponPose001 } from "../weapons/gun-runtime-001";
 
-export type ReeseReadyWeapon = "m4a1" | "mpx9";
+export type ReeseReadyWeapon = "m4a1" | "mpx9" | "p19";
 
 const READY_ASSETS = {
   m4a1: { file: "ReeseFirstPerson.glb", clip: "M4A1_Ready", depth: .37 },
   mpx9: { file: "ReeseFirstPersonMpx9.glb", clip: "MPX9_Ready", depth: .33 },
+  p19: { file: "ReeseFirstPersonP19.glb", clip: "P19_Ready", depth: .46 },
 } as const;
 
 export async function loadReeseFirstPersonViewmodel(scene: Scene, id: ReeseReadyWeapon = "m4a1") {
@@ -30,7 +31,7 @@ export async function loadReeseFirstPersonViewmodel(scene: Scene, id: ReeseReady
   ready.start(true);
 
   const rightHanded = scene.useRightHandedSystem;
-  const hipPosition = new Vector3(.13, -.17, rightHanded ? -depth : depth);
+  const hipPosition = new Vector3(id === "p19" ? .055 : .13, id === "p19" ? -.115 : -.17, rightHanded ? -depth : depth);
   const hipRotation = rightHanded
     ? Quaternion.FromEulerAngles(.038, .105, 0)
     // Babylon's left-handed glTF import reflects X. Rotate the placement so
