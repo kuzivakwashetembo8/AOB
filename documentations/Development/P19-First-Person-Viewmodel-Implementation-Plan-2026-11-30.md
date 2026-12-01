@@ -34,3 +34,7 @@ The 1 December review compares the mobile landscape capture `242154.jpg` from pr
 | First-person framing | At desktop and mobile landscape sizes, the slide and sights remain readable and enough of the wrist and handle stays in frame to assess the hold. | The mobile bottom crop hides much of the lower grip and wrists. |
 
 First resolve support cuff and wrist visibility. Then check the hand outline and finger continuity at the same scale from the first-person camera. Review both side angles before accepting the isolated pose for North Heights. Reuse Reese's released hand and sleeve geometry as the art baseline. The owner set the starting DDD tally at 0/3 and has not assigned a failed attempt for this comparison.
+
+### Separation-first adjustment
+
+The pistol and review camera stayed fixed. A local separated export exposed both wrists and cuffs before the support hand was brought back toward the dominant hand. The joined export retains the wider wrist angle and shorter support cuff. The isolated first-person frame now shows two distinct hand silhouettes. The lower crop still conceals part of the finger overlap. The diagnostic export is available with the authoring flag `--p19 --separate-hands`. Only the joined asset is shipped on this branch.

@@ -208,19 +208,26 @@ if mpx9:
 # The pistol uses a compact pose: both sleeve ends meet at the same grip.
 p19 = '--p19' in sys.argv[sys.argv.index('--') + 2:]
 if p19:
+    # Open the support-side silhouette first. Keep an optional separated
+    # export for checking each wrist and cuff before judging the overlap.
+    separated = '--separate-hands' in sys.argv[sys.argv.index('--') + 2:]
+    separation = .065 if separated else 0
     original_wrist = point(left_wrist)
-    left_wrist = (-.058, .001, .074)
+    left_wrist = (-.087 - separation, -.018, .078)
     cuff_offset = point(left_wrist) - original_wrist
+    cuff_retraction = point((-.013, -.013, .012))
     for vertex in left_sleeve.data.vertices:
         weight = min(1, max(0, (vertex.co.y + .04) / .20))
-        vertex.co += cuff_offset * weight
+        vertex.co += cuff_offset * weight + cuff_retraction * weight ** 3
 
-    # Reuse the authored finger and palm mesh with mirrored handedness.
     left_hand.data = right_hand.data.copy()
     for vertex in left_hand.data.vertices:
-        vertex.co.x = -.064 - vertex.co.x
-        vertex.co.z -= .026
-        vertex.co.y -= .006
+        # Splay the wrist away from the other cuff while leaving the palm
+        # closer to the common contact area in the joined pose.
+        wrist_weight = min(1, max(0, (vertex.co.z + .020) / .047))
+        vertex.co.x = -.061 - vertex.co.x - .032 * wrist_weight - separation
+        vertex.co.z -= .033 + .012 * wrist_weight
+        vertex.co.y -= .006 + .010 * wrist_weight
     for face in left_hand.data.polygons:
         face.flip()
     left_hand.data.update()
@@ -266,3 +273,4 @@ bpy.context.scene.frame_set(1)
 output = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 bpy.ops.wm.save_as_mainfile(filepath=str(output.with_suffix('.blend')))
 bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB', export_animations=True)
+
