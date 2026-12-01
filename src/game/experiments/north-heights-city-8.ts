@@ -750,6 +750,8 @@ export async function createNorthHeightsCity8(
         :(walk?walk.physics.playerPosition():null);
       pedestrianCharacters.update(pedestrians,residencyPlayer);
     }
+    caraspace?.update(walk && mode === "walk" && !ridingSedanId && settings.enableCharacter
+      ? walk.physics.playerPosition() : null);
     if(dianeLevel&&dianeLabel){
       dianeLabel.update(dianeLevel.npcPosition,
         walk&&!ridingSedanId?walk.physics.playerPosition():null,
