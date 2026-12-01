@@ -218,8 +218,8 @@ if p19:
     source_wrist = pivot + rotation @ (point(left_wrist) - pivot) + displacement
     original_left = point(left_wrist)
     original_right = point(right_wrist)
-    left_wrist = (-.069, -.018, .075) if not separated else (-.20, -.016, .037)
-    right_wrist = (.061, -.008, .101) if not separated else (.20, -.016, .037)
+    left_wrist = (-.060, -.018, .083) if not separated else (-.20, -.016, .037)
+    right_wrist = (.060, -.018, .083) if not separated else (.20, -.016, .037)
     target_left = point(left_wrist)
     target_right = point(right_wrist)
     hand_pitch = Quaternion(Vector((1, 0, 0)), math.radians(0 if separated else -22))
@@ -231,7 +231,9 @@ if p19:
             # Push the inward digit region away from the review camera.
             blend = min(1, max(0, (local.x - .062) / .046))
             blend = blend * blend * (3 - 2 * blend)
-            posed.y += .050 * blend
+            palm_weight = min(1, max(0, (local.x - .018) / .028)) * (1 - blend)
+            posed.y += .057 * blend - .021 * palm_weight
+            posed.x += .013 * palm_weight
             posed.z -= .028 * blend
             posed.x += (.069 - posed.x) * .70 * blend
         vertex.co = target_left + posed
@@ -251,6 +253,20 @@ if p19:
             else:
                 weight = min(1, max(0, (vertex.co.z + .145) / .13))
             vertex.co += weight * delta
+
+    if not separated:
+        # Straighten the source sleeve below its cuff, then mirror the full
+        # sleeve mesh together with the hand and its wrist placement.
+        for vertex in left_sleeve.data.vertices:
+            cuff_weight = min(1, max(0, (vertex.co.y + .04) / .20))
+            vertex.co.x += (-.11 - vertex.co.x) * (1 - cuff_weight) * .52
+            vertex.co.x += .036 * cuff_weight ** 3
+        right_sleeve.data = left_sleeve.data.copy()
+        for vertex in right_sleeve.data.vertices:
+            vertex.co.x = -vertex.co.x
+        for face in right_sleeve.data.polygons:
+            face.flip()
+        right_sleeve.data.update()
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
