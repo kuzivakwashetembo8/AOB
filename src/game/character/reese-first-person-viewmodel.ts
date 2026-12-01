@@ -105,12 +105,10 @@ export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement
   try {
     const viewmodel = await loadReeseFirstPersonViewmodel(scene, id, separated);
     viewmodel.attach(camera, false);
-    if (!separated) {
-      const weapon = createReeseWeapon001(scene, id);
-      weapon.parent = viewmodel.socket;
-      weapon.rotation.setAll(0);
-      weapon.setEnabled(true);
-    }
+    const weapon = createReeseWeapon001(scene, id);
+    weapon.parent = viewmodel.socket;
+    weapon.rotation.setAll(0);
+    weapon.setEnabled(true);
 
     const size = new ResizeObserver(() => engine.resize());
     size.observe(canvas);

@@ -139,7 +139,7 @@ for z, height, width in ((-.249,.075,.010), (-.226,.078,.010),
         (.013,.037,z+.018,width,.009),(.039,height-.032,z+.032,width*.8,.008),
         (.050,height-.025,z+.036,width*.7,.006),(.047,height-.018,z+.039,.004,.004),
     ])
-if mpx9:
+if mpx9 or '--separate-hands' in sys.argv[sys.argv.index('--') + 2:]:
     for chain in support_digits:
         for index, (x, y, z, width, depth) in enumerate(chain[3:], start=3):
             chain[index] = (x - .011 * (index - 2), y + .009 * (index - 2), z - .005 * (index - 2), width, depth)
@@ -211,26 +211,55 @@ if p19:
     # Open the support-side silhouette first. Keep an optional separated
     # export for checking each wrist and cuff before judging the overlap.
     separated = '--separate-hands' in sys.argv[sys.argv.index('--') + 2:]
-    separation = .065 if separated else 0
-    original_wrist = point(left_wrist)
-    left_wrist = (-.087 - separation, -.018, .078)
-    cuff_offset = point(left_wrist) - original_wrist
-    cuff_retraction = point((-.013, -.013, .012))
-    for vertex in left_sleeve.data.vertices:
-        weight = min(1, max(0, (vertex.co.y + .04) / .20))
-        vertex.co += cuff_offset * weight + cuff_retraction * weight ** 3
+    if separated:
+        pivot = point((0, .036, -.209))
+        rotation = Quaternion(Vector((1, 0, 0)), math.radians(84))
+        displacement = point((-.006, -.024, .009))
+        reposition_support(left_hand, pivot, rotation, displacement)
+        source_wrist = pivot + rotation @ (point(left_wrist) - pivot) + displacement
+        original_left = point(left_wrist)
+        original_right = point(right_wrist)
+        left_wrist = (-.20, -.016, .037)
+        right_wrist = (.20, -.016, .037)
+        target_left = point(left_wrist)
+        target_right = point(right_wrist)
+        for vertex in left_hand.data.vertices:
+            vertex.co += target_left - source_wrist
+        right_hand.data = left_hand.data.copy()
+        for vertex in right_hand.data.vertices:
+            vertex.co.x = -vertex.co.x
+        for face in right_hand.data.polygons:
+            face.flip()
+        right_hand.data.update()
 
-    left_hand.data = right_hand.data.copy()
-    for vertex in left_hand.data.vertices:
-        # Splay the wrist away from the other cuff while leaving the palm
-        # closer to the common contact area in the joined pose.
-        wrist_weight = min(1, max(0, (vertex.co.z + .020) / .047))
-        vertex.co.x = -.061 - vertex.co.x - .032 * wrist_weight - separation
-        vertex.co.z -= .033 + .012 * wrist_weight
-        vertex.co.y -= .006 + .010 * wrist_weight
-    for face in left_hand.data.polygons:
-        face.flip()
-    left_hand.data.update()
+        for sleeve, delta in ((left_sleeve, target_left - original_left),
+                              (right_sleeve, target_right - original_right)):
+            for vertex in sleeve.data.vertices:
+                if sleeve == left_sleeve:
+                    weight = min(1, max(0, (vertex.co.y + .04) / .20))
+                else:
+                    weight = min(1, max(0, (vertex.co.z + .145) / .13))
+                vertex.co += weight * delta
+    else:
+        original_wrist = point(left_wrist)
+        left_wrist = (-.087, -.018, .078)
+        cuff_offset = point(left_wrist) - original_wrist
+        cuff_retraction = point((-.013, -.013, .012))
+        for vertex in left_sleeve.data.vertices:
+            weight = min(1, max(0, (vertex.co.y + .04) / .20))
+            vertex.co += cuff_offset * weight + cuff_retraction * weight ** 3
+
+        left_hand.data = right_hand.data.copy()
+        for vertex in left_hand.data.vertices:
+            # Splay the wrist away from the other cuff while leaving the palm
+            # closer to the common contact area in the joined pose.
+            wrist_weight = min(1, max(0, (vertex.co.z + .020) / .047))
+            vertex.co.x = -.061 - vertex.co.x - .032 * wrist_weight
+            vertex.co.z -= .033 + .012 * wrist_weight
+            vertex.co.y -= .006 + .010 * wrist_weight
+        for face in left_hand.data.polygons:
+            face.flip()
+        left_hand.data.update()
 
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
