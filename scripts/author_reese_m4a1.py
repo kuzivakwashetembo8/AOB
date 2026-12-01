@@ -218,14 +218,23 @@ if p19:
     source_wrist = pivot + rotation @ (point(left_wrist) - pivot) + displacement
     original_left = point(left_wrist)
     original_right = point(right_wrist)
-    left_wrist = (-.080, -.018, .075) if not separated else (-.20, -.016, .037)
-    right_wrist = (.070, -.008, .101) if not separated else (.20, -.016, .037)
+    left_wrist = (-.069, -.018, .075) if not separated else (-.20, -.016, .037)
+    right_wrist = (.061, -.008, .101) if not separated else (.20, -.016, .037)
     target_left = point(left_wrist)
     target_right = point(right_wrist)
     hand_pitch = Quaternion(Vector((1, 0, 0)), math.radians(0 if separated else -22))
     hand_yaw = Quaternion(Vector((0, 0, 1)), math.radians(0 if separated else 34))
     for vertex in left_hand.data.vertices:
-        vertex.co = target_left + hand_yaw @ (hand_pitch @ (vertex.co - source_wrist))
+        local = vertex.co - source_wrist
+        posed = hand_yaw @ (hand_pitch @ local)
+        if not separated:
+            # Push the inward digit region away from the review camera.
+            blend = min(1, max(0, (local.x - .062) / .046))
+            blend = blend * blend * (3 - 2 * blend)
+            posed.y += .050 * blend
+            posed.z -= .028 * blend
+            posed.x += (.069 - posed.x) * .70 * blend
+        vertex.co = target_left + posed
     right_hand.data = left_hand.data.copy()
     for vertex in right_hand.data.vertices:
         vertex.co.x = -vertex.co.x
