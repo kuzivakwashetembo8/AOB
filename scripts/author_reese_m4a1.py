@@ -148,6 +148,11 @@ support_digits.append([
     (-.036,.082,-.253,.011,.009),(-.029,.091,-.260,.009,.007),
     (-.023,.092,-.266,.005,.005),
 ])
+if '--p19' in sys.argv[sys.argv.index('--') + 2:] and '--separate-hands' not in sys.argv:
+    support_digits[-1] = [
+        (x, y, z, width * (.9 if i == 0 else .67), depth * (.9 if i == 0 else .67))
+        for i, (x, y, z, width, depth) in enumerate(support_digits[-1])
+    ]
 left_hand = hand('Support hand', [
     (*left_wrist,.023,.017),(-.066,.043,-.215,.030,.020),
     (-.050,.038,-.213,.037,.019),(-.030,.033,-.207,.037,.017),
@@ -259,11 +264,33 @@ if p19:
             vertex.co += weight * delta
             if not separated and sleeve == left_sleeve:
                 vertex.co.x += (-.11 - vertex.co.x) * (1 - weight) * .52
-                vertex.co += point((.021, .003, -.006)) * weight ** 3
+
 
     if not separated:
         # Straighten the source sleeve below its cuff, then mirror the full
         # sleeve mesh together with the hand and its wrist placement.
+        # Rebuild the terminal cuff rings around the exposed wrist instead of
+        # letting the deformed sleeve opening run diagonally across the palm.
+        cuff_vertices = left_sleeve.data.vertices
+        sides = 24
+        wrist_axis = (hand_yaw @ (hand_pitch @ Vector((1, .12, .04)))).normalized()
+        cuff_width = wrist_axis.cross(Vector((0, 0, 1))).normalized()
+        cuff_depth = wrist_axis.cross(cuff_width).normalized()
+        for ring_index, (distance, width, depth, weight) in enumerate((
+            (-.032, .038, .033, .42), (-.019, .037, .032, .78),
+            (-.006, .037, .033, 1), (.011, .038, .033, 1),
+        )):
+            center = target_left + wrist_axis * distance
+            start = len(cuff_vertices) - (4 - ring_index) * sides
+            for index in range(sides):
+                angle = math.tau * index / sides
+                x = math.copysign(abs(math.cos(angle)) ** .68, math.cos(angle))
+                y = math.copysign(abs(math.sin(angle)) ** .68, math.sin(angle))
+                # Preserve the loft winding. Both cuff frames point inwards.
+                vertex = cuff_vertices[start + index]
+                vertex.co = vertex.co.lerp(center + cuff_width * (x * width) +
+                                            cuff_depth * (y * depth), weight)
+        left_sleeve.data.update()
         right_sleeve.data = left_sleeve.data.copy()
         for vertex in right_sleeve.data.vertices:
             vertex.co.x = -vertex.co.x
