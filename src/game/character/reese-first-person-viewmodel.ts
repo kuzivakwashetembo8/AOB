@@ -14,9 +14,9 @@ const READY_ASSETS = {
   p19: { file: "ReeseFirstPersonP19.glb", clip: "P19_Ready", depth: .46 },
 } as const;
 
-export async function loadReeseFirstPersonViewmodel(scene: Scene, id: ReeseReadyWeapon = "m4a1") {
+export async function loadReeseFirstPersonViewmodel(scene: Scene, id: ReeseReadyWeapon = "m4a1", separated = false) {
   const { file, clip, depth } = READY_ASSETS[id];
-  const asset = await loadAssetContainerAsync(`/GLBs/Characters/${file}`, scene);
+  const asset = await loadAssetContainerAsync(`/GLBs/Characters/${id === "p19" && separated ? "ReeseFirstPersonP19Separated.glb" : file}`, scene);
   const socket = asset.transformNodes.find(node => node.name === "WeaponSocket");
   const ready = asset.animationGroups.find(group => group.name === clip);
   if (!socket || !ready || !asset.skeletons.length) {
@@ -85,7 +85,7 @@ export async function loadReeseFirstPersonViewmodel(scene: Scene, id: ReeseReady
   };
 }
 
-export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement, id: ReeseReadyWeapon = "m4a1") {
+export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement, id: ReeseReadyWeapon = "m4a1", separated = false) {
   const engine = new Engine(canvas, true);
   const scene = new Scene(engine);
   // The authored socket and LMS gun geometry share a right-handed source basis.
@@ -103,12 +103,14 @@ export async function mountReeseFirstPersonReadyReview(canvas: HTMLCanvasElement
   key.intensity = 1.15;
 
   try {
-    const viewmodel = await loadReeseFirstPersonViewmodel(scene, id);
+    const viewmodel = await loadReeseFirstPersonViewmodel(scene, id, separated);
     viewmodel.attach(camera, false);
-    const weapon = createReeseWeapon001(scene, id);
-    weapon.parent = viewmodel.socket;
-    weapon.rotation.setAll(0);
-    weapon.setEnabled(true);
+    if (!separated) {
+      const weapon = createReeseWeapon001(scene, id);
+      weapon.parent = viewmodel.socket;
+      weapon.rotation.setAll(0);
+      weapon.setEnabled(true);
+    }
 
     const size = new ResizeObserver(() => engine.resize());
     size.observe(canvas);
