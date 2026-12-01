@@ -21,6 +21,7 @@ import {
 import type {
  CloudChoice022,WeatherCondition022,WeatherMode022,
 } from "@/game/atmosphere/nh022-cloud-presets";
+import { mountNorthHeightsCaraspace } from "@/game/character/north-heights-caraspace";
 import { createReesePlayer001 } from "@/game/character/reese-player-001";
 import {loadMeridiaCharacterTrial,type LoadedMeridiaCharacter} from "@/game/character/voight-humanoid-trial";
 import type {GameAction} from "@/game/core/types";
@@ -222,6 +223,7 @@ export async function createNorthHeightsCity8(
   let lastLocationStreet:string|undefined;
   let lastLocationText="";
   let locationTick=0;
+  let caraspace: ReturnType<typeof mountNorthHeightsCaraspace> | null = null;
   let actor:ReturnType<typeof createReesePlayer001>|null=null;
   let humanoid:LoadedMeridiaCharacter|null=null;
   let mode:"walk"|"fly"="walk";
@@ -1114,6 +1116,7 @@ export async function createNorthHeightsCity8(
       traffic=null;
       lampHandle?.dispose();lampHandle=null;
       treeHandle?.dispose();
+      caraspace?.dispose();
       actor?.dispose();
       humanoid?.disposeDriverContact();
       humanoid?.root.dispose(false,true);
@@ -1279,6 +1282,7 @@ export async function createNorthHeightsCity8(
     yaw=initialYaw;pitch=initialPitch;
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
+    caraspace = mountNorthHeightsCaraspace(scene, spawn, initialYaw);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
     status("North Heights WALK physics ready · "+world.count+
