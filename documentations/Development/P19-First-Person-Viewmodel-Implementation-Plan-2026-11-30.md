@@ -38,3 +38,9 @@ First resolve support cuff and wrist visibility. Then check the hand outline and
 ### Separation-first adjustment
 
 The pistol and review camera stayed fixed. A local separated export exposed both wrists and cuffs before the support hand was brought back toward the dominant hand. The joined export retains the wider wrist angle and shorter support cuff. The isolated first-person frame now shows two distinct hand silhouettes. The lower crop still conceals part of the finger overlap. The diagnostic export is available with the authoring flag `--p19 --separate-hands`. Only the joined asset is shipped on this branch.
+
+### Owner visual review — failed 1/3 (1 December 2026)
+
+Preview commit `3e87757` failed the documented standard. In the owner's mobile image `1796114618469.jpeg`, the wrists and hands still appear stacked around the handle. The owner did not observe separation. The separated pose was checked locally and omitted from the hosted review, so that review could only show the joined result.
+
+For the next candidate, make the separated pose directly reviewable in the same framing, with a visible gap between the hands and both cuff-to-wrist transitions in view. Keep the pistol and camera fixed between the separated and joined states so the change can be judged directly. DDD tally: **1/3**.
