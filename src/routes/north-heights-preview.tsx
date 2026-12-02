@@ -71,6 +71,7 @@ function NorthHeightsPreview(){
   const nextWeapon=()=>weaponCycle[(weaponCycle.indexOf(heldItem)+1)%weaponCycle.length]!;
   const [location,setLocation]=useState("NORTH HEIGHTS // MERIDIAN CITY");
   const [position,setPosition]=useState({x:0,z:-31});
+  const [warfareApproach,setWarfareApproach]=useState(false);
   const [mapBuildings,setMapBuildings]=useState<readonly NorthHeightsMapBuilding011[]>([]);
   const [vehicle,setVehicle]=useState<string|null>(null);
   useEffect(()=>{if(vehicle)radio.current?.enterVehicle();else radio.current?.exitVehicle();},[vehicle===null]);
@@ -255,6 +256,8 @@ function NorthHeightsPreview(){
         if(closed||!canvas.current)return;
         const {createNorthHeightsCity8}=await import("@/game/experiments/north-heights-city-8");
         if(closed||!canvas.current)return;
+        const approach = new URLSearchParams(window.location.search).get("mission") === "caraspace";
+        setWarfareApproach(approach);
         const instance=await createNorthHeightsCity8(canvas.current,
           message=>{if(!closed){
             setStatus(message);
@@ -297,7 +300,8 @@ function NorthHeightsPreview(){
           }},
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
-           active=>{if(!closed)setMachineView(active);});
+           active=>{if(!closed)setMachineView(active);},
+           approach);
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -375,7 +379,7 @@ function NorthHeightsPreview(){
         onClick={()=>setAimGuideActive(!aiming)}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
-        mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings}
+        mapSlot={<NorthHeightsMiniMap position={position} poi={dianeMission.poi} buildings={mapBuildings} warfareApproach={warfareApproach}
           onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
         metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="poi-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
         className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
@@ -549,7 +553,7 @@ function NorthHeightsPreview(){
         combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={sedanPassenger}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25}/>}
-      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={dianeMission.poi} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
+      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={dianeMission.poi} buildings={mapBuildings} warfareApproach={warfareApproach} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
         machineView={machineView} onMachineTarget={(x,z)=>controller.current?.moveMachineCameraTo(x,z)??false}
         vehicleOccupied={sedanPassenger}
         onFinchHQSelect={()=>{

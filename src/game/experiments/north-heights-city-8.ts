@@ -21,6 +21,7 @@ import {
 import type {
  CloudChoice022,WeatherCondition022,WeatherMode022,
 } from "@/game/atmosphere/nh022-cloud-presets";
+import { CARASPACE_ZONE, isInsideCaraspaceZone } from "./north-heights-caraspace-zone";
 import { mountNorthHeightsCaraspace } from "@/game/character/north-heights-caraspace";
 import { createReesePlayer001 } from "@/game/character/reese-player-001";
 import {loadMeridiaCharacterTrial,type LoadedMeridiaCharacter} from "@/game/character/voight-humanoid-trial";
@@ -118,6 +119,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  warfareApproach = false,
 ): Promise<NorthHeightsInspection> {
   configureLocalGameDecoders();
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false }, true);
@@ -233,7 +235,8 @@ export async function createNorthHeightsCity8(
   let hornCheck=0;
   let headingYaw=Math.PI;
   let physicsAccumulator=0;
-  const footSpawn={...FINCH_START_005.spawn};
+  const footSpawn = warfareApproach ? CARASPACE_ZONE.spawn : FINCH_START_005.spawn;
+  let insideCaraspaceZone = false;
   let lastGrounded=false;
   let lastTravelSpeed=0;
   const initialYaw = Math.PI, initialPitch = 0;
@@ -750,6 +753,13 @@ export async function createNorthHeightsCity8(
         :(walk?walk.physics.playerPosition():null);
       pedestrianCharacters.update(pedestrians,residencyPlayer);
     }
+    if (warfareApproach && walk && mode === "walk" && !ridingSedanId && !machineView) {
+      const inside = isInsideCaraspaceZone(walk.physics.playerPosition());
+      if (inside !== insideCaraspaceZone) {
+        insideCaraspaceZone = inside;
+        onFeedback?.(inside ? "Lockdown entered · Reach Finch HQ" : "Outside the Finch HQ lockdown");
+      }
+    }
     caraspace?.update(walk && mode === "walk" && !ridingSedanId && settings.enableCharacter
       ? walk.physics.playerPosition() : null);
     if(dianeLevel&&dianeLabel){
@@ -995,6 +1005,7 @@ export async function createNorthHeightsCity8(
         setActiveCharacter(settings.enableCharacter);
       }
       walk?.reset(footSpawn.x,footSpawn.z);
+      insideCaraspaceZone = false;
       yaw=initialYaw;pitch=initialPitch;headingYaw=Math.PI;
       updateLocation(true);
       physicsAccumulator=0;clearKeys();
@@ -1284,7 +1295,7 @@ export async function createNorthHeightsCity8(
     yaw=initialYaw;pitch=initialPitch;
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
-    caraspace = mountNorthHeightsCaraspace(scene, spawn, initialYaw);
+    if (!warfareApproach) caraspace = mountNorthHeightsCaraspace(scene, spawn, initialYaw);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
     status("North Heights WALK physics ready · "+world.count+

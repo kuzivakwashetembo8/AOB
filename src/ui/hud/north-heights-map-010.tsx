@@ -1,3 +1,4 @@
+import {CARASPACE_ZONE} from "@/game/experiments/north-heights-caraspace-zone";
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
 import {X,Plus,Minus,MapPinned} from "lucide-react";
 import {
@@ -6,12 +7,14 @@ import {
 } from "@/game/experiments/north-heights-map-data-010";
 
 export type NorthHeightsMapBuilding011={id:string;x:number;z:number;width:number;depth:number;floors:number;kind:string};
-function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
+function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[],warfareApproach=false}:{
  x:number;z:number;labels?:boolean;onFinchSelect?:(()=>void)|undefined;
  poi?:{x:number;z:number}|null|undefined;
  buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+ warfareApproach?:boolean|undefined;
 }){
  const point=northHeightsMapPoint010({x,z});
+ const zone = northHeightsMapPoint010({x: CARASPACE_ZONE.minX, z: CARASPACE_ZONE.maxZ});
  return <g>
   {/* World-space streets and real geometry, not abstract grid blocks. */}
   <rect width="640" height="640" fill="#365d45"/>
@@ -25,6 +28,10 @@ function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
     <line x1="0" x2="640" y1={road.z} y2={road.z}
       stroke="#e6c56b" strokeWidth=".6" strokeDasharray="5 8"/>
   </g>)}
+  {warfareApproach&&<rect x={zone.x} y={zone.y}
+    width={CARASPACE_ZONE.maxX-CARASPACE_ZONE.minX} height={CARASPACE_ZONE.maxZ-CARASPACE_ZONE.minZ}
+    fill="#fa8a62" fillOpacity=".25" stroke="#ffc39d" strokeWidth="3" strokeDasharray="6 4"
+    aria-label="Finch HQ lockdown perimeter"/>}
   {buildings.map(b=>{
     const p=northHeightsMapPoint010(b);
     const fill=b.kind==="podium-tower"?"#548397":b.kind==="office"?"#667d8c":"#7a8588";
@@ -108,9 +115,10 @@ function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
     fill="none" stroke="#ffffff" strokeOpacity=".6" strokeWidth="3"/>
  </g>;
 }
-export function NorthHeightsMiniMap({position,onExpand,poi,buildings}:{
+export function NorthHeightsMiniMap({position,onExpand,poi,buildings,warfareApproach}:{
  position:{x:number;z:number};onExpand:()=>void;poi?:{x:number;z:number}|null|undefined;
  buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+ warfareApproach?:boolean|undefined;
 }){
  return <button type="button" aria-label="Expand North Heights map"
   title="Open North Heights map"
@@ -119,19 +127,20 @@ export function NorthHeightsMiniMap({position,onExpand,poi,buildings}:{
   style={{width:"clamp(82px,9vw,116px)",height:"clamp(82px,9vw,116px)"}}>
   <svg viewBox={`${northHeightsMapPoint010(position).x-96} ${northHeightsMapPoint010(position).y-96} 192 192`}
      aria-hidden="true" className="h-full w-full">
-    <DistrictVector x={position.x} z={position.z} poi={poi} buildings={buildings}/>
+    <DistrictVector x={position.x} z={position.z} poi={poi} buildings={buildings} warfareApproach={warfareApproach}/>
   </svg>
   <span className="sr-only">
     North Heights
   </span>
  </button>;
 }
-export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinchHQSelect,vehicleOccupied=false,poi,buildings,machineView=false,onMachineTarget}:{
+export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinchHQSelect,vehicleOccupied=false,poi,buildings,machineView=false,onMachineTarget,warfareApproach}:{
  position:{x:number;z:number};onClose:()=>void;onMapCloseStart?:(()=>void)|undefined;
  onFinchHQSelect?:()=>boolean;vehicleOccupied?:boolean;
  machineView?:boolean;onMachineTarget?:(x:number,z:number)=>boolean;
  poi?:{x:number;z:number}|null|undefined;
  buildings?:readonly NorthHeightsMapBuilding011[]|undefined;
+ warfareApproach?:boolean|undefined;
 }){
  const [closing,setClosing]=useState(false);
  const closingRef=useRef(false);
@@ -251,7 +260,7 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
        onPointerUp={releasePointer}
        onPointerCancel={releasePointer}>
        <g transform={`translate(${pan.x} ${pan.y}) translate(320 320) scale(${zoom}) translate(-320 -320)`}>
-         <DistrictVector x={position.x} z={position.z} labels poi={poi} buildings={buildings}
+         <DistrictVector x={position.x} z={position.z} labels poi={poi} buildings={buildings} warfareApproach={warfareApproach}
            onFinchSelect={machineView?undefined:()=> {
              if(!vehicleOccupied){setDestinationNotice("Enter a vehicle to navigate to Finch HQ");return;}
              if(onFinchHQSelect?.())close();
