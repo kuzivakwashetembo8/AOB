@@ -5,7 +5,7 @@
  */
 import {
   Color3, Color4, DirectionalLight, Engine, FreeCamera,
-  HemisphericLight, Scene, Vector3,
+  HemisphericLight, Ray, Scene, Vector3,
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import { configureLocalGameDecoders } from "@/game/core/local-decoders";
@@ -21,7 +21,8 @@ import {
 import type {
  CloudChoice022,WeatherCondition022,WeatherMode022,
 } from "@/game/atmosphere/nh022-cloud-presets";
-import { CARASPACE_ZONE, isInsideCaraspaceZone } from "./north-heights-caraspace-zone";
+import { CARASPACE_ZONE, caraspaceHqCorners, isInsideCaraspaceZone } from "./north-heights-caraspace-zone";
+import { mountNorthHeightsCaraspaceCorners } from "@/game/character/north-heights-caraspace-corners";
 import { mountNorthHeightsCaraspace } from "@/game/character/north-heights-caraspace";
 import { createReesePlayer001 } from "@/game/character/reese-player-001";
 import {loadMeridiaCharacterTrial,type LoadedMeridiaCharacter} from "@/game/character/voight-humanoid-trial";
@@ -225,6 +226,7 @@ export async function createNorthHeightsCity8(
   let lastLocationStreet:string|undefined;
   let lastLocationText="";
   let locationTick=0;
+  let caraspaceCorners: ReturnType<typeof mountNorthHeightsCaraspaceCorners> | null = null;
   let caraspace: ReturnType<typeof mountNorthHeightsCaraspace> | null = null;
   let actor:ReturnType<typeof createReesePlayer001>|null=null;
   let humanoid:LoadedMeridiaCharacter|null=null;
@@ -462,7 +464,7 @@ export async function createNorthHeightsCity8(
   window.addEventListener("resize", resize);
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
-    if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
+    if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();caraspaceCorners?.update(null,0);}
   };
   document.addEventListener("visibilitychange",soundVisibility);
   soundVisibility();
@@ -760,6 +762,9 @@ export async function createNorthHeightsCity8(
         onFeedback?.(inside ? "Lockdown entered · Reach Finch HQ" : "Outside the Finch HQ lockdown");
       }
     }
+    caraspaceCorners?.update(insideCaraspaceZone && walk && mode === "walk" &&
+      !ridingSedanId && !machineView && !paused && settings.enableCharacter
+      ? walk.physics.playerPosition() : null, dt);
     caraspace?.update(walk && mode === "walk" && !ridingSedanId && settings.enableCharacter
       ? walk.physics.playerPosition() : null);
     if(dianeLevel&&dianeLabel){
@@ -983,6 +988,7 @@ export async function createNorthHeightsCity8(
         reeseAiming=false;
         actor?.setAiming(false);
         actor?.clearCombatFX();
+        caraspaceCorners?.update(null, 0);
         actor?.setFirstPersonPresentation(camera,false);
         if(walk&&!ridingSedanId&&!machineView)setCameraAt(walk.physics.playerPosition());
       }
@@ -990,6 +996,7 @@ export async function createNorthHeightsCity8(
       else {renderLast=0;trafficAccumulator=0;engine.resize();}
     },
     reset() {
+      caraspaceCorners?.update(null, 0);
       reeseAiming=false;actor?.setAiming(false);
       machineView=false;onMachineModeChange?.(false);
       if(ridingSedanId){
@@ -1129,6 +1136,7 @@ export async function createNorthHeightsCity8(
       traffic=null;
       lampHandle?.dispose();lampHandle=null;
       treeHandle?.dispose();
+      caraspaceCorners?.dispose();
       caraspace?.dispose();
       actor?.dispose();
       humanoid?.disposeDriverContact();
@@ -1296,6 +1304,19 @@ export async function createNorthHeightsCity8(
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
     if (!warfareApproach) caraspace = mountNorthHeightsCaraspace(scene, spawn, initialYaw);
+    else {
+      const hq = northHeightsBuildingCollision005(world.lotSpecs).find(box => box.id === "NH-04-06-L2");
+      if (hq) {
+        const surfaces = new Set(["nh-ridge-terrain", "nh003-road:pavement", "nh008-block:concrete", "nh008-block:grass"]);
+        const positions = caraspaceHqCorners(hq).map(({x,z}) => {
+          const y = northHeightsGround(x,z);
+          const ray = new Ray(new Vector3(x,y+2,z),Vector3.Down(),4);
+          const ground = scene.pickWithRay(ray, mesh => surfaces.has(mesh.name))?.pickedPoint;
+          return {x,y:ground?.y ?? y,z};
+        });
+        caraspaceCorners = mountNorthHeightsCaraspaceCorners(scene, positions, cameraBlockers);
+      }
+    }
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
     status("North Heights WALK physics ready · "+world.count+

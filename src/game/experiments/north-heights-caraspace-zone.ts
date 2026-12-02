@@ -12,3 +12,14 @@ export function isInsideCaraspaceZone({ x, z }: { x: number; z: number }): boole
   return x >= CARASPACE_ZONE.minX && x <= CARASPACE_ZONE.maxX &&
     z >= CARASPACE_ZONE.minZ && z <= CARASPACE_ZONE.maxZ;
 }
+
+export function caraspaceHqCorners(hq: {
+  position: { x: number; z: number };
+  halfExtents: { x: number; z: number };
+}) {
+  const clearance = 1.3;
+  return [-1, 1].flatMap(x => [-1, 1].map(z => ({
+    x: hq.position.x + x * (hq.halfExtents.x + clearance),
+    z: hq.position.z + z * (hq.halfExtents.z + clearance),
+  })));
+}
