@@ -229,7 +229,9 @@ if p19:
     target_right = point(right_wrist)
     hand_pitch = Quaternion(Vector((1, 0, 0)), math.radians(0 if separated else -22))
     hand_yaw = Quaternion(Vector((0, 0, 1)), math.radians(0 if separated else 34))
+    thumb_weights = []
     for vertex in left_hand.data.vertices:
+        thumb_weight = 0
         local = vertex.co - source_wrist
         posed = hand_yaw @ (hand_pitch @ local)
         if not separated:
@@ -245,11 +247,16 @@ if p19:
             thumb_weight = min(1, max(0, (posed.z - .043) / .030)) * (1 - blend)
             posed.x -= .031 * thumb_weight
             posed.y += .033 * thumb_weight
+        thumb_weights.append(thumb_weight)
         vertex.co = target_left + posed
     right_hand.data = left_hand.data.copy()
     for vertex in right_hand.data.vertices:
         vertex.co.x = -vertex.co.x
         vertex.co += target_right - Vector((-target_left.x, target_left.y, target_left.z))
+        if not separated:
+            # Stagger the mirrored thumb in depth and height as it crosses.
+            weight = thumb_weights[vertex.index]
+            vertex.co += point((-.062, -.018, .017)) * weight
     for face in right_hand.data.polygons:
         face.flip()
     right_hand.data.update()
