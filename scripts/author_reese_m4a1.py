@@ -139,7 +139,7 @@ for z, height, width in ((-.249,.075,.010), (-.226,.078,.010),
         (.013,.037,z+.018,width,.009),(.039,height-.032,z+.032,width*.8,.008),
         (.050,height-.025,z+.036,width*.7,.006),(.047,height-.018,z+.039,.004,.004),
     ])
-if mpx9:
+if mpx9 or '--p19' in sys.argv[sys.argv.index('--') + 2:]:
     for chain in support_digits:
         for index, (x, y, z, width, depth) in enumerate(chain[3:], start=3):
             chain[index] = (x - .011 * (index - 2), y + .009 * (index - 2), z - .005 * (index - 2), width, depth)
@@ -148,6 +148,11 @@ support_digits.append([
     (-.036,.082,-.253,.011,.009),(-.029,.091,-.260,.009,.007),
     (-.023,.092,-.266,.005,.005),
 ])
+if '--p19' in sys.argv[sys.argv.index('--') + 2:] and '--separate-hands' not in sys.argv:
+    support_digits[-1] = [
+        (x, y, z, width * (.9 if i == 0 else .67), depth * (.9 if i == 0 else .67))
+        for i, (x, y, z, width, depth) in enumerate(support_digits[-1])
+    ]
 left_hand = hand('Support hand', [
     (*left_wrist,.023,.017),(-.066,.043,-.215,.030,.020),
     (-.050,.038,-.213,.037,.019),(-.030,.033,-.207,.037,.017),
@@ -205,6 +210,101 @@ if mpx9:
         vertex.co += displacement * weight
     right_wrist = (right_wrist[0], right_wrist[1] - .002, right_wrist[2] + .003)
 
+# The pistol uses a compact pose: both sleeve ends meet at the same grip.
+p19 = '--p19' in sys.argv[sys.argv.index('--') + 2:]
+if p19:
+    # Open the support-side silhouette first. Keep an optional separated
+    # export for checking each wrist and cuff before judging the overlap.
+    separated = '--separate-hands' in sys.argv[sys.argv.index('--') + 2:]
+    pivot = point((0, .036, -.209))
+    rotation = Quaternion(Vector((1, 0, 0)), math.radians(84))
+    displacement = point((-.006, -.024, .009))
+    reposition_support(left_hand, pivot, rotation, displacement)
+    source_wrist = pivot + rotation @ (point(left_wrist) - pivot) + displacement
+    original_left = point(left_wrist)
+    original_right = point(right_wrist)
+    left_wrist = (-.060, -.018, .083) if not separated else (-.20, -.016, .037)
+    right_wrist = (.060, -.018, .083) if not separated else (.20, -.016, .037)
+    target_left = point(left_wrist)
+    target_right = point(right_wrist)
+    hand_pitch = Quaternion(Vector((1, 0, 0)), math.radians(0 if separated else -22))
+    hand_yaw = Quaternion(Vector((0, 0, 1)), math.radians(0 if separated else 34))
+    thumb_weights = []
+    for vertex in left_hand.data.vertices:
+        thumb_weight = 0
+        local = vertex.co - source_wrist
+        posed = hand_yaw @ (hand_pitch @ local)
+        if not separated:
+            # Push the inward digit region away from the review camera.
+            blend = min(1, max(0, (local.x - .062) / .046))
+            blend = blend * blend * (3 - 2 * blend)
+            palm_weight = min(1, max(0, (local.x - .018) / .028)) * (1 - blend)
+            posed.y += .057 * blend - .021 * palm_weight
+            posed.x += .013 * palm_weight
+            posed.z -= .028 * blend
+            posed.x += (.069 - posed.x) * .70 * blend
+            # Keep the visible upper thumb on its own side of the seam.
+            thumb_weight = min(1, max(0, (posed.z - .043) / .030)) * (1 - blend)
+            posed.x -= .031 * thumb_weight
+            posed.y += .033 * thumb_weight
+        thumb_weights.append(thumb_weight)
+        vertex.co = target_left + posed
+    right_hand.data = left_hand.data.copy()
+    for vertex in right_hand.data.vertices:
+        vertex.co.x = -vertex.co.x
+        vertex.co += target_right - Vector((-target_left.x, target_left.y, target_left.z))
+        if not separated:
+            # Stagger the mirrored thumb in depth and height as it crosses.
+            weight = thumb_weights[vertex.index]
+            vertex.co += point((-.062, -.018, .017)) * weight
+    for face in right_hand.data.polygons:
+        face.flip()
+    right_hand.data.update()
+
+    for sleeve, delta in ((left_sleeve, target_left - original_left),
+                          (right_sleeve, target_right - original_right)):
+        for vertex in sleeve.data.vertices:
+            if sleeve == left_sleeve:
+                weight = min(1, max(0, (vertex.co.y + .04) / .20))
+            else:
+                weight = min(1, max(0, (vertex.co.z + .145) / .13))
+            vertex.co += weight * delta
+            if not separated and sleeve == left_sleeve:
+                vertex.co.x += (-.11 - vertex.co.x) * (1 - weight) * .52
+
+
+    if not separated:
+        # Straighten the source sleeve below its cuff, then mirror the full
+        # sleeve mesh together with the hand and its wrist placement.
+        # Rebuild the terminal cuff rings around the exposed wrist instead of
+        # letting the deformed sleeve opening run diagonally across the palm.
+        cuff_vertices = left_sleeve.data.vertices
+        sides = 24
+        wrist_axis = (hand_yaw @ (hand_pitch @ Vector((1, .12, .04)))).normalized()
+        cuff_width = wrist_axis.cross(Vector((0, 0, 1))).normalized()
+        cuff_depth = wrist_axis.cross(cuff_width).normalized()
+        for ring_index, (distance, width, depth, weight) in enumerate((
+            (-.032, .038, .033, .42), (-.019, .037, .032, .78),
+            (-.006, .037, .033, 1), (.011, .038, .033, 1),
+        )):
+            center = target_left + wrist_axis * distance
+            start = len(cuff_vertices) - (4 - ring_index) * sides
+            for index in range(sides):
+                angle = math.tau * index / sides
+                x = math.copysign(abs(math.cos(angle)) ** .68, math.cos(angle))
+                y = math.copysign(abs(math.sin(angle)) ** .68, math.sin(angle))
+                # Preserve the loft winding. Both cuff frames point inwards.
+                vertex = cuff_vertices[start + index]
+                vertex.co = vertex.co.lerp(center + cuff_width * (x * width) +
+                                            cuff_depth * (y * depth), weight)
+        left_sleeve.data.update()
+        right_sleeve.data = left_sleeve.data.copy()
+        for vertex in right_sleeve.data.vertices:
+            vertex.co.x = -vertex.co.x
+        for face in right_sleeve.data.polygons:
+            face.flip()
+        right_sleeve.data.update()
+
 rig_data = bpy.data.armatures.new('ReeseFirstPersonSkeleton')
 rig = bpy.data.objects.new('ReeseFirstPersonRig', rig_data)
 bpy.context.collection.objects.link(rig)
@@ -241,8 +341,10 @@ for pose_bone in rig.pose.bones:
     pose_bone.rotation_mode = 'QUATERNION'
     for frame in (1, 2):
         pose_bone.keyframe_insert(data_path='rotation_quaternion', frame=frame)
-rig.animation_data.action.name = 'MPX9_Ready' if mpx9 else 'M4A1_Ready'
+rig.animation_data.action.name = 'P19_Ready' if p19 else 'MPX9_Ready' if mpx9 else 'M4A1_Ready'
 bpy.context.scene.frame_set(1)
 output = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 bpy.ops.wm.save_as_mainfile(filepath=str(output.with_suffix('.blend')))
 bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB', export_animations=True)
+
+

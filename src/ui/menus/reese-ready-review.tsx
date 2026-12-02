@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ReeseReadyWeapon } from "@/game/character/reese-first-person-viewmodel";
 
-export function ReeseReadyReview({ weapon }: { weapon: ReeseReadyWeapon }) {
-  const label = weapon === "mpx9" ? "MPX-9" : "M4A1";
+export function ReeseReadyReview({ weapon, separated = false }: { weapon: ReeseReadyWeapon; separated?: boolean }) {
+  const label = weapon === "p19" ? "P-19" : weapon === "mpx9" ? "MPX-9" : "M4A1";
   const canvas = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState("Loading the authored ready pose…");
 
@@ -15,7 +15,7 @@ export function ReeseReadyReview({ weapon }: { weapon: ReeseReadyWeapon }) {
     void import("@/game/character/reese-first-person-viewmodel")
       .then(async ({ mountReeseFirstPersonReadyReview }) => {
         if (!active) return;
-        const release = await mountReeseFirstPersonReadyReview(target, weapon);
+        const release = await mountReeseFirstPersonReadyReview(target, weapon, separated);
         if (!active) {
           release();
           return;
@@ -30,17 +30,23 @@ export function ReeseReadyReview({ weapon }: { weapon: ReeseReadyWeapon }) {
       active = false;
       dispose?.();
     };
-  }, [weapon]);
+  }, [weapon, separated]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-[#303b45] text-white">
       <canvas
         ref={canvas}
-        aria-label={`Reese holding the ${label} in a static first-person ready pose`}
+        aria-label={separated ? "Reese’s separated hands in first person" : `Reese holding the ${label} in a static first-person ready pose`}
         className="block h-full w-full"
       />
       <header className="pointer-events-none absolute left-4 top-4">
-        <h1 className="text-sm font-semibold">Reese · {label} ready pose</h1>
+        <h1 className="text-sm font-semibold">Reese · {label} {separated ? "hands apart" : "ready pose"}</h1>
+        {weapon === "p19" && (
+          <a className="pointer-events-auto mt-2 inline-block text-sm underline"
+            href={separated ? "?review=reese-p19" : "?review=reese-p19-separated"}>
+            {separated ? "View joined pose" : "View hands apart"}
+          </a>
+        )}
         {status && <p role="status" className="mt-1 text-sm">{status}</p>}
       </header>
       {!status && (
