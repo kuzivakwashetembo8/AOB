@@ -28,3 +28,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Parking lot combat audio
+
+The automatic-fire recordings in `public/audio/combat` are from The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras, and Matthew Nanney, released under CC0 1.0. The player recording is excerpted from `C_27P.wav`. The two enemy variants are excerpted from `C_29P.wav`. The excerpts are encoded as MP3.
+
+- [Library and license](https://opengameart.org/node/21826)
+- [Pinned recording mirror](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary/tree/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/AK-47)

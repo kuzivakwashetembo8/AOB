@@ -1,3 +1,4 @@
+import {CARASPACE_LOT,initialParkingCombatView} from "@/game/combat/north-heights-parking-objective";
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
@@ -68,7 +69,8 @@ function NorthHeightsPreview(){
   const previousClockSpeed=useRef(2);
   const [mode,setMode]=useState<"walk"|"fly">("walk");
   const [machineView,setMachineView]=useState(false);
-  const [heldItem,setHeldItem]=useState<"hand"|"m4a1"|"mpx9"|"p19">("hand");
+  const [heldItem,setHeldItem]=useState<"hand"|"m4a1"|"mpx9"|"p19">("m4a1");
+  const [combat,setCombat]=useState(initialParkingCombatView);
   const weaponCycle=["hand","m4a1","mpx9","p19"] as const;
   const nextWeapon=()=>weaponCycle[(weaponCycle.indexOf(heldItem)+1)%weaponCycle.length]!;
   const [location,setLocation]=useState("NORTH HEIGHTS // MERIDIAN CITY");
@@ -203,7 +205,11 @@ function NorthHeightsPreview(){
       search:window.location.search,scenario:"north-heights-preview",
       metrics:()=>{
         const population=controller.current?.getTrafficPopulation?.();
+        const caraspace=controller.current?.getCaraspaceWorkload?.();
         return {
+          "caraspace.resident":caraspace?.resident??0,
+          "caraspace.animated":caraspace?.animated??0,
+          "caraspace.clips":caraspace?.groups??0,
           "npc.population":population?.pedestrians??0,
           "traffic.population":population?.vehicles??0,
           "game.ready":controller.current?1:0,
@@ -303,7 +309,8 @@ function NorthHeightsPreview(){
           }},
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
-           active=>{if(!closed)setMachineView(active);});
+           active=>{if(!closed)setMachineView(active);},
+           view=>{if(!closed)setCombat(view);});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -345,8 +352,11 @@ function NorthHeightsPreview(){
   const snapshot:GameSnapshot={
     lifecycle:ready?(paused?"paused":"running"):"bootstrapping",
     context:vehicle?"driving":"walking",location,
-    objective:missionAvailable?dianeMission.objective:"Explore North Heights",
-    health:100,reputation:0,heat:0,speed:vehicleSpeed,vehicle,
+    objective:combat.phase==="cleared"?"Parking lot secured":
+      combat.phase==="down"?"Reese is down":
+      combat.phase==="engaged"?`Clear the parking lot · ${combat.remaining} Caraspaces remaining`:
+      "Reach the Caraspace-held parking lot",
+    health:combat.health,reputation:0,heat:0,speed:vehicleSpeed,vehicle,
     meridianTime:clock,meridianMinuteOfDay:Math.floor(meridianMinute),
     meridianTimeScale:meridianSpeed,interiorState:inside?"inside":"outside",
     flying:machineView,
@@ -363,6 +373,7 @@ function NorthHeightsPreview(){
         <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
         <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Pedestrians: {perfSnapshot.metrics["npc.population"]??0}
           {" · Cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
+        <div>Caraspaces: {perfSnapshot.metrics["caraspace.resident"]??0} active · {perfSnapshot.metrics["caraspace.animated"]??0} animating</div>
         <button type="button" className="mt-1 rounded border border-white/50 px-2 py-1"
           onClick={()=>{
             const data=perfSession.current?.exportJson();if(!data)return;
@@ -382,7 +393,7 @@ function NorthHeightsPreview(){
         onClick={()=>setAimGuideActive(!aiming)}/>}
       {ready&&settings.hud&&<GameHud snapshot={snapshot}
         context={vehicle?"driving":"walking"}
-        mapSlot={<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
+        mapSlot={<NorthHeightsMiniMap position={position} poi={combat.phase==="approach"?CARASPACE_LOT:missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
           onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
         metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="poi-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
         className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
@@ -510,6 +521,13 @@ function NorthHeightsPreview(){
           </div>
         </section>}
       {feedback&&!paused&&<div role="status" className="pointer-events-none absolute bottom-[42%] left-1/2 z-20 max-w-[70vw] -translate-x-1/2 rounded-lg border border-amber-400/40 bg-black/85 px-3 py-2 text-center text-xs text-amber-100">{feedback}</div>}
+      {ready&&combat.phase==="down"&&
+        <div className="overlay" role="alert">
+          <div className="overlay-content">
+            <h1 className="overlay-title">Reese is down</h1>
+            <Button onClick={()=>controller.current?.reset()}>Retry parking lot</Button>
+          </div>
+        </div>}
       {!ready&&<BootstrapOverlay entries={initialStartupChecklist()}
         measured={loadingSnapshot} elapsedSeconds={loadingSeconds}
         error={failed?status:null}
@@ -556,7 +574,7 @@ function NorthHeightsPreview(){
         combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={sedanPassenger}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25}/>}
-      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
+      {mapOpen&&<NorthHeightsExpandedMap position={position} poi={combat.phase==="approach"?CARASPACE_LOT:missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
         machineView={machineView} onMachineTarget={(x,z)=>controller.current?.moveMachineCameraTo(x,z)??false}
         vehicleOccupied={sedanPassenger}
         onFinchHQSelect={()=>{

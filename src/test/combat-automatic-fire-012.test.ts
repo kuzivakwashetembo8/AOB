@@ -51,9 +51,9 @@ describe("COMBAT-002 integration contracts", () => {
   });
   it("stops the sustained audio bed on every audio lifecycle boundary", () => {
     const audio = read("src/game/audio/vehicle/procedural-vehicle-audio-021.ts");
-    expect(audio).toContain('startAutomaticFire(weapon:"m4a1"|"mpx9",cadenceMs=100)');
+    expect(audio).toContain('startAutomaticFire(weapon:"m4a1"|"mpx9",_cadenceMs=100)');
     expect(audio).toContain("source.loop=true");
-    expect(audio).toContain("source.loopEnd=interval");
+    expect(audio).toContain('this.firearmRecordings.get("automatic-player")');
     expect(audio).toContain("stopAutomaticFire():void");
     expect(audio).toContain("if(value)this.stopAutomaticFire()");
     expect(audio).toContain("this.stopAutomaticFire();this.closed=true");
