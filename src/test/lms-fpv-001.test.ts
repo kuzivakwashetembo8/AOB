@@ -9,10 +9,10 @@ import {northHeightsPointerPitchDelta} from "../game/input/north-heights-pointer
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
 
 describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
- it("keeps third person as the default and normalizes absent saved preferences off",()=>{
-  expect(defaults.firstPersonShooting).toBe(false);
+ it("defaults to first person while retaining an explicit saved perspective",()=>{
+  expect(defaults.firstPersonShooting).toBe(true);
   const settings=read("src/ui/menus/settings-state.ts");
-  expect(settings).toContain("firstPersonShooting: stored.firstPersonShooting === true");
+  expect(settings).toContain("firstPersonShooting: stored.firstPersonShooting ?? defaults.firstPersonShooting");
  });
  it("retains the existing camera preference and camera toggle",()=>{
   const editor=read("src/ui/menus/settings-editor.tsx");

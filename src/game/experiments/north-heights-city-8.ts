@@ -1,3 +1,5 @@
+import {createParkingCombat} from "@/game/combat/north-heights-parking-combat";
+import type {ParkingCombatView} from "@/game/combat/north-heights-parking-objective";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
@@ -119,6 +121,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  onParkingCombatChange?: (view:ParkingCombatView)=>void,
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   configureLocalGameDecoders();
@@ -226,6 +229,7 @@ export async function createNorthHeightsCity8(
   let lastLocationText="";
   let locationTick=0;
   let actor:ReturnType<typeof createReesePlayer001>|null=null;
+  let parkingCombat:Awaited<ReturnType<typeof createParkingCombat>>=null;
   let humanoid:LoadedMeridiaCharacter|null=null;
   let mode:"walk"|"fly"="walk";
   let machineView=false;
@@ -275,7 +279,7 @@ export async function createNorthHeightsCity8(
   // Stage 6: directional input is continuous rather than junction-gated.
   // Steering is computed at 20Hz using actual signed velocity.
   const keyDown = (event: KeyboardEvent) => {
-    if(paused||uiBlocked)return;
+    if(paused||uiBlocked||parkingCombat?.down)return;
     if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(event.code)) event.preventDefault();
     // Invoke resume() in keyboard gesture context (browser autoplay policy).
     vehicleAudio.unlockFromGesture();
@@ -315,6 +319,7 @@ export async function createNorthHeightsCity8(
     vehicleAudio.unlockFromGesture();
     dragPointer = event.pointerId; lastX = event.clientX; lastY = event.clientY;
     canvas.setPointerCapture(event.pointerId);
+    if(firstPersonCameraActive&&event.pointerType==="mouse"&&event.button===0)controller.action("combat",true);
   };
   const pointerMove = (event: PointerEvent) => {
     if(paused||dragPointer !== event.pointerId) return;
@@ -327,7 +332,10 @@ export async function createNorthHeightsCity8(
     pitch=clampNorthHeightsPitch(pitch + northHeightsPointerPitchDelta(dy,gain,settings.invertY));
   };
   const pointerUp = (event: PointerEvent) => {
-    if (dragPointer === event.pointerId) dragPointer = null;
+    if (dragPointer === event.pointerId){
+      dragPointer=null;
+      if(event.pointerType==="mouse")controller.action("combat",false);
+    }
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   };
   const applyGraphics=()=>{
@@ -466,7 +474,9 @@ export async function createNorthHeightsCity8(
   soundVisibility();
   scene.onBeforeRenderObservable.add(() => {
     const dt=Math.min(.05,engine.getDeltaTime()/1000);
-    if(paused)return;
+    if(paused||document.hidden)return;
+    parkingCombat?.update(dt,mode==="walk"&&!ridingSedanId&&walk?walk.physics.playerPosition():null);
+    if(parkingCombat?.down)return;
     // Stage 5: the existing NH-012 agent accepts continuous signed manual
     // pedal authority. First movement input engages manual mode; release
     // coasts to a stop instead of reverting to AI. Press P to restore AI.
@@ -920,12 +930,12 @@ export async function createNorthHeightsCity8(
   const controller: NorthHeightsInspection = {
     getTrafficPopulation:()=>({vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0}),
     press(control,down){
-      if(paused||uiBlocked)return;
+      if(paused||uiBlocked||parkingCombat?.down)return;
       if(down){vehicleAudio.unlockFromGesture();held.add(control);}
       else held.delete(control);
     },
     move(x,y){
-      if(paused||uiBlocked)return;
+      if(paused||uiBlocked||parkingCombat?.down)return;
       if(Math.abs(x)+Math.abs(y)>.1)vehicleAudio.unlockFromGesture();
       const nextX=Math.max(-1,Math.min(1,x));
       const nextY=Math.max(-1,Math.min(1,y));
@@ -935,7 +945,7 @@ export async function createNorthHeightsCity8(
     setUiBlocked(blocked){uiBlocked=blocked;if(blocked)clearKeys();},
     action(action,pressed){
       if(action==="combat"&&!pressed){actor?.setCombatHeld(false);return;}
-      if(paused||uiBlocked)return;
+      if(paused||uiBlocked||parkingCombat?.down)return;
       if(pressed)vehicleAudio.unlockFromGesture();
       if(pressed&&action==="vehicle"){
         toggleVehicle();return;
@@ -980,6 +990,7 @@ export async function createNorthHeightsCity8(
       else {renderLast=0;trafficAccumulator=0;engine.resize();}
     },
     reset() {
+      parkingCombat?.reset();
       reeseAiming=false;actor?.setAiming(false);
       machineView=false;onMachineModeChange?.(false);
       if(ridingSedanId){
@@ -1098,6 +1109,7 @@ export async function createNorthHeightsCity8(
       window.removeEventListener("blur", clearKeys);
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange",soundVisibility);
+      parkingCombat?.dispose();parkingCombat=null;
       vehicleAudio.dispose();
       if(ridingSedanId&&traffic?.isManualDriving(ridingSedanId)){
         if(!traffic.endManualDriving())traffic.parkManualOffRoad(ridingSedanId);
@@ -1270,9 +1282,18 @@ export async function createNorthHeightsCity8(
     actor=createReesePlayer001(scene);
     await actor.ready;
     if(closed)return controller;
+    actor.setHandItem("gun");
+    actor.setWeapon("m4a1");
     actor.setCombatShotHandlers(weapon=>{
       if(weapon==="m4a1"||weapon==="mpx9")vehicleAudio.startAutomaticFire(weapon,100);
       else vehicleAudio.playCombatCue("shoot");
+      const aim=camera.getForwardRay();
+      const player=walk?.physics.playerPosition();
+      if(!player||!walk)return;
+      const eye=new Vector3(player.x,player.y+.68,player.z);
+      const distance=walk.physics.combatRayDistance(aim.origin,aim.direction,65);
+      const direction=firstPersonCameraActive?aim.direction:aim.origin.add(aim.direction.scale(distance)).subtract(eye);
+      parkingCombat?.shoot(eye,direction,weapon==="p19"?34:25);
     },()=>vehicleAudio.stopAutomaticFire());
     actor.setControlled(true);
     const initial=walk.physics.playerPosition();
@@ -1294,6 +1315,25 @@ export async function createNorthHeightsCity8(
     setCameraAt(spawn);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
+    const combatPhysics=walk.physics;
+    status("Loading the Caraspace parking-lot encounter");
+    parkingCombat=await createParkingCombat(scene,northHeightsGround,
+      (origin,direction,range)=>combatPhysics.combatRayDistance(origin,direction,range),
+      view=>{
+        if(view.phase==="down"){
+          clearKeys();
+          actor?.setFirstPersonPresentation(camera,false);
+          actor?.playCombatFall();
+        }
+        onParkingCombatChange?.(view);
+      },
+      (origin,index)=>{
+        const dx=origin.x-camera.position.x,dz=origin.z-camera.position.z;
+        const distance=Math.hypot(dx,dz);
+        const forward=camera.getForwardRay().direction;
+        vehicleAudio.playEnemyBurst(index,distance,(dx*forward.z-dz*forward.x)/Math.max(1,distance));
+      });
+    if(closed)return controller;
     status("North Heights WALK physics ready · "+world.count+
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+

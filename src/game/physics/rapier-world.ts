@@ -294,6 +294,13 @@ export class MeridianPhysics {
     );
   }
 
+  /** First solid world hit along a normalized direction, excluding the player capsule. */
+  combatRayDistance(origin: Vec3, direction: Vec3, range: number): number {
+    const ray = new RAPIER.Ray(origin, direction);
+    return this.world.castRay(ray, range, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined, this.playerCollider)?.timeOfImpact ?? range;
+  }
+
   /** World-accurate ray against existing Rapier ground; exclude player capsule. */
   probeGround(origin: Vec3, maxDistance = 2): { x:number;y:number;z:number;normal:Vec3 } | null {
     const max = Math.max(0.1, Math.min(4, maxDistance));

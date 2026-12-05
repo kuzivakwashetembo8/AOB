@@ -139,7 +139,8 @@ export class ProceduralVehicleAudio021 {
   private noise:AudioBuffer|null=null;
   private automaticFireSource:AudioBufferSourceNode|null=null;
   private automaticFireGain:GainNode|null=null;
-  private automaticFireFilter:BiquadFilterNode|null=null;
+  private readonly firearmRecordings=new Map<string,AudioBuffer>();
+  private requestedFirearmRecordings=false;
   private voices=new Map<string,ProceduralVoice021>();
   private enabled=false;
   private closed=false;
@@ -183,6 +184,18 @@ export class ProceduralVehicleAudio021 {
         buffer.getChannelData(0).set(generateAudioNoise021(frames));
         this.noise=buffer;
         this.applyVolume();
+      }
+      if(this.ctx&&!this.requestedFirearmRecordings){
+        this.requestedFirearmRecordings=true;
+        const ctx=this.ctx;
+        for(const id of ["automatic-player","automatic-enemy-a","automatic-enemy-b"]){
+          void fetch("/audio/combat/"+id+".mp3").then(response=>{
+            if(!response.ok)throw Error("Missing firearm recording");
+            return response.arrayBuffer();
+          }).then(buffer=>ctx.decodeAudioData(buffer)).then(recording=>{
+            if(!this.closed)this.firearmRecordings.set(id,recording);
+          }).catch(()=>{/* Missing audio must not interrupt combat. */});
+        }
       }
       if(this.ctx?.state==="suspended"){
         void this.ctx.resume().then(()=>{
@@ -269,45 +282,40 @@ export class ProceduralVehicleAudio021 {
       osc.start(now);osc.stop(now+.16);
     }
   }
-  /** Sustained automatic-fire bed. Its pulse interval is the accepted shot cadence. */
-  startAutomaticFire(weapon:"m4a1"|"mpx9",cadenceMs=100):void{
+  /** Keep the recorded burst continuous through trigger hold. */
+  startAutomaticFire(weapon:"m4a1"|"mpx9",_cadenceMs=100):void{
     if(this.automaticFireSource)return;
     this.unlockFromGesture();
-    const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
-    if(!ctx||!noise||!bus||this.paused||this.hidden||this.volume.muted)return;
-    try{
-      const interval=Math.max(.04,Math.min(.2,cadenceMs/1000));
-      const frames=Math.max(1,Math.round(ctx.sampleRate*interval));
-      const pulse=ctx.createBuffer(1,frames,ctx.sampleRate);
-      const samples=pulse.getChannelData(0),raw=noise.getChannelData(0);
-      for(let i=0;i<frames;i++){
-        const t=i/frames,envelope=Math.exp(-t*18);
-        samples[i]=((raw[i%raw.length]??0)*.62+Math.sin(t*Math.PI*2*92)*.12)*envelope;
-      }
-      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
-      this.automaticFireSource=source;this.automaticFireFilter=filter;this.automaticFireGain=gain;
-      source.buffer=pulse;source.loop=true;source.loopStart=0;source.loopEnd=interval;
-      filter.type="bandpass";filter.frequency.value=weapon==="m4a1"?1120:1420;filter.Q.value=.85;
-      const now=ctx.currentTime;gain.gain.setValueAtTime(.001,now);
-      gain.gain.linearRampToValueAtTime(weapon==="m4a1"?.24:.21,now+.025);
-      source.connect(filter);filter.connect(gain);gain.connect(bus);
-      source.onended=()=>{
-        source.disconnect();filter.disconnect();gain.disconnect();
-        if(this.automaticFireSource===source){
-          this.automaticFireSource=null;this.automaticFireFilter=null;this.automaticFireGain=null;
-        }
-      };
-      source.start(now);
-    }catch{
-      this.stopAutomaticFire();
-    }
+    const ctx=this.ctx,bus=this.playerBus,buffer=this.firearmRecordings.get("automatic-player");
+    if(!ctx||!bus||!buffer||this.paused||this.hidden||this.volume.muted)return;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    this.automaticFireSource=source;this.automaticFireGain=gain;
+    source.buffer=buffer;source.loop=true;
+    source.playbackRate.value=weapon==="mpx9"?1.12:1;
+    gain.gain.value=.68;
+    source.connect(gain);gain.connect(bus);
+    source.start();
   }
+
+  playEnemyBurst(index:number,distance:number,pan:number):void{
+    const ctx=this.ctx,bus=this.trafficBus;
+    const buffer=this.firearmRecordings.get(index%2===0?"automatic-enemy-a":"automatic-enemy-b");
+    if(!ctx||!bus||!buffer||!this.isUnlocked||this.paused||this.hidden||this.volume.muted)return;
+    const source=ctx.createBufferSource(),position=ctx.createStereoPanner(),gain=ctx.createGain();
+    source.buffer=buffer;
+    position.pan.value=Math.max(-1,Math.min(1,pan));
+    gain.gain.value=.85/(1+distance*.09);
+    source.connect(position);position.connect(gain);gain.connect(bus);
+    source.onended=()=>{source.disconnect();position.disconnect();gain.disconnect();};
+    source.start();
+  }
+
   stopAutomaticFire():void{
-    const source=this.automaticFireSource,gain=this.automaticFireGain,filter=this.automaticFireFilter;
-    this.automaticFireSource=null;this.automaticFireGain=null;this.automaticFireFilter=null;
+    const source=this.automaticFireSource,gain=this.automaticFireGain;
+    this.automaticFireSource=null;this.automaticFireGain=null;
     if(!source)return;
     const ctx=this.ctx,now=ctx?.currentTime??0;
-    source.onended=()=>{source.disconnect();filter?.disconnect();gain?.disconnect();};
+    source.onended=()=>{source.disconnect();gain?.disconnect();};
     try{
       if(gain&&ctx){
         gain.gain.cancelScheduledValues(now);
