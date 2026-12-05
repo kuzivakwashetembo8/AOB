@@ -1,6 +1,6 @@
 import {AssetContainer,NullEngine,Scene,SceneLoader,TransformNode,Vector3} from "@babylonjs/core";
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {combatTargetDistance,createParkingCombat} from "@/game/combat/north-heights-parking-combat";
+import {combatTargetDistance,createParkingCombat,retainParkingEncounterClips} from "@/game/combat/north-heights-parking-combat";
 import {CARASPACE_LOT,inCaraspaceTerritory,type ParkingCombatView} from "@/game/combat/north-heights-parking-objective";
 
 afterEach(()=>vi.restoreAllMocks());
@@ -17,6 +17,17 @@ function createTestScene(){
 }
 
 describe("North Heights parking lot encounter",()=>{
+  it("disposes unused source animation groups before they can be cloned",()=>{
+    const idle={name:"Idle",dispose:vi.fn()};
+    const run={name:"Run",dispose:vi.fn()};
+    const paddle={name:"Paddle kayak",dispose:vi.fn()};
+    const groups=[idle,run,paddle];
+    retainParkingEncounterClips(groups);
+    expect(groups).toEqual([idle,run]);
+    expect(paddle.dispose).toHaveBeenCalledOnce();
+    expect(idle.dispose).not.toHaveBeenCalled();
+  });
+
   it("uses a pursuit boundary beyond the trigger lot",()=>{
     const outsideLot={x:CARASPACE_LOT.x+CARASPACE_LOT.width/2+6,z:CARASPACE_LOT.z};
     expect(inCaraspaceTerritory(outsideLot)).toBe(false);
@@ -38,9 +49,11 @@ describe("North Heights parking lot encounter",()=>{
     const combat=await createParkingCombat(scene,()=>0,(_o,_d,range)=>blocked?0:range,
       value=>states.push(value),()=>{});
     try {
+      expect(combat!.workload.resident).toBe(0);
       const home=CARASPACE_LOT.stalls[0]!;
       combat!.update(.05,{x:home.x,y:1,z:home.z-3});
       expect(states.at(-1)?.phase).toBe("engaged");
+      expect(combat!.workload.resident).toBe(4);
       blocked=true;
       combat!.shoot({x:home.x,y:1,z:home.z-3},new Vector3(0,0,1),100);
       expect(states.at(-1)?.remaining).toBe(4);
@@ -51,6 +64,7 @@ describe("North Heights parking lot encounter",()=>{
       expect(states.at(-1)?.phase).toBe("engaged");
       combat!.update(.05,{x:CARASPACE_LOT.x+75,y:1,z:CARASPACE_LOT.z});
       expect(states.at(-1)).toMatchObject({phase:"approach",remaining:3});
+      expect(combat!.workload.resident).toBe(0);
       combat!.reset();
       expect(states.at(-1)).toEqual({health:100,remaining:4,phase:"approach"});
     }finally{combat?.dispose();scene.dispose();engine.dispose();}

@@ -205,7 +205,11 @@ function NorthHeightsPreview(){
       search:window.location.search,scenario:"north-heights-preview",
       metrics:()=>{
         const population=controller.current?.getTrafficPopulation?.();
+        const caraspace=controller.current?.getCaraspaceWorkload?.();
         return {
+          "caraspace.resident":caraspace?.resident??0,
+          "caraspace.animated":caraspace?.animated??0,
+          "caraspace.clips":caraspace?.groups??0,
           "npc.population":population?.pedestrians??0,
           "traffic.population":population?.vehicles??0,
           "game.ready":controller.current?1:0,
@@ -369,6 +373,7 @@ function NorthHeightsPreview(){
         <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
         <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Pedestrians: {perfSnapshot.metrics["npc.population"]??0}
           {" · Cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
+        <div>Caraspaces: {perfSnapshot.metrics["caraspace.resident"]??0} active · {perfSnapshot.metrics["caraspace.animated"]??0} animating</div>
         <button type="button" className="mt-1 rounded border border-white/50 px-2 py-1"
           onClick={()=>{
             const data=perfSession.current?.exportJson();if(!data)return;

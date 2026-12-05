@@ -4,7 +4,10 @@ export const CARASPACE_LOT = NORTH_HEIGHTS_PARKING_LOTS_010[1]!;
 const pursuitMargin = 25;
 
 export function inCaraspaceTerritory(point: {x:number;z:number}, pursuing = false) {
-  const margin = pursuing ? pursuitMargin : 0;
+  return withinCaraspaceLotMargin(point,pursuing?pursuitMargin:0);
+}
+
+export function withinCaraspaceLotMargin(point:{x:number;z:number},margin:number){
   return Math.abs(point.x-CARASPACE_LOT.x) <= CARASPACE_LOT.width/2+margin &&
     Math.abs(point.z-CARASPACE_LOT.z) <= CARASPACE_LOT.depth/2+margin;
 }

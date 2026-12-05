@@ -1,13 +1,26 @@
 import {
   Color3, MeshBuilder, SceneLoader, TransformNode, Vector3, type AnimationGroup, type Scene,
 } from "@babylonjs/core";
-import {CARASPACE_LOT,inCaraspaceTerritory,initialParkingCombatView,type ParkingCombatView}
+import {CARASPACE_LOT,inCaraspaceTerritory,initialParkingCombatView,withinCaraspaceLotMargin,type ParkingCombatView}
   from "./north-heights-parking-objective";
 import {createReeseWeapon001} from "@/game/weapons/gun-runtime-001";
 import type {Vec3} from "@/game/physics/rapier-world";
 
 export const CARASPACE_MODEL = "/GLBs/Characters/Caraspace%20Shells.glb";
 const maxRange = 65;
+const encounterClips=new Set(["Idle","Run","Rifle aim idle","Rifle fire (full auto)",
+  "Hit reaction","Death (fall backward)"]);
+const animationName=(name:string)=>name.split("/").at(-1)??name;
+
+export function retainParkingEncounterClips<T extends {name:string;dispose():void}>(groups:T[]):void{
+  // Drop unused animation groups before Babylon clones their animation tracks.
+  for(let i=groups.length-1;i>=0;i--){
+    const group=groups[i]!;
+    if(encounterClips.has(animationName(group.name)))continue;
+    groups.splice(i,1);
+    group.dispose();
+  }
+}
 
 export function combatTargetDistance(origin:Vec3,direction:Vec3,center:Vec3,radius:number) {
   const offset=new Vector3(center.x-origin.x,center.y-origin.y,center.z-origin.z);
@@ -32,6 +45,7 @@ export async function createParkingCombat(
 ) {
   const container=await SceneLoader.LoadAssetContainerAsync("",CARASPACE_MODEL,scene);
   if(scene.isDisposed){container.dispose();return null;}
+  retainParkingEncounterClips(container.animationGroups);
   const actors=CARASPACE_LOT.stalls.slice(0,4).map((home,index)=>{
     const instance=container.instantiateModelsToScene(name=>`caraspace-${index}/${name}`,false,{doNotInstantiate:true});
     const root=new TransformNode(`caraspace-anchor-${index}`,scene);
@@ -44,12 +58,18 @@ export async function createParkingCombat(
     }
     root.position.set(home.x,ground(home.x,home.z),home.z);
     root.rotation.y=home.yaw;
-    const clips=new Map(instance.animationGroups.map(group=>[group.name.split("/").at(-1),group]));
+    const clips=new Map(instance.animationGroups.map(group=>[animationName(group.name),group]));
     const actor={instance,root,home,clips,hand,rifle,clip:"",health:100,cooldown:.35+index*.22,shots:0};
     return actor;
   });
   let view={...initialParkingCombatView};
-  let tracers:{mesh:ReturnType<typeof MeshBuilder.CreateLines>;life:number}[]=[];
+  let resident=false;
+  let settled=true;
+  const effects: {mesh:ReturnType<typeof MeshBuilder.CreateLines>;life:number}[]=[];
+  let effectIndex=0;
+  const friendlyColor=new Color3(1,.79,.35);
+  const hostileColor=new Color3(1,.24,.13);
+  const wallColor=new Color3(1,.92,.72);
   const notify=(next:ParkingCombatView)=>{
     if(next.health===view.health&&next.remaining===view.remaining&&next.phase===view.phase)return;
     view=next;onState({...view});
@@ -59,26 +79,43 @@ export async function createParkingCombat(
     if(actor.clip===name)return;
     actor.clips.get(actor.clip)?.stop();
     actor.clip=name;
-    play(actor.clips.get(name),loop);
+    const group=actor.clips.get(name);
+    play(group,loop);
+    if(name==="Idle"||name==="Rifle aim idle"){
+      // A ready stance is static. Sample it once and release its animated tracks.
+      group?.goToFrame(group.from);
+      group?.stop(true);
+      updateRifle(actor);
+    }
+  }
+  function flash(points:Vector3[],color:Color3,life:number){
+    const existing=effects[effectIndex];
+    if(existing){
+      MeshBuilder.CreateLines("parking-combat-line",{points,instance:existing.mesh},scene);
+      existing.mesh.color.copyFrom(color);
+      existing.mesh.setEnabled(true);
+      existing.life=life;
+    }else{
+      const mesh=MeshBuilder.CreateLines("parking-combat-line",{points,updatable:true},scene);
+      mesh.color.copyFrom(color);
+      mesh.isPickable=false;
+      effects.push({mesh,life});
+    }
+    effectIndex=(effectIndex+1)%24;
   }
   function trace(origin:Vec3,direction:Vector3,distance:number,enemy:boolean){
     if(distance<.3)return;
     const start=new Vector3(origin.x,origin.y,origin.z);
-    const mesh=MeshBuilder.CreateLines("parking-combat-tracer",{points:[
-      start.add(direction.scale(Math.min(.5,distance))),start.add(direction.scale(distance)),
-    ]},scene);
-    mesh.color=enemy?new Color3(1,.24,.13):new Color3(1,.79,.35);
-    mesh.isPickable=false;
-    if(tracers.length>=24)tracers.shift()?.mesh.dispose();
-    tracers.push({mesh,life:.045});
+    flash([start.add(direction.scale(Math.min(.5,distance))),start.add(direction.scale(distance))],
+      enemy?hostileColor:friendlyColor,.045);
   }
   function updateRifle(actor:Actor){
-    if(!actor.hand||!actor.rifle)return;
+    if(!actor.hand||!actor.rifle||!actor.rifle.isEnabled())return;
     const hand=actor.hand.getAbsolutePosition();
-    const inverse=actor.root.computeWorldMatrix(true).clone().invert();
-    actor.rifle.position.copyFrom(Vector3.TransformCoordinates(hand,inverse));
-    actor.rifle.position.z+=.1;
-    actor.rifle.position.y+=.035;
+    const yaw=actor.root.rotation.y;
+    const x=hand.x-actor.root.position.x,z=hand.z-actor.root.position.z;
+    const sine=Math.sin(yaw),cosine=Math.cos(yaw);
+    actor.rifle.position.set(x*cosine-z*sine,hand.y-actor.root.position.y+.035,x*sine+z*cosine+.1);
   }
   function move(actor:Actor,target:Vec3,dt:number){
     const position=actor.root.position;
@@ -94,7 +131,9 @@ export async function createParkingCombat(
     animate(actor,"Run");
   }
   function reset(){
+    settled=true;
     for(const actor of actors){
+      actor.root.setEnabled(resident);
       actor.root.position.set(actor.home.x,ground(actor.home.x,actor.home.z),actor.home.z);
       actor.root.rotation.y=actor.home.yaw;
       actor.health=100;actor.shots=0;actor.cooldown=.6;
@@ -102,28 +141,62 @@ export async function createParkingCombat(
       animate(actor,"Idle");
       updateRifle(actor);
     }
-    for(const tracer of tracers)tracer.mesh.dispose();
-    tracers=[];
+    for(const effect of effects){effect.life=0;effect.mesh.setEnabled(false);}
+    effectIndex=0;
     notify({...initialParkingCombatView});
   }
   reset();
   return {
     get down(){return view.phase==="down";},
+    get workload(){return {
+      resident:resident?actors.length:0,
+      animated:resident?actors.filter(actor=>actor.clips.get(actor.clip)?.isPlaying).length:0,
+      groups:actors.reduce((count,actor)=>count+actor.clips.size,0),
+    };},
     reset,
     update(dt:number,player:Vec3|null){
-      tracers=tracers.filter(tracer=>{
-        tracer.life-=dt;
-        if(tracer.life>0)return true;
-        tracer.mesh.dispose();return false;
-      });
-      if(!player||view.phase==="down"||view.phase==="cleared")return;
-      if(view.phase==="approach"&&inCaraspaceTerritory(player))notify({...view,phase:"engaged"});
+      for(const effect of effects){
+        if(effect.life<=0)continue;
+        effect.life-=dt;
+        if(effect.life<=0)effect.mesh.setEnabled(false);
+      }
+      if(!player||view.phase==="down")return;
+      const near=withinCaraspaceLotMargin(player,resident?38:30);
+      if(near!==resident){
+        resident=near;
+        for(const actor of actors){
+          actor.root.setEnabled(resident);
+          if(!resident){
+            actor.clips.get(actor.clip)?.stop(true);
+            actor.clip="";
+            if(actor.health>0){
+              actor.root.position.set(actor.home.x,ground(actor.home.x,actor.home.z),actor.home.z);
+              actor.root.rotation.y=actor.home.yaw;
+              actor.shots=0;
+              actor.cooldown=.6;
+            }
+          }else if(actor.health>0){
+            animate(actor,"Idle");
+            updateRifle(actor);
+          }
+        }
+        settled=true;
+      }
       if(view.phase==="engaged"&&!inCaraspaceTerritory(player,true))notify({...view,phase:"approach"});
+      if(!resident||view.phase==="cleared")return;
+      if(view.phase==="approach"&&inCaraspaceTerritory(player)){
+        settled=false;
+        notify({...view,phase:"engaged"});
+      }
+      if(view.phase==="approach"&&settled)return;
+      let returning=false;
       for(const [index,actor] of actors.entries()){
-        updateRifle(actor);
         if(actor.health<=0)continue;
+        if(actor.clips.get(actor.clip)?.isPlaying)updateRifle(actor);
         const home={...actor.home,y:ground(actor.home.x,actor.home.z)};
         if(view.phase!=="engaged"){
+          const position=actor.root.position;
+          if(Math.hypot(position.x-home.x,position.z-home.z)>.65)returning=true;
           actor.shots=0;actor.cooldown=.55+index*.18;move(actor,home,dt);continue;
         }
         const muzzle=actor.rifle?.metadata?.muzzle as number[]|undefined;
@@ -151,6 +224,7 @@ export async function createParkingCombat(
         animate(actor,"Rifle fire (full auto)");
         if(view.health===0)break;
       }
+      if(view.phase==="approach"&&!returning)settled=true;
     },
     shoot(origin:Vec3,heading:Vector3,damage:number){
       if(view.phase==="down"||view.phase==="cleared")return;
@@ -168,12 +242,10 @@ export async function createParkingCombat(
       }
       trace(origin,direction,distance,false);
       if(distance<maxRange){
-        const impact=MeshBuilder.CreateLines("parking-combat-impact",{points:[
+        flash([
           new Vector3(origin.x,origin.y,origin.z).add(direction.scale(Math.max(0,distance-.08))),
           new Vector3(origin.x,origin.y+.12,origin.z).add(direction.scale(distance)),
-        ]},scene);
-        impact.color=hit?new Color3(1,.25,.16):new Color3(1,.92,.72);
-        impact.isPickable=false;tracers.push({mesh:impact,life:.1});
+        ],hit?hostileColor:wallColor,.1);
       }
       if(!hit)return;
       hit.health=Math.max(0,hit.health-damage);
@@ -184,7 +256,7 @@ export async function createParkingCombat(
       notify({...view,remaining,phase:remaining===0?"cleared":"engaged"});
     },
     dispose(){
-      for(const tracer of tracers)tracer.mesh.dispose();
+      for(const effect of effects)effect.mesh.dispose();
       for(const actor of actors){actor.instance.dispose();actor.root.dispose();}
       container.dispose();
     },

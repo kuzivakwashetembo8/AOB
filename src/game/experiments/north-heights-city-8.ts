@@ -1,5 +1,5 @@
-import {createParkingCombat} from "@/game/combat/north-heights-parking-combat";
-import type {ParkingCombatView} from "@/game/combat/north-heights-parking-objective";
+import {withinCaraspaceLotMargin,type ParkingCombatView} from "@/game/combat/north-heights-parking-objective";
+import type {createParkingCombat} from "@/game/combat/north-heights-parking-combat";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
@@ -100,6 +100,7 @@ export interface NorthHeightsInspection {
   setReeseWeapon:(id:"hand"|"m4a1"|"mpx9"|"p19")=>void;
   setReeseAiming:(active:boolean)=>void;
   setFinchTalking:(active:boolean)=>void;
+  getCaraspaceWorkload: () => {resident:number;animated:number;groups:number};
   getTrafficPopulation: () => {vehicles:number;pedestrians:number};
   dispose: () => void;
 }
@@ -230,6 +231,8 @@ export async function createNorthHeightsCity8(
   let locationTick=0;
   let actor:ReturnType<typeof createReesePlayer001>|null=null;
   let parkingCombat:Awaited<ReturnType<typeof createParkingCombat>>=null;
+  let parkingCombatRequested=false;
+  let parkingCombatFailed=false;
   let humanoid:LoadedMeridiaCharacter|null=null;
   let mode:"walk"|"fly"="walk";
   let machineView=false;
@@ -472,10 +475,48 @@ export async function createNorthHeightsCity8(
   };
   document.addEventListener("visibilitychange",soundVisibility);
   soundVisibility();
+  async function loadParkingEncounter(combatPhysics:NorthHeightsWalk005["physics"]){
+    parkingCombatRequested=true;
+    try{
+      const {createParkingCombat}=await import("@/game/combat/north-heights-parking-combat");
+      if(closed)return;
+      const encounter=await createParkingCombat(scene,northHeightsGround,
+        (origin,direction,range)=>combatPhysics.combatRayDistance(origin,direction,range),
+        view=>{
+          if(view.phase==="down"){
+            clearKeys();
+            actor?.setFirstPersonPresentation(camera,false);
+            actor?.playCombatFall();
+          }
+          onParkingCombatChange?.(view);
+        },
+        (origin,index)=>{
+          const dx=origin.x-camera.position.x,dz=origin.z-camera.position.z;
+          const distance=Math.hypot(dx,dz);
+          const forward=camera.getForwardRay().direction;
+          vehicleAudio.playEnemyBurst(index,distance,(dx*forward.z-dz*forward.x)/Math.max(1,distance));
+        });
+      if(closed){encounter?.dispose();return;}
+      parkingCombat=encounter;
+    }catch(error){
+      if(!closed){
+        parkingCombatFailed=true;
+        console.error("[North Heights] Caraspace encounter could not load",error);
+        onFeedback?.("Parking lot encounter unavailable. Leave the area and retry.");
+      }
+    }
+  }
   scene.onBeforeRenderObservable.add(() => {
     const dt=Math.min(.05,engine.getDeltaTime()/1000);
     if(paused||document.hidden)return;
-    parkingCombat?.update(dt,mode==="walk"&&!ridingSedanId&&walk?walk.physics.playerPosition():null);
+    const combatPlayer=mode==="walk"&&!ridingSedanId&&actor&&humanoid&&walk
+      ?walk.physics.playerPosition():null;
+    if(!parkingCombat&&combatPlayer&&walk){
+      const nearLot=withinCaraspaceLotMargin(combatPlayer,14);
+      if(nearLot&&!parkingCombatRequested)void loadParkingEncounter(walk.physics);
+      else if(!nearLot&&parkingCombatFailed){parkingCombatRequested=false;parkingCombatFailed=false;}
+    }
+    parkingCombat?.update(dt,combatPlayer);
     if(parkingCombat?.down)return;
     // Stage 5: the existing NH-012 agent accepts continuous signed manual
     // pedal authority. First movement input engages manual mode; release
@@ -928,6 +969,7 @@ export async function createNorthHeightsCity8(
     }
   };
   const controller: NorthHeightsInspection = {
+    getCaraspaceWorkload:()=>parkingCombat?.workload??{resident:0,animated:0,groups:0},
     getTrafficPopulation:()=>({vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0}),
     press(control,down){
       if(paused||uiBlocked||parkingCombat?.down)return;
@@ -1315,25 +1357,6 @@ export async function createNorthHeightsCity8(
     setCameraAt(spawn);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
-    const combatPhysics=walk.physics;
-    status("Loading the Caraspace parking-lot encounter");
-    parkingCombat=await createParkingCombat(scene,northHeightsGround,
-      (origin,direction,range)=>combatPhysics.combatRayDistance(origin,direction,range),
-      view=>{
-        if(view.phase==="down"){
-          clearKeys();
-          actor?.setFirstPersonPresentation(camera,false);
-          actor?.playCombatFall();
-        }
-        onParkingCombatChange?.(view);
-      },
-      (origin,index)=>{
-        const dx=origin.x-camera.position.x,dz=origin.z-camera.position.z;
-        const distance=Math.hypot(dx,dz);
-        const forward=camera.getForwardRay().direction;
-        vehicleAudio.playEnemyBurst(index,distance,(dx*forward.z-dz*forward.x)/Math.max(1,distance));
-      });
-    if(closed)return controller;
     status("North Heights WALK physics ready · "+world.count+
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+
