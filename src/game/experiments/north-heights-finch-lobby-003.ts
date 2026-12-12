@@ -1,4 +1,4 @@
-/** POI-003: standalone ground-floor Finch lobby props. No middle/top-floor activation. */
+/** AOB-003: standalone ground-floor Finch lobby props. No middle/top-floor activation. */
 import {Color3,Mesh,MeshBuilder,Scene,SceneLoader,StandardMaterial,TransformNode,Vector3}
  from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
@@ -17,18 +17,18 @@ export interface FinchLobby003{
 export function createFinchLobby003(scene:Scene,lots:readonly BuildingSpec[],ground:(x:number,z:number)=>number,physics:MeridianPhysics):FinchLobby003{
  const hq=NORTH_HEIGHTS_FINCH_HEADQUARTERS_001;
  const building=lots.find(l=>l.id===hq.buildingId);
- if(!building)throw Error("POI-003 Finch HQ tower absent from generated city");
+ if(!building)throw Error("AOB-003 Finch HQ tower absent from generated city");
  const width=building.overrides?.width??22.669;
  const depth=building.overrides?.depth??33.889;
  const cx=building.position.x,cz=building.position.z,y=ground(cx,cz)+.28;
- const root=new TransformNode("poi003:finch-lobby",scene);
+ const root=new TransformNode("aob003:finch-lobby",scene);
  const mats:StandardMaterial[]=[];
  const colliders:{dispose:()=>void}[]=[];
  const solid=(x:number,yy:number,z:number,hw:number,hh:number,hd:number)=>{
   colliders.push(physics.addStaticBox({x,y:yy,z},{x:hw,y:hh,z:hd}));
  };
  const mat=(name:string,r:number,g:number,b:number,emissive=false)=>{
-  const m=new StandardMaterial("poi003:"+name,scene);
+  const m=new StandardMaterial("aob003:"+name,scene);
   m.diffuseColor=new Color3(r,g,b);m.specularColor=new Color3(.25,.25,.25);
   if(emissive)m.emissiveColor=m.diffuseColor.scale(.5);
   mats.push(m);return m;
@@ -37,7 +37,7 @@ export function createFinchLobby003(scene:Scene,lots:readonly BuildingSpec[],gro
  const steel=mat("elevator-steel",.68,.72,.75),dark=mat("floor",.19,.20,.23);
  const lit=mat("indicator",.95,.72,.32,true);
  const box=(name:string,x:number,yy:number,z:number,w:number,h:number,d:number,material:StandardMaterial):Mesh=>{
-  const mesh=MeshBuilder.CreateBox("poi003:"+name,{width:w,height:h,depth:d},scene);
+  const mesh=MeshBuilder.CreateBox("aob003:"+name,{width:w,height:h,depth:d},scene);
   mesh.position.set(x,yy,z);mesh.material=material;mesh.parent=root;
   mesh.isPickable=false;mesh.checkCollisions=false;return mesh;
  };
@@ -111,7 +111,7 @@ export function createFinchLobby003(scene:Scene,lots:readonly BuildingSpec[],gro
    if(dead){result.meshes.forEach(m=>m.dispose());return;}
    receptionistMeshes=result.meshes.filter((m):m is Mesh=>m instanceof Mesh);
    const nodes=result.meshes.filter(m=>!m.parent);
-   const anchor=new TransformNode("poi003:receptionist",scene);
+   const anchor=new TransformNode("aob003:receptionist",scene);
    nodes.forEach(node=>{node.parent=anchor;});
    const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
    for(const mesh of receptionistMeshes){
@@ -134,7 +134,7 @@ export function createFinchLobby003(scene:Scene,lots:readonly BuildingSpec[],gro
    const idle=result.animationGroups.find(g=>/idle/i.test(g.name));
    result.animationGroups.forEach(g=>{if(g!==idle)g.stop();});
    idle?.start(true);
-  }catch(error){if(!dead)console.warn("[POI-003] Receptionist NPC load failed",error);}
+  }catch(error){if(!dead)console.warn("[AOB-003] Receptionist NPC load failed",error);}
  };
  return {update,loadReceptionist,getDoorOpen:()=>progress,dispose(){
   dead=true;receptionistGroups.forEach(g=>g.stop());

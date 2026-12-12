@@ -1,12 +1,12 @@
-# GTD-POI-005B — Finch's First Meeting: Floor 53, All-Glass Lift, Start Spawn and Dialogue — Technical Implementation Plan
+# GTD-AOB-005B — Finch's First Meeting: Floor 53, All-Glass Lift, Start Spawn and Dialogue — Technical Implementation Plan
 
 **Date:** 2026-11-01  
 **Repository:** `interlinkglobal/GTD`  
 **Working branch:** `feature/finch-headquarters-map-20261101`  
-**Baseline audited for plan:** Existing POI-004 preview at commit `c8c5373a1f95b4eada93892ee164486da8f0b497` (the then-current branch implementation). Re-verify actual branch HEAD before implementation.  
+**Baseline audited for plan:** Existing AOB-004 preview at commit `c8c5373a1f95b4eada93892ee164486da8f0b497` (the then-current branch implementation). Re-verify actual branch HEAD before implementation.  
 **Status:** **DRAFT FOR OWNER APPROVAL — DO NOT IMPLEMENT**  
-**Narrative source of truth:** [GTD-POI-005A](./GTD-POI-005A-Finch-First-Meeting-Approved-Nine-Bubble-Dialogue-2026-11-01.md) — nine Finch lines **approved**.  
-**Location source of truth:** [POI-002](./GTD-POI-002-Finch-Headquarters-Designation-and-Map-Landmark-2026-11-01.md), [POI-004](./GTD-POI-004-Finch-HQ-Glass-Elevator-Full-Height-Two-Way-Implementation-2026-11-01.md) — eastern 53-storey tower `NH-04-06-L2`.
+**Narrative source of truth:** [GTD-AOB-005A](./GTD-AOB-005A-Finch-First-Meeting-Approved-Nine-Bubble-Dialogue-2026-11-01.md) — nine Finch lines **approved**.  
+**Location source of truth:** [AOB-002](./GTD-AOB-002-Finch-Headquarters-Designation-and-Map-Landmark-2026-11-01.md), [AOB-004](./GTD-AOB-004-Finch-HQ-Glass-Elevator-Full-Height-Two-Way-Implementation-2026-11-01.md) — eastern 53-storey tower `NH-04-06-L2`.
 
 > **Authorization gate:** This document describes a **proposed implementation only**. The owner explicitly instructed us **not to implement right away** and subsequently authorized **documentation**, not gameplay changes. Do not write/modify runtime code, GLBs, props, colliders, tests, branches, builds, previews, merges, or deployments on the strength of this proposal. Ask for explicit technical-plan approval before beginning implementation and continue to respect preview acceptance before any merge.
 
@@ -19,7 +19,7 @@ Transform the already navigable Finch HQ ground floor and top-floor landing into
 3. Make the **elevator fully glass** while retaining working doors, a visible ride and solid/consistent physics.
 4. Make a **new game** start with **Voight outside Finch HQ beside a yellow parked, drivable car**.
 5. Restyle **Floor 53 / Ground Floor** elevator travel controls to match G.T.D.'s **existing** mobile/desktop action-button system.
-6. Once Voight is **on floor 53 and approaches Finch**, show **nine sequential silent chat bubbles** using the precise owner-approved dialogue in POI-005A; no voice.
+6. Once Voight is **on floor 53 and approaches Finch**, show **nine sequential silent chat bubbles** using the precise owner-approved dialogue in AOB-005A; no voice.
 
 **Narrative outcome:** Introductory conversation ends with Finch hinting at a future case. **Do not implement or auto-start case 001, auto-assign any of the 100 NPC identities, place a payphone, or modify the established mission loop in this tranche.** Finch gives assignments face-to-face; The Machine later supplies contextual clues via ringing payphones.
 
@@ -44,7 +44,7 @@ The current preview branch includes:
 
 ## 3. Proposed work packages (sequential gates)
 
-### POI-005-01 — Asset, coordinates and current-state audit
+### AOB-005-01 — Asset, coordinates and current-state audit
 
 - Verify `Finch.glb` actual glTF content, skin/skeleton, clip names (expected prior export configuration: Idle / Talk / Sit Idle, **verify actual asset**), world dimensions, root/ground alignment, material budget and expected direction.
 - Inspect exact floor-53 collision and shaft landing height (distinguish visual floor Y from Rapier capsule-center Y).
@@ -55,7 +55,7 @@ The current preview branch includes:
 
 **Gate 01 acceptance:** source-of-truth coordinates, Finch clip/scale inventory, spawn constraints and game-control references are documented, without changing gameplay.
 
-### POI-005-02 — Design floor 53 as one cohesive room with three readable zones
+### AOB-005-02 — Design floor 53 as one cohesive room with three readable zones
 
 The 53rd-floor space is **one furnished, accessible penthouse-like operations suite**, not three fully separated floors or a new complex building interior.
 
@@ -68,7 +68,7 @@ Preserve generous walking clearance around the lift threshold and Finch. Avoid o
 
 **Gate 02 acceptance:** top-floor furniture, physical floor, panoramic views, lobby-to-lift access and an unobstructed approach to Finch all work; all other middle-floor rooms remain unrendered/unfurnished.
 
-### POI-005-03 — Convert the elevator to fully glass
+### AOB-005-03 — Convert the elevator to fully glass
 
 Keep the accepted centrally aligned shaft, real 14-second travel and state flow. Replace the **remaining opaque cabin shell/panels and current solid metal door faces** with transparent glass, allowing narrow realistic metallic frames, buttons, hinges, rails and indicators. A transparent ceiling/appropriate lighting should make the rising view perceptible from within the cabin; do not sacrifice basic depth cues or lose the floor platform (use translucent/structurally supported glazing as appropriate).
 
@@ -79,7 +79,7 @@ Keep the accepted centrally aligned shaft, real 14-second travel and state flow.
 
 **Gate 03 acceptance:** a genuinely glass-walled car and visibly transparent front doors during ascent and descent; full up/down functionality, physics and controls unchanged.
 
-### POI-005-04 — New-game spawn outside Finch HQ, beside one yellow parked car
+### AOB-005-04 — New-game spawn outside Finch HQ, beside one yellow parked car
 
 Replace the **new-game starting pose** only, leaving existing durable resume mechanics intact. Spawn Voight at a pedestrian-safe exterior location near the building's `+Z` entrance and one **yellow, usable parked Sedan** to the side. The car must not obstruct the 3.2m doorway, pedestrian approach, sidewalk or passing traffic.
 
@@ -91,7 +91,7 @@ Replace the **new-game starting pose** only, leaving existing durable resume mec
 
 **Gate 04 acceptance:** new game always starts on the pavement outside the correct tower next to exactly one yellow drivable parked car; normal city traffic does not overlap it; persistence remains correct.
 
-### POI-005-05 — Elevator-control visual parity
+### AOB-005-05 — Elevator-control visual parity
 
 Replace the existing standalone top-right dark travel panel with a **contextual action** that uses the established game's action-grid size, iconography, translucent background, spacing, input priority and hover/focus states. Show **up arrow + FLOOR 53** at ground level and **down arrow + GROUND FLOOR** at top. During a ride display a small nonblocking progress indicator; do not show an additional redundant travel button.
 
@@ -102,19 +102,19 @@ Replace the existing standalone top-right dark travel panel with a **contextual 
 
 **Gate 05 acceptance:** no new visually foreign HUD button; correct floor/direction icon, proximity, tap/keyboard accessibility, no overlap with the existing 3-column controls.
 
-### POI-005-06 — Finch character placement and first-contact interaction
+### AOB-005-06 — Finch character placement and first-contact interaction
 
 - Import the **actual** committed `Finch.glb` once the world is playable (post-first-frame streaming), at a defined standing/idle position in the office/library zone, facing the player's accessible approach. Verify body size, foot height, idle, rotation and absence of floor/desk clipping.
 - Finch is separate from the 100 civilian NPC identities. Do not allocate him an `001–100` identity or a case classification.
 - Define a floor-aware proximity predicate using real world **X/Y/Z**. Require on-foot Voight within the accepted interaction radius *and* within the room's valid vertical band. Avoid accidental trigger from the ground floor or through the building facade.
-- When Finch is ready and the player first approaches, present the exact nine messages from POI-005A. **Only one bubble at a time** with speaker label `Harold Finch` and `1/9 … 9/9` count, manual tap/keyboard **Next**, and the same semi-transparent dark background family as game controls.
+- When Finch is ready and the player first approaches, present the exact nine messages from AOB-005A. **Only one bubble at a time** with speaker label `Harold Finch` and `1/9 … 9/9` count, manual tap/keyboard **Next**, and the same semi-transparent dark background family as game controls.
 - **Proposed** interaction policy, not yet owner accepted: one automatic introductory sequence per new game, with a deliberate “Talk to Finch” replay on later visits; if interrupted by pause/exit, resume or safely reset without re-firing repeatedly. Validate against the game's existing local save/resume mechanism before choosing persistence scope.
 - Keep input capture coherent; avoid dialog advancement while steering/using the elevator, and do not obscure important gameplay controls on mobile landscape.
 - **No voice**, no synthesized speech, no actor imitation, no dialogue audio, no scripted mission activation. Text conclusion is not consent to start mission 001 or assign an NPC ID.
 
 **Gate 06 acceptance:** proximity correctly triggers nine approved text bubbles on floor 53; no ground-floor trigger, repeat spam, voice, or unintended mission state.
 
-### POI-005-07 — Integrated preview, performance and regression validation
+### AOB-005-07 — Integrated preview, performance and regression validation
 
 Automate and manually inspect the **entire new-player path**:
 
@@ -131,7 +131,7 @@ Automate and manually inspect the **entire new-player path**:
 
 **Performance requirements:** Record *before/after* first-playable time, network/GLB bytes, memory, frame time, mobile draw calls and long-frame spikes. Do not block playable start on Finch's GLB, decorations, or dialogue. Degrade gracefully if optional props fail, but **do not silently count Finch as ready if his essential model fails to load**. Use measured and owner-approved numerical budgets, not invented targets.
 
-**Testing proposals:** Existing `finch-elevator-53-floors-004.test.ts`, POI map/route regression, new `poi005-finch-spawn-and-car`, `poi005-floor53-room-and-asset`, `poi005-dialogue-trigger-and-sequence` suites; include scene-based Babylon NullEngine collision/proximity and manual screenshot/playthrough evidence. Do not accept merely passing regex checks as proof of usable 3D behavior.
+**Testing proposals:** Existing `finch-elevator-53-floors-004.test.ts`, POI map/route regression, new `aob005-finch-spawn-and-car`, `aob005-floor53-room-and-asset`, `aob005-dialogue-trigger-and-sequence` suites; include scene-based Babylon NullEngine collision/proximity and manual screenshot/playthrough evidence. Do not accept merely passing regex checks as proof of usable 3D behavior.
 
 ## 4. Risks and design choices requiring care
 
@@ -153,7 +153,7 @@ Do **not** implement mission 001 or a mission engine, fictional 100-person ID re
 
 ## 6. Approval and handoff
 
-**Owner-approved now:** Six high-level scene/interaction requirements and the **exact nine-message dialogue** in POI-005A.
+**Owner-approved now:** Six high-level scene/interaction requirements and the **exact nine-message dialogue** in AOB-005A.
 
 **Proposed, not approved:** Engineering architecture, interior layout details, spawn-car identity strategy, dialogue replay/persistence policy, visual composition and the implementation sequence above.
 

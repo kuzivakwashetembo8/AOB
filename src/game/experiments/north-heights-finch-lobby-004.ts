@@ -1,4 +1,4 @@
-/** POI-004. Single centered glass elevator, 53-level continuous physical travel.
+/** AOB-004. Single centered glass elevator, 53-level continuous physical travel.
  * Shares the shaft coordinates with both Rapier and the authored floor cutouts. */
 import {Color3,MeshBuilder,Scene,StandardMaterial,TransformNode,Vector3} from "@babylonjs/core";
 import {finchShaft004,finchFloorStopFraction004,FINCH_ELEVATOR_TRAVEL_SECONDS_004} from "./north-heights-finch-elevator-structure-004";
@@ -37,22 +37,22 @@ export interface FinchLobby004{
 export function createFinchLobby004(scene:Scene,lots:readonly BuildingSpec[],
  ground:(x:number,z:number)=>number,physics:MeridianPhysics):FinchLobby004{
  const building=lots.find(l=>l.id==="NH-04-06-L2");
- if(!building)throw Error("POI-004 Finch headquarters does not exist");
+ if(!building)throw Error("AOB-004 Finch headquarters does not exist");
  const shaft=finchShaft004(building);
- if(!shaft)throw Error("POI-004 missing elevator shaft");
+ if(!shaft)throw Error("AOB-004 missing elevator shaft");
  const cx=building.position.x,cz=building.position.z;
  const groundY=ground(cx,cz),bottom=groundY+shaft.bottomFloorOffset;
  const top=groundY+shaft.topFloorOffset;
  const x=shaft.x,z=shaft.z,front=z+2.17,height=3.05;
- const root=new TransformNode("poi004:finch-interior",scene);
- const carriage=new TransformNode("poi004:carriage-moving",scene);carriage.parent=root;
+ const root=new TransformNode("aob004:finch-interior",scene);
+ const carriage=new TransformNode("aob004:carriage-moving",scene);carriage.parent=root;
  const mats:StandardMaterial[]=[];
  const colliders:{dispose:()=>void}[]=[];
  const staticBox=(px:number,py:number,pz:number,hw:number,hh:number,hd:number)=>{
   colliders.push(physics.addStaticBox({x:px,y:py,z:pz},{x:hw,y:hh,z:hd}));
  };
  const material=(name:string,r:number,g:number,b:number,alpha=1)=>{
-  const m=new StandardMaterial("poi004:"+name,scene);
+  const m=new StandardMaterial("aob004:"+name,scene);
   m.diffuseColor=new Color3(r,g,b);m.specularColor=new Color3(.4,.4,.4);
   m.alpha=alpha;if(alpha<1)m.backFaceCulling=false;
   mats.push(m);return m;
@@ -63,14 +63,14 @@ export function createFinchLobby004(scene:Scene,lots:readonly BuildingSpec[],
  const deckGlass=material("laminated-floor-glass",.65,.84,.92,.42);
  const box=(name:string,px:number,py:number,pz:number,w:number,h:number,d:number,
   mat:StandardMaterial,onCarriage=false)=>{
-  const mesh=MeshBuilder.CreateBox("poi004:"+name,{width:w,height:h,depth:d},scene);
+  const mesh=MeshBuilder.CreateBox("aob004:"+name,{width:w,height:h,depth:d},scene);
   mesh.position.set(px,py,pz);mesh.material=mat;mesh.parent=onCarriage?carriage:root;
   mesh.isPickable=false;mesh.checkCollisions=false;return mesh;
  };
  const width=building.overrides?.width??22.669;
  // The existing native building slab is the ONE uniform white lobby floor.
  // Adding a second coplanar white mesh caused z-fighting and uneven visuals.
- // The terrain below it is now flattened by POI-006.
+ // The terrain below it is now flattened by AOB-006.
  // Every upper landing needs the same flush bridge used on Floor 53.
  // It overlaps the glass cabin deck and the existing white floor ring.
  const thresholdZ=front+.35;

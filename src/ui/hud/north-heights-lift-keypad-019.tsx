@@ -41,7 +41,7 @@ export function NorthHeightsLiftKeypad019({lift,onSelect,onClose}:{
  const releaseThumb=(event:ReactPointerEvent<HTMLDivElement>)=>{
   if(drag.current?.id===event.pointerId)drag.current=null;
  };
- return <section className="absolute right-[5.5rem] top-1/2 z-[70] flex max-h-[min(55dvh,460px)] w-[min(310px,72vw)] -translate-y-1/2 flex-col poi-game-glass-panel rounded-xl p-3 text-white"
+ return <section className="absolute right-[5.5rem] top-1/2 z-[70] flex max-h-[min(55dvh,460px)] w-[min(310px,72vw)] -translate-y-1/2 flex-col aob-game-glass-panel rounded-xl p-3 text-white"
   aria-label="Elevator floor keypad" data-testid="nh019-lift-keypad">
   <div className="mb-2 flex items-center justify-between gap-2">
    <div>
@@ -54,7 +54,7 @@ export function NorthHeightsLiftKeypad019({lift,onSelect,onClose}:{
   </div>
   <div className="relative min-h-0 flex-1">
    <div ref={viewport} onScroll={measure} tabIndex={0}
-    className="poi009-floor-scroll h-full max-h-[calc(55dvh-110px)] min-h-0 overflow-y-auto pr-3"
+    className="aob009-floor-scroll h-full max-h-[calc(55dvh-110px)] min-h-0 overflow-y-auto pr-3"
     role="group" aria-label="Available floors">
     <div className="grid grid-cols-5 gap-2 p-1">
    {Array.from({length:lift.floors},(_,i)=>i+1).map(number=>
@@ -65,8 +65,8 @@ export function NorthHeightsLiftKeypad019({lift,onSelect,onClose}:{
      onClick={()=>onSelect(number)}>{number}</button>)}
     </div>
    </div>
-   {scroll.visible&&<div aria-hidden="true" className="poi009-scroll-track">
-     <div className="poi009-scroll-thumb" style={{height:scroll.height,transform:`translateY(${scroll.top}px)`}}
+   {scroll.visible&&<div aria-hidden="true" className="aob009-scroll-track">
+     <div className="aob009-scroll-thumb" style={{height:scroll.height,transform:`translateY(${scroll.top}px)`}}
       onPointerDown={startThumb} onPointerMove={moveThumb}
       onPointerUp={releaseThumb} onPointerCancel={releaseThumb} onLostPointerCapture={releaseThumb}/>
    </div>}

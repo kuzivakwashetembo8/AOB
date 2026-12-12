@@ -11,7 +11,7 @@ import {findReeseClip001} from "../game/character/reese-player-001";
 const source=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
 afterEach(()=>cleanup());
 
-describe("POI-009 owner-approved refinement contracts",()=>{
+describe("AOB-009 owner-approved refinement contracts",()=>{
  it("keeps the 53-floor elevator reachable with a shorter native-scroll viewport and custom thumb",()=>{
   const floors=53;
   render(<NorthHeightsLiftKeypad019 lift={{buildingId:"finch",label:"Finch HQ",floors,currentFloor:1,available:true,moving:false,finch:true}}
@@ -19,7 +19,7 @@ describe("POI-009 owner-approved refinement contracts",()=>{
   expect(screen.getByRole("group",{name:"Available floors"})).toBeTruthy();
   expect(screen.getByRole("button",{name:"Go to floor 53"})).toBeTruthy();
   expect(screen.getByRole("region",{name:"Elevator floor keypad"}).className).toContain("55dvh");
-  expect(source("src/styles.css")).toContain(".poi009-scroll-thumb");
+  expect(source("src/styles.css")).toContain(".aob009-scroll-thumb");
  });
  it("shows no MOVE label, has three touch combat actions, and switches fist/gun accessible text",()=>{
   const send=()=>{};
@@ -32,7 +32,7 @@ describe("POI-009 owner-approved refinement contracts",()=>{
   expect(visibleTouchActions(true).map(x=>x.action)).toEqual([]);
   expect(visibleTouchActions(false,true).map(x=>x.action)).not.toContain("combat");
  });
- it("applies exact 20 percent action size to current POI-008 CSS in both touch viewports and desktop",()=>{
+ it("applies exact 20 percent action size to current AOB-008 CSS in both touch viewports and desktop",()=>{
   const css=source("src/styles.css");
   for(const size of ["69.6px","64.8px","50.4px"])expect(css).toContain(size);
   expect(css).toContain("repeat(3,69.6px)");
@@ -79,10 +79,10 @@ describe("POI-009 owner-approved refinement contracts",()=>{
   const map=source("src/ui/hud/north-heights-map-010.tsx");
   const hud=source("src/ui/hud/game-hud.tsx");
   const route=source("src/routes/north-heights-preview.tsx");
-  expect(map).toContain("poi009-expanded-map-closing");
+  expect(map).toContain("aob009-expanded-map-closing");
   expect(map).toContain("onMachineTarget(");
   expect(map).toContain("pinch.current");
-  expect(hud).toContain("poi-game-glass-panel");
+  expect(hud).toContain("aob-game-glass-panel");
   expect(route).toContain('aria-label="Vehicle music"');
   expect(route).toContain('playMapCue("open")');
  });

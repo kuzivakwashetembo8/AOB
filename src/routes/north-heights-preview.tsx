@@ -384,7 +384,7 @@ function NorthHeightsPreview(){
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
           onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
-        metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="poi-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
+        metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="aob-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
         className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
         <span>{sedanManual
           ?"STAGE 6 FREE DRIVE · ↑ FORWARD +30% · ↓ BRAKE / REVERSE · HOLD ← → TO STEER · BUILDINGS / TRAFFIC / TREES / LAMPS SOLID"
@@ -436,7 +436,7 @@ function NorthHeightsPreview(){
         onOpenSettings={()=>{setInformationOpen(false);setPanel("settings");setPaused(true);}}
        />}
       {ready&&!paused&&!vehicle&&!mapOpen&&machineView&&
-       <div className="poi010-camera-status poi-game-glass-panel" role="status"
+       <div className="aob010-camera-status aob-game-glass-panel" role="status"
          aria-label="Machine Camera Activate · Disable to return to John">
          Machine Camera Activate · Disable to return to John
        </div>}
@@ -451,7 +451,7 @@ function NorthHeightsPreview(){
          <Camera size={18}/>
        </Button>}
       {ready&&!paused&&!vehicle&&<Button type="button" variant="control"
-         data-testid="poi-machine-camera" aria-label={machineView?"Return to Reese":"Activate Machine camera"}
+         data-testid="aob-machine-camera" aria-label={machineView?"Return to Reese":"Activate Machine camera"}
          title={machineView?"Return to Reese":"The Machine · Surveillance POV"}
          className="gtd-machine-camera-always flex items-center justify-center border border-white/20 bg-black/55"
          onClick={()=>setMachineView(controller.current?.toggleMachineCamera()??false)}>
@@ -479,7 +479,7 @@ function NorthHeightsPreview(){
           role="status">LIFT · FLOOR {buildingLift?.moving?buildingLift.currentFloor:elevator?.currentFloor}
           {" "}OF {buildingLift?.moving?buildingLift.floors:elevator?.floors}</div>}
       {ready&&missionCompletedBanner&&!paused&&
-        <div className="poi-game-glass-panel absolute left-1/2 top-[22%] z-40 w-[min(90vw,390px)] -translate-x-1/2 rounded-xl p-4 text-center text-white"
+        <div className="aob-game-glass-panel absolute left-1/2 top-[22%] z-40 w-[min(90vw,390px)] -translate-x-1/2 rounded-xl p-4 text-center text-white"
           role="status" data-testid="level001-completed">
           <strong>MISSION COMPLETED</strong>
           <div className="mt-1 text-sm">Level 001 — Diane</div>
@@ -488,7 +488,7 @@ function NorthHeightsPreview(){
             onClick={()=>setMissionCompletedBanner(false)}>Continue</Button>
         </div>}
       {ready&&!paused&&dialogueIndex!==null&&
-        <section className="poi-game-glass-panel absolute z-40 w-max max-w-[min(60vw,380px)] rounded-lg px-3 py-2 text-white"
+        <section className="aob-game-glass-panel absolute z-40 w-max max-w-[min(60vw,380px)] rounded-lg px-3 py-2 text-white"
           style={{top:"max(8px, env(safe-area-inset-top))",
             left:"calc(max(12px, env(safe-area-inset-left)) + clamp(82px, 9vw, 116px) + 10px)"}}
           aria-label="Level 001 Finch dialogue" role="dialog" aria-modal="false">
@@ -500,7 +500,7 @@ function NorthHeightsPreview(){
           </div>
           <div className="flex items-end gap-2">
             <p className="min-w-0 flex-1 text-xs leading-snug text-white/95">{activeLines[dialogueIndex]}</p>
-            <button type="button" data-testid="poi005-next"
+            <button type="button" data-testid="aob005-next"
               aria-label={dialogueIndex===activeLines.length-1?"Finish dialogue":"Next dialogue"}
               title={dialogueIndex===activeLines.length-1?"Finish dialogue":"Next dialogue"}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/25 bg-white/10 text-white hover:bg-white/20"
@@ -519,17 +519,17 @@ function NorthHeightsPreview(){
           window.setTimeout(()=>URL.revokeObjectURL(url),3000);}}
       />}
       {ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
-        <div className="poi010-context-actions" aria-label="Contextual vehicle and elevator controls">
+        <div className="aob010-context-actions" aria-label="Contextual vehicle and elevator controls">
           {activeLift&&<Button type="button" variant="control"
-            className="poi-game-glass-panel poi010-context-button"
-            data-testid="poi005-lift-independent" aria-label="Open elevator floor keypad"
+            className="aob-game-glass-panel aob010-context-button"
+            data-testid="aob005-lift-independent" aria-label="Open elevator floor keypad"
             title="Choose elevator floor" onClick={()=>setKeypadDismissedId(null)}>
               <ListOrdered size={21}/>
             </Button>}
           {(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
             (!activeLift?.available||keypadDismissedId===activeLift.buildingId)&&
             <Button type="button" variant="control"
-              data-testid="poi010-vehicle-context" className="poi-game-glass-panel poi010-context-button"
+              data-testid="aob010-vehicle-context" className="aob-game-glass-panel aob010-context-button"
               aria-label={vehicle?"Exit vehicle":"Enter vehicle"}
               title={vehicle?"Exit vehicle (F)":"Enter vehicle (F)"}
               onClick={()=>controller.current?.action("vehicle",true)}>
@@ -571,7 +571,7 @@ function NorthHeightsPreview(){
       />}
       {paused&&panel!=="settings"&&<div className="overlay" role="dialog" aria-modal="true"
         aria-label="Pause menu">
-        <div className="overlay-content poi-game-glass-panel p-4">
+        <div className="overlay-content aob-game-glass-panel p-4">
           <div className="flex justify-between items-center">
             <span className="system-label text-primary">NORTH HEIGHTS // MERIDIAN CITY // SESSION PAUSED</span>
             <button aria-label="Close pause menu" className="control-button" onClick={close}><X/></button>

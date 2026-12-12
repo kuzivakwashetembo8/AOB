@@ -22,7 +22,7 @@ export const Route = createFileRoute("/")({
   head: () =>
     pageHead(
       "Enter Meridian",
-      "Enter P.O.I — Person of Interest. Explore Meridian City as Reese, uncover The Machine's leads and protect those at risk.",
+      "Enter A.O.B — Age of Abundance. Explore Meridian City as Reese, uncover The Machine's leads and protect those at risk.",
     ),
   component: Launcher,
 });
@@ -35,9 +35,9 @@ function Launcher() {
       <section className="launcher-content">
         <div className="location-eyebrow">MERIDIA // MERIDIAN CITY</div>
         <h1 className="wordmark">
-          P.O.I<span>.</span>
+          A.O.B<span>.</span>
         </h1>
-        <h2 className="game-title">PERSON OF INTEREST</h2>
+        <h2 className="game-title">AGE OF ABUNDANCE</h2>
         <div className="launcher-rule" />
         <p className="launcher-copy">
           Some cities need a hero.

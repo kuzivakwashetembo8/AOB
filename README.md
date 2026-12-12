@@ -1,4 +1,4 @@
-# G.T.D — Grand Theft Division
+# A.O.B — Age of Abundance
 
 G.T.D is a browser-native, landscape-first 3D open-world action game set in Meridia, beginning in Meridian City.
 

@@ -1,4 +1,4 @@
-# GTD-POI-005A — Finch's First Meeting: Approved Nine-Bubble Dialogue
+# GTD-AOB-005A — Finch's First Meeting: Approved Nine-Bubble Dialogue
 
 **Date:** 2026-11-01  
 **Project:** G.T.D — Grand Theft Division  
@@ -7,7 +7,7 @@
 **Status:** **NARRATIVE APPROVED; NOT IMPLEMENTED**  
 **Owner decision:** The nine-bubble first-meeting proposal was accepted in conversation. Preserve the wording below as the approved reference; subsequent dialogue changes require owner review.  
 **Implementation authorization:** **NOT GRANTED.** No changes to gameplay, UI, model placement, assets, builds, deployments, or mission runtime are authorized by this document.  
-**Implementation proposal:** [GTD-POI-005B](./GTD-POI-005B-Finch-First-Meeting-Floor-53-Technical-Implementation-Plan-Pending-Approval-2026-11-01.md).
+**Implementation proposal:** [GTD-AOB-005B](./GTD-AOB-005B-Finch-First-Meeting-Floor-53-Technical-Implementation-Plan-Pending-Approval-2026-11-01.md).
 
 ## 1. Narrative premise and G.T.D interpretation
 
@@ -71,7 +71,7 @@ The prior proposal accepted by the owner describes a restrained, dark semi-trans
 
 The intended trigger is **Voight approaching Finch on floor 53**, not arriving at the building, driving nearby, answering a payphone, or entering the elevator. Avoid forcing the nine messages to show simultaneously.
 
-**Engineering details not yet approved:** proximity distance; touch/keyboard mapping; first-visit persistence vs replay; whether player movement pauses; cancellation/resume policy; auto-dismiss timing; responsive positioning. Those belong to POI-005B's proposed plan and remain subject to separate approval.
+**Engineering details not yet approved:** proximity distance; touch/keyboard mapping; first-visit persistence vs replay; whether player movement pauses; cancellation/resume policy; auto-dismiss timing; responsive positioning. Those belong to AOB-005B's proposed plan and remain subject to separate approval.
 
 ## 4. What the introduction deliberately does not reveal
 
@@ -89,7 +89,7 @@ The same owner turn also requested:
 5. Redesign the **Floor 53 / Ground Floor** elevator control to match the existing game buttons.
 6. Trigger the above nine **silent, text-only** dialogue bubbles when Voight stands near Finch.
 
-These six requirements are the **requested scope**, **not authorization to implement**. Review the associated technical plan (POI-005B) first. Preserve existing North Heights traffic, NPC identities, collision, and loading performance.
+These six requirements are the **requested scope**, **not authorization to implement**. Review the associated technical plan (AOB-005B) first. Preserve existing North Heights traffic, NPC identities, collision, and loading performance.
 
 ## 6. Narrative acceptance criteria
 
@@ -100,4 +100,4 @@ These six requirements are the **requested scope**, **not authorization to imple
 - Casual player can understand **why Voight is there**, **what he will do**, **what the information limitation is**, and **where further clues might come from** without a plot glossary.
 - All implementation details remain blocked pending approval of the technical plan and subsequent implementation authorization.
 
-**Next gate:** Owner reviews and approves or revises [POI-005B](./GTD-POI-005B-Finch-First-Meeting-Floor-53-Technical-Implementation-Plan-Pending-Approval-2026-11-01.md). Until that gate, this is documentation only.
+**Next gate:** Owner reviews and approves or revises [AOB-005B](./GTD-AOB-005B-Finch-First-Meeting-Floor-53-Technical-Implementation-Plan-Pending-Approval-2026-11-01.md). Until that gate, this is documentation only.

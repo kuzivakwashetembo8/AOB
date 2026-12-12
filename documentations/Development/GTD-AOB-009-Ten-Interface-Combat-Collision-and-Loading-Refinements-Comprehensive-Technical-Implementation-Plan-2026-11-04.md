@@ -1,7 +1,7 @@
-# GTD-POI-009 — Ten Interface, Combat, Collision and Loading Refinements
+# GTD-AOB-009 — Ten Interface, Combat, Collision and Loading Refinements
 ## Comprehensive Technical Implementation Plan — 2026-11-04
 
-**Project:** P.O.I — Person of Interest (formerly Grand Theft Division / G.T.D)  
+**Project:** A.O.B — Age of Abundance (formerly Grand Theft Division / G.T.D)  
 **Repository:** `interlinkglobal/GTD`  
 **Baseline:** `main` at `0ef15c9e0dccfb3ab9b0be72f074e77c04e337e1`  
 **Document status:** OWNER-APPROVED 2026-11-04 — IMPLEMENTATION FEATURE BRANCH ACTIVE  
@@ -25,7 +25,7 @@ The owner has **approved animation-and-audio-only combat** for this first iterat
 1. Reese is the active player avatar, not legacy Voight. References to Voight in old code or observations do not authorize switching character.
 2. The Machine POV is a detached camera, never flight of Reese's body. Map teleport in this mode moves the camera only.
 3. Preserve the accepted three-column action layout; add the combat button without rearranging established controls.
-4. The **exact 20%** action-button growth is measured against the current effective button dimensions, not the pre-POI-008 sizes.
+4. The **exact 20%** action-button growth is measured against the current effective button dimensions, not the pre-AOB-008 sizes.
 5. Do not slow first-playable load with animation imports, GLB vehicles, extra audio downloads, or new character actors.
 6. Preserve Finch HQ, floor 53, all-building elevators, mission dialogue, Diane Level 001, radio, Sedan driving/traffic, NPC identities/routes, and existing physics.
 7. All gameplay popovers/modals inherit a common glass-control design language; existing loading artwork, geometry and loader behavior remain unchanged.
@@ -35,7 +35,7 @@ The owner has **approved animation-and-audio-only combat** for this first iterat
 
 - `src/ui/hud/north-heights-lift-keypad-019.tsx` displays a five-column floor grid with `overflow-y-auto`, inside a `max-h-[74vh]` panel.
 - `src/ui/hud/touch-controls.tsx` includes the literal `MOVE` label; `visibleTouchActions` currently shows jump/sprint/vehicle (or Machine camera ascent/descent), not a dedicated combat action.
-- `src/styles.css` ends with POI-008 overrides: normal touch-action buttons are **58 px square**, short-landscape buttons **54 px square**. Desktop HUD action buttons have a **42 px** default.
+- `src/styles.css` ends with AOB-008 overrides: normal touch-action buttons are **58 px square**, short-landscape buttons **54 px square**. Desktop HUD action buttons have a **42 px** default.
 - `src/ui/hud/game-hud.tsx` owns the DEV TIME CONTROL popover. `src/routes/north-heights-preview.tsx` owns the VEHICLE MUSIC control and hand/gun selector. Styling currently differs.
 - `src/ui/hud/north-heights-map-010.tsx` renders the expanded map conditionally. Immediate mount/unmount causes an abrupt transition; map pan, zoom, route selection and camera-target selection are existing supported features.
 - `src/game/character/reese-player-001.ts` imports `/GLBs/Reese%20(1).glb`, **requires at least 70 embedded animations**, but actively resolves only idle/walk/run/jump/fall/land. No verified combat animation binding exists yet. A separately identifiable pistol mesh/material is detected via names, but the code warns if the weapon is inseparable.
@@ -87,7 +87,7 @@ For NPC avoidance, define a shared spatial occupancy abstraction with stable IDs
 
 ---
 
-## 3. Work package POI-009-01 — Compact elevator keypad and bespoke scrollbar
+## 3. Work package AOB-009-01 — Compact elevator keypad and bespoke scrollbar
 
 **Source:** `src/ui/hud/north-heights-lift-keypad-019.tsx`; shared HUD styles.
 
@@ -103,7 +103,7 @@ For NPC avoidance, define a shared spatial occupancy abstraction with stable IDs
 
 ---
 
-## 4. Work package POI-009-02 — Remove the visible movement label
+## 4. Work package AOB-009-02 — Remove the visible movement label
 
 **Source:** `src/ui/hud/touch-controls.tsx`.
 
@@ -113,7 +113,7 @@ Remove only the visual `<span className="joystick-label">MOVE</span>`. Retain `r
 
 ---
 
-## 5. Work package POI-009-03 — Exactly 20% larger right-hand action buttons
+## 5. Work package AOB-009-03 — Exactly 20% larger right-hand action buttons
 
 **Sources:** `src/styles.css`, `src/ui/hud/touch-controls.tsx`, `src/ui/hud/desktop-controls.tsx`.
 
@@ -137,13 +137,13 @@ The desktop target applies to on-screen action pad controls only, not unrelated 
 
 ---
 
-## 6. Work package POI-009-04 — One coherent glass-control panel design
+## 6. Work package AOB-009-04 — One coherent glass-control panel design
 
 **Sources:** `src/ui/hud/game-hud.tsx`, `src/routes/north-heights-preview.tsx`, `src/ui/menus/session-overlays.tsx`, `src/ui/hud/north-heights-lift-keypad-019.tsx`, `src/styles.css`.
 
 **Design contract:** in-game overlays share the same dark **translucent glass**, subtle background blur, thin neutral border, white readable text, unified corner radius, light shadow, control hover/focus feedback and consistent spacing rhythm as `Button variant="control"`. Layout and accessibility may vary by panel type.
 
-1. Establish one reusable semantic panel primitive or common `.poi-game-glass-panel` style token set, consumed by all newly touched modals.
+1. Establish one reusable semantic panel primitive or common `.aob-game-glass-panel` style token set, consumed by all newly touched modals.
 2. Refactor **DEV TIME CONTROL** from the existing bespoke `bg-black/90` popup to the shared glass treatment. Preserve time entry, dawn/noon/dusk/night controls, cycle speed, keyboard focus and live time updates.
 3. Refactor **VEHICLE MUSIC** control from `bg-black/75` to the same treatment. Preserve live radio status and ON/OFF action; no playback/radio architecture changes.
 4. Normalize other gameplay popovers/dialogs (lift keypad, mission dialogue/completed panel and expanded-map chrome) by styling **only**. Settings and pause flows retain their established structure and semantics.
@@ -157,7 +157,7 @@ The desktop target applies to on-screen action pad controls only, not unrelated 
 
 ---
 
-## 7. Work package POI-009-05 — Animated map mount/unmount and generated toggle sound
+## 7. Work package AOB-009-05 — Animated map mount/unmount and generated toggle sound
 
 **Sources:** `src/routes/north-heights-preview.tsx`, `src/ui/hud/north-heights-map-010.tsx`, `src/styles.css`; settings-aware audio pathway.
 
@@ -175,7 +175,7 @@ The desktop target applies to on-screen action pad controls only, not unrelated 
 
 ---
 
-## 8. Work package POI-009-06 — Third contextual combat action button
+## 8. Work package AOB-009-06 — Third contextual combat action button
 
 **Sources:** `src/ui/hud/touch-controls.tsx`, `src/ui/hud/desktop-controls.tsx`, `src/game/core/types.ts`, `src/routes/north-heights-preview.tsx`, `north-heights-city-8.ts`.
 
@@ -193,7 +193,7 @@ The desktop target applies to on-screen action pad controls only, not unrelated 
 
 ---
 
-## 9. Work package POI-009-07 — Reese punch/aim/shoot animation and sound
+## 9. Work package AOB-009-07 — Reese punch/aim/shoot animation and sound
 
 **Asset discovery gate:**
 1. Inspect the **actual 70** AnimationGroup names and target bones in `/GLBs/Reese%20(1).glb`; record available punch, idle-armed/aim and shoot/recoil clips rather than guessing their names.
@@ -225,7 +225,7 @@ DRIVING / ELEVATOR / MACHINE_CAMERA / PAUSE
 
 ---
 
-## 10. Work package POI-009-08 — Bidirectional human avoidance and collision
+## 10. Work package AOB-009-08 — Bidirectional human avoidance and collision
 
 **Sources:** `north-heights-pedestrian-simulator-001.ts`, `north-heights-pedestrian-avoidance-020.ts`, `north-heights-city-8.ts`, `north-heights-physics-005.ts`, `game/physics/rapier-world.ts`, and a new compact proximity/occupancy helper.
 
@@ -261,7 +261,7 @@ DRIVING / ELEVATOR / MACHINE_CAMERA / PAUSE
 
 ---
 
-## 11. Work package POI-009-09 — Sedan-only vehicle startup asset gate
+## 11. Work package AOB-009-09 — Sedan-only vehicle startup asset gate
 
 **Sources:** `north-heights-city-8.ts`, `north-heights-sedan-traffic-009.ts`, route imports, loading ledger, asset manifest/preload paths, gallery routes and generated-vehicle build scripts.
 
@@ -277,7 +277,7 @@ DRIVING / ELEVATOR / MACHINE_CAMERA / PAUSE
 
 ---
 
-## 12. Work package POI-009-10 — Sky-capable third-person camera, safe ground limit
+## 12. Work package AOB-009-10 — Sky-capable third-person camera, safe ground limit
 
 **Sources:** `src/game/camera/third-person-camera-constraints.ts`, `north-heights-city-8.ts`; camera tests.
 
@@ -320,15 +320,15 @@ All code stages occur **only after approval** on `feature/poi-009-ten-refinement
 **Static/build gates:** `npx tsc --noEmit`, `npx vitest run`, `npm run build`, and the repository's full Vercel build pipeline (including required wheel audit/prebuild). Update tests whose old assumptions no longer match explicitly approved behavior; never disable tests to make green builds.
 
 **Unit tests proposed:**
-- `poi009-lift-scrollbar.test.tsx`: DOM viewport, thumb geometry/scroll mapping, all floors, close/keyboard.
-- `poi009-touch-action-scale.test.tsx`: mode-dependent 1.20 sizing, 3-column order, new icon, no MOVE label.
-- `poi009-glass-panel.test.tsx`: common class/tokens, time controls, vehicle music accessibility.
-- `poi009-map-transition.test.tsx`: phase sequence, repeated click suppression, callback preservation, reduced motion and audible toggle hook.
-- `poi009-combat-visual.test.ts`: unarmed/armed mapping, repeated press cooldown, blocked modes, zero hit/damage codepath, animation recovery.
-- `poi009-reese-animation-contract.test.ts`: verified clip names, skeleton compatibility or explicit failure; test without network.
-- `poi009-human-proximity.test.ts`: deterministic neighbor resolution and no penetration, opposing walkers, spawn portals, floors, Reese blockers.
-- `poi009-sedan-startup-gate.test.ts`: no eager source-glb imports for non-Sedan vehicles, asset files still exist, gallery lazy import.
-- `poi009-camera-sky.test.ts`: near vertical up, ground clearance, wall and cabin safety, stable yaw.
+- `aob009-lift-scrollbar.test.tsx`: DOM viewport, thumb geometry/scroll mapping, all floors, close/keyboard.
+- `aob009-touch-action-scale.test.tsx`: mode-dependent 1.20 sizing, 3-column order, new icon, no MOVE label.
+- `aob009-glass-panel.test.tsx`: common class/tokens, time controls, vehicle music accessibility.
+- `aob009-map-transition.test.tsx`: phase sequence, repeated click suppression, callback preservation, reduced motion and audible toggle hook.
+- `aob009-combat-visual.test.ts`: unarmed/armed mapping, repeated press cooldown, blocked modes, zero hit/damage codepath, animation recovery.
+- `aob009-reese-animation-contract.test.ts`: verified clip names, skeleton compatibility or explicit failure; test without network.
+- `aob009-human-proximity.test.ts`: deterministic neighbor resolution and no penetration, opposing walkers, spawn portals, floors, Reese blockers.
+- `aob009-sedan-startup-gate.test.ts`: no eager source-glb imports for non-Sedan vehicles, asset files still exist, gallery lazy import.
+- `aob009-camera-sky.test.ts`: near vertical up, ground clearance, wall and cabin safety, stable yaw.
 
 **Existing regressions to preserve:**
 - North Heights shared controls, mobile driving arrows, 3-column action layout and old key bindings.
@@ -337,7 +337,7 @@ All code stages occur **only after approval** on `feature/poi-009-ten-refinement
 - Elevator floors, floor 53 and receptionist, lift motion and cabin camera.
 - NPC deterministic routing, obstacle avoidance, mission-reserved agents, horns, no-dot visual requirement.
 - 125 native Sedans, wheel/source fit, traffic collisions, drivable vehicles, no passenger ghost capsule.
-- P.O.I loading visuals, startup stopwatch, offline/PWA and saved settings.
+- A.O.B loading visuals, startup stopwatch, offline/PWA and saved settings.
 
 **Manual acceptance matrix:**
 1. 53-floor and 6-floor elevator, mouse wheel, scrollbar drag, keyboard, Android landscape.
@@ -394,7 +394,7 @@ All code stages occur **only after approval** on `feature/poi-009-ten-refinement
 - All TypeScript, tests and production build pass.
 - Instrumentation supports evidence for each acceptance claim.
 - The preview loads and each high-risk scenario has been manually exercised or is explicitly marked unverified.
-- Approved loading UI, P.O.I story progress, sound/radio and Machine camera are preserved.
+- Approved loading UI, A.O.B story progress, sound/radio and Machine camera are preserved.
 - A single preview URL is supplied; deployment failure monitoring is owner-driven.
 - **No merge/deploy to production without explicit owner acceptance.**
 
@@ -409,7 +409,7 @@ All code stages occur **only after approval** on `feature/poi-009-ten-refinement
 
 ## 17. Implementation record (2026-11-04)
 
-**Owner authorization:** Full POI-009 plan authorized in chat, including Phase 1 combat restricted to animation/audio only. Source changes committed exclusively to `feature/poi-009-ten-refinements-20261104`. No production merge approved.
+**Owner authorization:** Full AOB-009 plan authorized in chat, including Phase 1 combat restricted to animation/audio only. Source changes committed exclusively to `feature/poi-009-ten-refinements-20261104`. No production merge approved.
 
 **Implemented work packages:** compact 55dvh floor keypad and custom scrolling track; MOVE label removed; touch buttons exactly 58→69.6px, short touch 54→64.8px, desktop 42→50.4px; common glass-panel CSS for in-game overlays; map opening/closing animation and generated sound; third context-aware fist/pistol action; Reese's built-in Punch, Pistol aim, Pistol fire clips with one-shot recovery and synthesized sound; spatially indexed NPC-NPC avoidance with nearby NPC Rapier proxies for Reese; preserved Sedan-native-only North Heights startup path (no non-Sedan vehicle GLB imports); wide skyward camera orientation with terrain-floor protection.
 

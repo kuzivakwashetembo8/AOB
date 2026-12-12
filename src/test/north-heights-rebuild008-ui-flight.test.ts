@@ -25,7 +25,7 @@ describe("NH-008 district UI parity and third-person flight",()=>{
     expect(engine).toContain("resolveNorthHeightsThirdPersonCamera(");
     expect(engine).not.toContain("walk.physics.movePlayer({x:desired.x,y:desired.y,z:desired.z})");
     expect(engine).not.toContain("actor.updateControlledFlight(position,headingYaw,animation)");
-    expect(route).toContain('data-testid="poi-machine-camera"');
+    expect(route).toContain('data-testid="aob-machine-camera"');
     expect(route).toContain("onMachineTarget={(x,z)");
   });
   it("uses real park/concrete land-cover and sidewalks without the old paving seams",()=>{

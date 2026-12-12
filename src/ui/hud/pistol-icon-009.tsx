@@ -1,5 +1,5 @@
 import type {SVGProps} from "react";
-/** POI-009: compact pistol silhouette independent of third-party icon availability. */
+/** AOB-009: compact pistol silhouette independent of third-party icon availability. */
 export function PistolIcon009({size=19,...props}:SVGProps<SVGSVGElement>&{size?:number}){
  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"

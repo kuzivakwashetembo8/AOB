@@ -70,7 +70,7 @@ function DistrictVector({x,z,labels=false,onFinchSelect,poi,buildings=[]}:{
        fill="#fff" fontWeight="bold" fontSize={labels?19:26}>i</text>
    </g>;
   })()}
-  {/* POI-002: static headquarters landmark, not a mission objective or player position. */}
+  {/* AOB-002: static headquarters landmark, not a mission objective or player position. */}
   <g aria-label="Finch headquarters location"
     role={onFinchSelect?"button":undefined}
     tabIndex={onFinchSelect?0:undefined}
@@ -191,9 +191,9 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
    return()=>window.removeEventListener("keydown",escape);
  },[closing,onClose,onMapCloseStart]);
  return <div role="dialog" aria-modal="true" aria-label="North Heights 2D map"
-   className={`poi009-expanded-map poi-game-glass-panel fixed inset-0 z-[100] flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-white ${closing?"poi009-expanded-map-closing":""}`}>
+   className={`aob009-expanded-map aob-game-glass-panel fixed inset-0 z-[100] flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-white ${closing?"aob009-expanded-map-closing":""}`}>
    <button type="button" aria-label="Close map" title="Close map" onClick={close}
-     className="poi-game-glass-panel fixed right-[max(12px,env(safe-area-inset-right))] top-[max(12px,env(safe-area-inset-top))] z-[110] flex h-10 w-10 items-center justify-center rounded-lg text-white">
+     className="aob-game-glass-panel fixed right-[max(12px,env(safe-area-inset-right))] top-[max(12px,env(safe-area-inset-top))] z-[110] flex h-10 w-10 items-center justify-center rounded-lg text-white">
      <X size={22} strokeWidth={2}/>
    </button>
    <header className="flex w-[min(82vh,92vw,760px)] max-w-[92vw] items-center justify-between gap-2">
@@ -209,7 +209,7 @@ export function NorthHeightsExpandedMap({position,onClose,onMapCloseStart,onFinc
          onClick={()=>{setZoom(1);setPan({x:0,y:0});}}>RESET</button>
      </div>
    </header>
-   <div className="poi-game-glass-panel aspect-square w-[min(82vh,92vw,760px)] max-w-[92vw] flex-none overflow-hidden rounded-lg bg-transparent">
+   <div className="aob-game-glass-panel aspect-square w-[min(82vh,92vw,760px)] max-w-[92vw] flex-none overflow-hidden rounded-lg bg-transparent">
      <svg viewBox="0 0 640 640" className="h-full w-full" role="img"
        aria-label="Top-down North Heights map: white dot marks the player and gold diamond marks Finch headquarters"
        style={{touchAction:"none"}}

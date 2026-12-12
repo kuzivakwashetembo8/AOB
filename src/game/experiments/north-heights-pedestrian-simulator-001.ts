@@ -229,7 +229,7 @@ export class NorthHeightsPedestrianSimulator001{
    const delta=Math.max(0,Math.min(.1,dt));
    if(delta<=0)return;
    this.tick++;
-   // POI-009: bounded spatial hash. Every active NPC, including scripted
+   // AOB-009: bounded spatial hash. Every active NPC, including scripted
    // mission NPCs, occupies space even if another subsystem owns movement.
    const cellSize=2.5,hash=(x:number,z:number)=>Math.floor(x/cellSize)+":"+Math.floor(z/cellSize);
    const cells=new Map<string,PedAgent001[]>();

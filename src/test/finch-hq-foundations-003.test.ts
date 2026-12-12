@@ -9,7 +9,7 @@ import {NORTH_HEIGHTS_FINCH_HEADQUARTERS_001}
 import {nh012PointOnEdge} from "../game/traffic/nh012-lane-network";
 const read=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
 
-describe("POI-003 Finch targeted auto-drive and lobby foundation",()=>{
+describe("AOB-003 Finch targeted auto-drive and lobby foundation",()=>{
  it("stops beside the actual entrance rather than inside the 53-storey building",()=>{
   const sim=new NH012TrafficSimulator(1,120125);
   const stop=finchRoadStop003(sim.graph);

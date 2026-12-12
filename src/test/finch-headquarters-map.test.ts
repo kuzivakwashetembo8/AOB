@@ -8,7 +8,7 @@ import {
 } from "../game/experiments/north-heights-map-data-010";
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
 
-describe("POI-002 Finch headquarters map designation",()=>{
+describe("AOB-002 Finch headquarters map designation",()=>{
  it("designates only the eastern 53-storey skyline tower, without creating mission logic",()=>{
   const hq=NORTH_HEIGHTS_FINCH_HEADQUARTERS_001;
   expect(hq.buildingId).toBe("NH-04-06-L2");

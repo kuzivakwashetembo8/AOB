@@ -12,7 +12,7 @@ const read=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
 const building={id:"NH-04-06-L2",position:{x:46.002,y:11.27,z:-94.18},
  overrides:{width:22.669,depth:33.889,floors:53,floorHeight:3.1},
  archetype:"podium-tower",yawRadians:0,seed:"NH-04-06-L2"} as BuildingSpec;
-describe("POI-005 owner-approved Finch introduction",()=>{
+describe("AOB-005 owner-approved Finch introduction",()=>{
  it("requires four approved assignment dialogue bubbles for Reese",()=>{
   expect(FINCH_INTRO_005).toHaveLength(4);
   expect(FINCH_INTRO_005[0]).toBe("Mr. Reese, The Machine has given us a new number.");
@@ -43,7 +43,7 @@ describe("POI-005 owner-approved Finch introduction",()=>{
   let count=0;
   const physics={addStaticBox:()=>{count++;return {dispose:()=>{count--;}};}} as unknown as MeridianPhysics;
   const suite=createFinchSuite005(scene,[building],()=>11.27,physics);
-  expect(scene.meshes.filter(m=>m.name.startsWith("poi005:"))).toHaveLength(0);
+  expect(scene.meshes.filter(m=>m.name.startsWith("aob005:"))).toHaveLength(0);
   expect(scene.meshes.filter(m=>m.name.startsWith("finch022:"))).toHaveLength(0);
   expect(scene.meshes.filter(m=>m.name.startsWith("finch023:floor-skin-"))).toHaveLength(0);
   expect(count).toBe(0);
@@ -69,9 +69,9 @@ describe("POI-005 owner-approved Finch introduction",()=>{
   expect(lift).toContain('const deckGlass=material(');
   expect(renderer).toContain('"#D7A83E"');
   expect(route).toContain('activeLines[dialogueIndex]');
-  expect(route).toContain('poi005-next');
-  expect(route).toContain("poi010-context-actions");
-  expect(route).toContain('data-testid="poi005-lift-independent"');
+  expect(route).toContain('aob005-next');
+  expect(route).toContain("aob010-context-actions");
+  expect(route).toContain('data-testid="aob005-lift-independent"');
   expect(touch).not.toContain("gtd-uniform-action gtd-action-elevator");
   expect(desktop).not.toContain("desktop-control-button gtd-uniform-action gtd-action-elevator");
   expect(route).not.toContain('data-testid="finch-elevator-travel"');

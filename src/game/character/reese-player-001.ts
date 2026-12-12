@@ -473,9 +473,9 @@ export function createReesePlayer001(scene:Scene,
     idle:!!groups.rifleIdle,aim:!!groups.rifleAim,fire:!!groups.rifleFire,
     available:instance.animationGroups.map(group=>group.name),
    });
-  if(!groups.jump||!groups.land)console.warn("[POI-010] Missing jump phases",instance.animationGroups.map(g=>g.name));
+  if(!groups.jump||!groups.land)console.warn("[AOB-010] Missing jump phases",instance.animationGroups.map(g=>g.name));
   if(!groups.punch||!groups.pistolAim||!groups.pistolFire)
-   console.warn("[POI-009] combat animation group missing in Reese export",{
+   console.warn("[AOB-009] combat animation group missing in Reese export",{
     punch:!!groups.punch,aim:!!groups.pistolAim,fire:!!groups.pistolFire,
     available:instance.animationGroups.map(group=>group.name),
    });

@@ -74,10 +74,10 @@ describe("GTD-REESE-FINCH-007 owner gameplay corrections",()=>{
   expect(page).toContain('className="gtd-first-person-always');
   expect(hud).toContain('className="gtd-header-reveal"');
   expect(hud).toContain('<Info size={18} aria-hidden="true" />');
-  // POI-009 replaces the bespoke dark map frame with the uniform control-glass
+  // AOB-009 replaces the bespoke dark map frame with the uniform control-glass
   // panel while retaining its transparent square canvas and backdrop blur.
-  expect(map).toContain("poi009-expanded-map");
-  expect(map).toContain("poi-game-glass-panel");
+  expect(map).toContain("aob009-expanded-map");
+  expect(map).toContain("aob-game-glass-panel");
   expect(map).toContain("aspect-square w-[min(82vh,92vw,760px)]");
   expect(map).toContain("bg-transparent");
   expect(style).toContain("backdrop-filter:blur(12px)");

@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "com.interlinkglobal.poi",
-  appName: "P.O.I",
+  appId: "com.interlinkglobal.aob",
+  appName: "A.O.B",
   webDir: ".capacitor-web",
   server: {
     androidScheme: "https",

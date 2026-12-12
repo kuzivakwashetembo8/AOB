@@ -26,7 +26,7 @@ export const NORTH_HEIGHTS_MAP_BLOCKS_010=Array.from({length:100},(_,n)=>{
 export const NORTH_HEIGHTS_MAP_PARKING_010=NORTH_HEIGHTS_PARKING_LOTS_010
  .map(lot=>({...northHeightsMapPoint010(lot),id:lot.id}));
 
-/** POI-002: stable headquarters pin, projected by the same world-to-map transform as Voight. */
+/** AOB-002: stable headquarters pin, projected by the same world-to-map transform as Voight. */
 export const NORTH_HEIGHTS_MAP_FINCH_HQ_001={
  ...NORTH_HEIGHTS_FINCH_HEADQUARTERS_001,
  ...northHeightsMapPoint010(NORTH_HEIGHTS_FINCH_HEADQUARTERS_001.position),

@@ -1,9 +1,9 @@
-# GTD-POI-002 — Finch Headquarters: Eastern Skyline Tower Designation and Map Landmark
+# GTD-AOB-002 — Finch Headquarters: Eastern Skyline Tower Designation and Map Landmark
 
 **Date:** 2026-11-01  
 **Branch:** `feature/finch-headquarters-map-20261101` (from `main` at `9159da2d030d72cf4edc556718a42a2a3a734c2d`)  
 **Status:** Owner-selected permanent headquarters location. Documentation and map landmark preview only; interior/mission implementation deferred.  
-**Related:** [POI-001 narrative baseline](./GTD-POI-001-Person-of-Interest-Narrative-and-Initial-Ten-Mission-Directives-2026-11-01.md), [NPC-ANIM-001](./GTD-NPC-ANIM-001-Deferred-Full-NPC-Animation-Library-and-Shared-Rig-Plan-2026-11-01.md).
+**Related:** [AOB-001 narrative baseline](./GTD-AOB-001-Age-of-Abundance-Narrative-and-Initial-Ten-Mission-Directives-2026-11-01.md), [NPC-ANIM-001](./GTD-NPC-ANIM-001-Deferred-Full-NPC-Animation-Library-and-Shared-Rig-Plan-2026-11-01.md).
 
 ## 1. Binding decision — location source of truth
 

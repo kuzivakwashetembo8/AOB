@@ -1,9 +1,9 @@
-# GTD-POI-010 — Intersection, Podium, Curb, Combat Effects and Reese Jump
+# GTD-AOB-010 — Intersection, Podium, Curb, Combat Effects and Reese Jump
 ## Comprehensive Technical Implementation Plan — 2026-11-04
 
-**Project:** P.O.I — Person of Interest
+**Project:** A.O.B — Age of Abundance
 **Repository:** `interlinkglobal/GTD`
-**Baseline:** `main` at `0ad26e44daf0dac2e0e1d893854c05c81d5b2b0a` (POI-009 merged)
+**Baseline:** `main` at `0ad26e44daf0dac2e0e1d893854c05c81d5b2b0a` (AOB-009 merged)
 **Document status:** OWNER-APPROVED FOR IMPLEMENTATION (2026-11-04) — PREVIEW ACCEPTANCE PENDING
 **Planned feature branch, subject to approval:** `feature/poi-010-junction-curbs-combat-jump-20261104`
 **Requested outcomes:** Correct traffic deadlocks, podium pillar gaps and road-facing curb returns; implement muzzle sparks, responsive repeated pistol shots and Reese's proper jump animation; relocate the vehicle control to center-right, align/enlarge the three gameplay actions, and show active Machine Camera metadata inline with the top-right controls.
@@ -24,7 +24,7 @@
 - Reese's physical jump remains controlled by Rapier, not glTF root translation or animation lift. Falling off ledges must not cause involuntary jump takeoff poses at doors/curbs. Do not restore rejected character flight.
 - Prefer modifying the existing native systems in place; no duplicate traffic engine, avatar, audio engine, world-construction path or animation rigs.
 - The on-foot bottom-right action group is permanently **Jump / Sprint / Fight (or Shoot when armed)**, with the car control at the separate center-right elevator-control position. The action group must not change its size or position when a car becomes accessible.
-- The additional action-button enlargement is **10% of POI-009's current sizes**, not 10% of a historical POI-008 baseline; existing control scale, opacity and handedness settings continue to apply.
+- The additional action-button enlargement is **10% of AOB-009's current sizes**, not 10% of a historical AOB-008 baseline; existing control scale, opacity and handedness settings continue to apply.
 - The Machine Camera active-state message is exact owner-specified copy: `Machine Camera Activate · Disable to return to John`.
 
 ### 1.1 Source evidence (read-only inspection)
@@ -238,7 +238,7 @@ GROUNDED_IDLE or GROUNDED_MOVING
 
 ## 7A. Owner addendum — Three HUD interface work packages
 
-**Status:** Owner requested this addendum on 2026-11-04 and subsequently authorized all nine POI-010 work packages for implementation on a feature branch. These requirements supersede POI-009 UI layout assumptions that allowed car access to participate in the bottom-right action grid.
+**Status:** Owner requested this addendum on 2026-11-04 and subsequently authorized all nine AOB-010 work packages for implementation on a feature branch. These requirements supersede AOB-009 UI layout assumptions that allowed car access to participate in the bottom-right action grid.
 
 ### 7A.1 WP-010-07 — Separate the contextual vehicle button from the three action buttons
 
@@ -250,15 +250,15 @@ GROUNDED_IDLE or GROUNDED_MOVING
 3. Preserve the existing car's `GameAction="vehicle"` callback, proximity eligibility, speed-gated exit, `F` keyboard shortcut, touch press semantics, and accepted car physics. Do not duplicate the vehicle state or make entry/exit available from unrelated locations.
 4. Elevator and vehicle controls can be eligible near the same building entrance. Use a short, consistently spaced **center-right vertical contextual stack** or a deterministic, reversible prioritized display while a lift keypad is open. Both actions must remain discoverable and usable; never let their hit boxes overlap. Close the keypad before making the car button independently actionable if the expanded panel otherwise covers it.
 5. Hide the vehicle button in detached Machine Camera mode and other modes where Reese cannot physically board. During driving, the separate Exit Vehicle button must remain independently available when permitted, regardless of whether the three-action on-foot row is suppressed.
-6. Keep vehicle and elevator surfaces in the common POI glass-button visual language, with meaningful accessible names and keyboard focus support. Neither control affects the horizontal positioning, row count, scale or content of Jump/Sprint/Fight.
+6. Keep vehicle and elevator surfaces in the common AOB glass-button visual language, with meaningful accessible names and keyboard focus support. Neither control affects the horizontal positioning, row count, scale or content of Jump/Sprint/Fight.
 
 **Acceptance:** Vehicle Enter/Exit appears at center-right near the elevator control, never as a fourth bottom-right action, and works on desktop and mobile. Approaching a car or elevator does not move or resize the three gameplay buttons. All car and elevator functions remain intact.
 
 ### 7A.2 WP-010-08 — Enlarge the three actions another exact 10%, raise the group, elevate Sprint slightly
 
-**Existing POI-009 measured CSS targets:** `69.6 × 69.6px` standard touch, `64.8 × 64.8px` short-landscape touch and `50.4 × 50.4px` desktop. Apply an additional **×1.10** multiplier to each current baseline, not an additive percentage of the original POI-008 button dimensions.
+**Existing AOB-009 measured CSS targets:** `69.6 × 69.6px` standard touch, `64.8 × 64.8px` short-landscape touch and `50.4 × 50.4px` desktop. Apply an additional **×1.10** multiplier to each current baseline, not an additive percentage of the original AOB-008 button dimensions.
 
-| Context | POI-009 size | Required POI-010 size |
+| Context | AOB-009 size | Required AOB-010 size |
 |---|---:|---:|
 | Standard touch | 69.6 × 69.6 px | **76.56 × 76.56 px** |
 | Short landscape touch (`max-height:440px`) | 64.8 × 64.8 px | **71.28 × 71.28 px** |
@@ -270,9 +270,9 @@ GROUNDED_IDLE or GROUNDED_MOVING
 3. Position Sprint's visible button approximately **8px higher** than Jump and Fight/Shoot, subject to a small preview adjustment (roughly 5–10px) to match the owner's requested subtle elevation. Only Sprint is offset; its tappable region moves with the visual button. No unintended tap interception.
 4. Add slightly more horizontal separation. Initial candidates: standard touch gap **12px** (up from 9px), short-landscape gap **9px** (up from 6px), desktop gap **11px** (up from 8px); these gap values are preview-tunable, unlike the exact 10% size increase.
 5. Maintain safe-area and HUD settings behavior: position presets, left-handed mode, input opacity and scaling. Keep right-side buttons clear of the center-right vehicle/elevator stack, minimap, map overlay and driving controls. Do not move the left joystick to manufacture alignment.
-6. The stylesheet currently has old NH-OPT2, POI-008 and POI-009 selector overrides. Consolidate final sizing/positioning into a single authoritative POI-010 token/cascade with breakpoint-specific values. Inspect computed dimensions, not only written CSS. Also account for the desktop parent `.desktop-controls` using `align-items:flex-end`, which can otherwise leave the action row too low.
+6. The stylesheet currently has old NH-OPT2, AOB-008 and AOB-009 selector overrides. Consolidate final sizing/positioning into a single authoritative AOB-010 token/cascade with breakpoint-specific values. Inspect computed dimensions, not only written CSS. Also account for the desktop parent `.desktop-controls` using `align-items:flex-end`, which can otherwise leave the action row too low.
 
-**Acceptance:** All three are exactly 10% larger than POI-009, spaced farther apart and visibly raised so Jump/Fight centerline matches the left movement control; Sprint sits slightly higher. No car-induced row changes, viewport clipping or overlapping touch targets.
+**Acceptance:** All three are exactly 10% larger than AOB-009, spaced farther apart and visibly raised so Jump/Fight centerline matches the left movement control; Sprint sits slightly higher. No car-induced row changes, viewport clipping or overlapping touch targets.
 
 ### 7A.3 WP-010-09 — Machine Camera active-state tooltip beside top-right buttons
 
@@ -286,7 +286,7 @@ GROUNDED_IDLE or GROUNDED_MOVING
 1. Show this **short metadata tooltip only while `machineView===true`**, scene ready and appropriate game HUD visible. Do not show a false active-state message before activation or after return to John.
 2. Preserve the text **exactly**, including `Activate`, `John` and the centered separator `·`; no silent rewrite to “Active” or “Reese” in the visible message. An accessibility description may clarify “John Reese”.
 3. Place it **inline on the same top-right horizontal axis as the camera/hand/info/pause controls**, directly adjacent to the camera button without covering or shifting the other buttons. Do not float it as a unique center-screen modal or let header auto-hide move it to another location. Use a common parent/anchor where practical, rather than independent hard-coded positions that collide.
-4. Render using `poi-game-glass-panel` tokens: translucent dark background, matching blur/border/radius, readable white small metadata text, compact padding and unobtrusive shadow. The tooltip is noninteractive; pointer events must pass through to functional buttons.
+4. Render using `aob-game-glass-panel` tokens: translucent dark background, matching blur/border/radius, readable white small metadata text, compact padding and unobtrusive shadow. The tooltip is noninteractive; pointer events must pass through to functional buttons.
 5. On narrow landscape widths, adjust spacing and panel width and preserve readable access to the full phrase without obscuring minimap, objective or the Finch dialogue. Keep a full `aria-label` / title on the active status if visual constraining is unavoidable; do not silently drop the message.
 6. Use an accessible status announcement on the transition to active, not once per animation frame. Deactivation removes the status promptly. The button retains its original function: Machine Camera is detached and returns to John **without transporting Reese**.
 
@@ -296,7 +296,7 @@ GROUNDED_IDLE or GROUNDED_MOVING
 
 - Car enters/leaves proximity, with elevator near and far: action-group dimensions and coordinates remain unchanged; car/elevator controls coexist at center-right without overlap.
 - Car exit during accepted low-speed driving, with manual steering, mission navigation and keyboard `F`: existing behavior preserved.
-- Computed style dimensions: standard touch 76.56px, short-landscape 71.28px, desktop 55.44px, with adjusted gaps; no older POI-008/009 rule overrides these sizes.
+- Computed style dimensions: standard touch 76.56px, short-landscape 71.28px, desktop 55.44px, with adjusted gaps; no older AOB-008/009 rule overrides these sizes.
 - Bounding rectangles: movement-control center-Y equals Jump/Fight center-Y within a small pixel tolerance after user-selected control scale; Sprint is visibly above those centers by the agreed modest offset.
 - Small Android landscape, desktop, touch left-handed and enlarged HUD settings: no clipping or interaction overlap.
 - Toggle Machine Camera with header shown/hidden, while map and pause transitions occur: status text appears exactly when active and disappears when inactive; Reese's physics position does not change.
@@ -316,7 +316,7 @@ This is a **proposal**; executable branch creation and edits require subsequent 
 | 03 | WP-010-06 Reese jump | Existing clips first, explicit takeoff/air/land, physics-foot stability; 3D-gen fallback gated |
 | 04 | WP-010-04 + WP-010-05 muzzle effect and repeated firing | Same accepted shot-event pipeline, pooled sparks, one audio per accepted press, high-rate stress test |
 | 05 | WP-010-01 intersection congestion | Deterministic cycle/reservation diagnostics first, route/clearance repair, long-duration seeded replay |
-| 06 | Integrated regression, performance, preview | TypeScript, full Vitest, production build pipeline and manual P.O.I mission audit; deliver preview only |
+| 06 | Integrated regression, performance, preview | TypeScript, full Vitest, production build pipeline and manual A.O.B mission audit; deliver preview only |
 
 **Risk priority:** Traffic recovery has the highest world-state and mission coupling; isolated geometry and visual animation adjustments can be accepted first. Do not silently combine traffic and pistol changes in the same source commit. One feature branch, smaller reversible commits, no branch proliferation.
 
@@ -340,7 +340,7 @@ This is a **proposal**; executable branch creation and edits require subsequent 
 - Play city for long enough that traffic across several junctions remains productive and clearance recovers after a blocked crossing. Confirm cars remain physical.
 - Fire single shots and fast sequences of ~10 and ~30 distinct taps on mobile and desktop. Capture shot, spark and audio-event counts. Judge visual quality at daylight/night and camera zoom distances.
 - Perform jumps from rest, while running, beside a wall, off a curb, on upper floors, on a rooftop and near the elevator. Recheck accepted Reese locomotion.
-- Verify full P.O.I-009 compatibility: map transition/sounds, control grid size, joystick label, Finch mission, Diane mission, character audio and person-person avoidance.
+- Verify full A.O.B-009 compatibility: map transition/sounds, control grid size, joystick label, Finch mission, Diane mission, character audio and person-person avoidance.
 - Visually inspect the addendum's three-action layout, separate car/elevator control and Machine Camera tooltip across desktop, standard touch, short landscape, handedness/scale options and mission dialogue.
 
 ### 9.3 Build and performance
@@ -353,7 +353,7 @@ Record before/after:
 - Reese rig/GLB bytes, actual animation clip names, active groups;
 - number of distinct tap events, shots, sparks, audio report starts, active sound voices and FX pool occupancy.
 
-**Non-negotiable target:** No substantive regression from accepted P.O.I-009 gameplay smoothness, startup behavior or input ergonomics. Report actual measurements, not invented performance gains.
+**Non-negotiable target:** No substantive regression from accepted A.O.B-009 gameplay smoothness, startup behavior or input ergonomics. Report actual measurements, not invented performance gains.
 
 ---
 
@@ -368,7 +368,7 @@ Record before/after:
 - **Contextual controls:** A vehicle button rendered as a fourth bottom-right action, overlapping the lift trigger, or hidden when the permitted exit is required is a failed implementation.
 - **Action geometry:** Inexact +10% size, button centers below the left movement control, unintended joystick movement, or Sprint not slightly elevated are failed implementations.
 - **Machine metadata:** A unique opaque popup, a changed visible phrase, an overlapping icon, or a stale active-camera tooltip after switching off is a failed implementation.
-- **Reversible:** Each package is isolated in a commit with rollback capacity; test against the previous P.O.I-009 baseline.
+- **Reversible:** Each package is isolated in a commit with rollback capacity; test against the previous A.O.B-009 baseline.
 
 ---
 
