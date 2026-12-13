@@ -9,9 +9,43 @@ export function clampNorthHeightsActorXZ(x:number,z:number){
   return {x:clamp(x,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
     z:clamp(z,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT)};
 }
+/** Keep a directional gesture independent of the camera's automatic follow rotation. */
+export type NorthHeightsTravelInput={basisYaw:number;inputYaw:number};
+export function resolveNorthHeightsTravelInput(
+  x:number,z:number,headingYaw:number,previous:NorthHeightsTravelInput|null,
+):NorthHeightsTravelInput|null{
+  if(Math.hypot(x,z)<=.02)return null;
+  const inputYaw=Math.atan2(x,z);
+  // Returning the input to forward continues along the character's new heading,
+  // even when the joystick never passed through its neutral position.
+  const returningForward=previous&&Math.abs(inputYaw)<=Math.PI/12&&Math.abs(previous.inputYaw)>Math.PI/12;
+  const basisYaw=returningForward?headingYaw-inputYaw:previous?.basisYaw??headingYaw;
+  return {basisYaw,inputYaw};
+}
+/** Desktop digital directions are targets, not instantaneous character rotations. */
+export function advanceNorthHeightsKeyboardHeading(headingYaw:number,targetYaw:number,dt:number){
+  const delta=Math.atan2(Math.sin(targetYaw-headingYaw),Math.cos(targetYaw-headingYaw));
+  const maxTurn=(2*Math.PI/3)*Math.max(0,dt);
+  return headingYaw+clamp(delta,-maxTurn,maxTurn);
+}
+/** Frame-rate independent, shortest-arc rear-camera follow. */
+export function followNorthHeightsCameraYaw(yaw:number,headingYaw:number,dt:number){
+  const delta=Math.atan2(Math.sin(headingYaw-yaw),Math.cos(headingYaw-yaw));
+  if(Math.abs(delta)<.001)return yaw+delta;
+  return yaw+delta*(1-Math.exp(-18*Math.max(0,dt)));
+}
+/** Shorten the camera offset along its rear ray rather than allowing axis clamps to orbit it. */
+export function constrainNorthHeightsRearCameraXZ(actor:CameraPoint,position:CameraPoint,yaw:number):CameraPoint{
+  const rearX=-Math.sin(yaw),rearZ=-Math.cos(yaw);
+  let distance=Infinity;
+  if(Math.abs(rearX)>1e-8)distance=Math.min(distance,(position.x-actor.x)/rearX);
+  if(Math.abs(rearZ)>1e-8)distance=Math.min(distance,(position.z-actor.z)/rearZ);
+  distance=Math.max(0,distance);
+  return {x:actor.x+rearX*distance,y:position.y,z:actor.z+rearZ*distance};
+}
 export function resolveNorthHeightsThirdPersonCamera(
   actor:CameraPoint,yaw:number,pitch:number,distanceMeters:number,
-  terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],
+  terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],rearAligned=false,
 ){
   const orbit=clampNorthHeightsPitch(pitch),distance=normalizeThirdPersonCameraDistance(distanceMeters);
   const target={x:actor.x,y:actor.y+.55,z:actor.z};
@@ -39,9 +73,13 @@ export function resolveNorthHeightsThirdPersonCamera(
       radius=Math.min(radius,Math.max(1.65,entry*distance-.3));
     }
   }
-  const x=clamp(origin.x+direction.x*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT);
-  const z=clamp(origin.z+direction.z*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT);
-  let y=origin.y+direction.y*radius;
+  const bounded={
+    x:clamp(origin.x+direction.x*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
+    y:origin.y+direction.y*radius,
+    z:clamp(origin.z+direction.z*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
+  };
+  const {x,z}=rearAligned?constrainNorthHeightsRearCameraXZ(actor,bounded,yaw):bounded;
+  let y=bounded.y;
   // Camera and every sightline sample remain above actual graded ground.
   for(let i=1;i<=8;i++){
     const t=i/8,px=target.x+(x-target.x)*t,pz=target.z+(z-target.z)*t;

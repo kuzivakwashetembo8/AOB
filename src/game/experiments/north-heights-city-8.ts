@@ -27,7 +27,7 @@ import {loadMeridiaCharacterTrial,type LoadedMeridiaCharacter} from "@/game/char
 import type {GameAction} from "@/game/core/types";
 import {northHeightsActionControl007,northHeightsUnavailableAction007} from "./north-heights-controls-007";
 import { createNorthHeightsWalk005,northHeightsBuildingCollision005, type NorthHeightsWalk005 } from "./north-heights-physics-005";
-import {resolveNorthHeightsThirdPersonCamera,northHeightsSkyLookTarget,clampNorthHeightsPitch,clampNorthHeightsActorXZ,type CameraBox} from "@/game/camera/third-person-camera-constraints";
+import {resolveNorthHeightsThirdPersonCamera,northHeightsSkyLookTarget,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ,resolveNorthHeightsTravelInput,advanceNorthHeightsKeyboardHeading,followNorthHeightsCameraYaw,type NorthHeightsTravelInput,type CameraBox} from "@/game/camera/third-person-camera-constraints";
 import {northHeightsPointerPitchDelta} from "@/game/input/north-heights-pointer-look";
 import {northHeightsLocationAt} from "@/game/world-generation/north-heights-location-009";
 import {
@@ -233,6 +233,8 @@ export async function createNorthHeightsCity8(
   let footstepTravel=0;
   let hornCheck=0;
   let headingYaw=Math.PI;
+  let travelInput:NorthHeightsTravelInput|null=null;
+  let keyboardTravelInput:NorthHeightsTravelInput|null=null;
   let physicsAccumulator=0;
   const footSpawn={...FINCH_START_005.spawn};
   let lastGrounded=false;
@@ -304,7 +306,7 @@ export async function createNorthHeightsCity8(
   };
   const clearKeys = () => {
     actor?.setCombatHeld(false);
-    keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;
+    keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;travelInput=null;keyboardTravelInput=null;
     // Lost focus, pause, and exit must clear ALL manual pedal requests.
     traffic?.setDriverBrake(null,false);
     traffic?.setDriverThrottle(null,0);
@@ -324,6 +326,11 @@ export async function createNorthHeightsCity8(
     const gain=touch ? touchCameraRadiansPerPixel(settings.touchSensitivity) :
       .004*Math.max(.15,settings.sensitivity/50);
     yaw += dx*gain;
+    if(mode==="walk"&&!ridingSedanId&&!machineView){
+      headingYaw+=dx*gain;
+      if(travelInput)travelInput.basisYaw+=dx*gain;
+      if(keyboardTravelInput)keyboardTravelInput.basisYaw+=dx*gain;
+    }
     pitch=clampNorthHeightsPitch(pitch + northHeightsPointerPitchDelta(dy,gain,settings.invertY));
   };
   const pointerUp = (event: PointerEvent) => {
@@ -363,22 +370,31 @@ export async function createNorthHeightsCity8(
       onLocationChange?.(location.text);
     }
   };
-  const setCameraAt=(player:{x:number;y:number;z:number})=>{
-    const firstPerson=Boolean(settings.firstPersonShooting&&settings.enableCharacter&&actor&&
+  const wantsFirstPerson=()=>Boolean(settings.firstPersonShooting&&settings.enableCharacter&&actor&&
       mode==="walk"&&!ridingSedanId&&!machineView&&!paused&&
       !liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin&&
       !liftFrame?.traveling&&!genericLiftFrame?.traveling);
+  const setCameraAt=(player:{x:number;y:number;z:number},dt=0)=>{
+    const firstPerson=wantsFirstPerson();
     if(firstPerson&&!firstPersonCameraActive){
-      // First-person starts along Reese's current heading, not the old orbit.
+      // First-person starts along Reese's current heading.
       savedFirstPersonOrbit={yaw,pitch};
       yaw=headingYaw;
     }else if(!firstPerson&&firstPersonCameraActive){
-      // Preserve the last first-person facing while restoring the third-person orbit.
+      // Third person keeps the last aim bearing; retain the vehicle orbit policy.
       headingYaw=yaw;
-      yaw=savedFirstPersonOrbit.yaw;
+      if(ridingSedanId)yaw=savedFirstPersonOrbit.yaw;
       pitch=savedFirstPersonOrbit.pitch;
     }
     firstPersonCameraActive=firstPerson;
+    const lockRearView=mode==="walk"&&!ridingSedanId&&!machineView;
+    if(lockRearView){
+      // Follow the character, not the camera's own direction of travel.
+      if(firstPerson||reeseAiming)headingYaw=yaw;
+      else yaw=followNorthHeightsCameraYaw(yaw,headingYaw,dt);
+      if(settings.enableCharacter&&actor)actor.anchor.rotation.y=headingYaw;
+      else if(humanoid)humanoid.root.rotation.y=headingYaw;
+    }
     actor?.setFirstPersonPresentation(camera,firstPerson);
     actor?.setAimDirection(yaw,pitch);
     if(firstPerson){
@@ -398,6 +414,7 @@ export async function createNorthHeightsCity8(
       Math.abs(player.x-46.002)<12.2&&Math.abs(player.z+94.18)<18.2
         ?cameraBlockers.filter(box=>Math.abs(box.x-46.002)>1||Math.abs(box.z+94.18)>1)
         :cameraBlockers,
+      lockRearView,
     );
     // Camera remains strictly inside glass walls/ceiling while the player
     // occupies the lift, including its closing, travel, opening and idle states.
@@ -433,6 +450,8 @@ export async function createNorthHeightsCity8(
         };
       }
     }
+    // Interior and lift clamps may shorten the rear ray, but must not move it sideways.
+    if(lockRearView)p=constrainNorthHeightsRearCameraXZ(player,p,yaw);
     camera.position.set(p.x,p.y,p.z);
     // Look skyward while preserving the grounded camera position and cabin limits.
     const look=inside||interiorId?computed.target:northHeightsSkyLookTarget(p,computed.target,yaw,pitch);
@@ -612,6 +631,7 @@ export async function createNorthHeightsCity8(
       }
     }else if((liftFrame?.traveling||genericLiftFrame?.traveling)&&mode==="walk"&&walk&&actor&&humanoid){
       // Suspend gravity and walking inputs while the glass lift is active.
+      travelInput=null;keyboardTravelInput=null;
       physicsAccumulator=0;lastGrounded=true;lastTravelSpeed=0;
       const pose=walk.physics.playerPosition();
       if(settings.enableCharacter)
@@ -622,7 +642,7 @@ export async function createNorthHeightsCity8(
         humanoid.updateAnimation({correctedPlanarSpeed:0,rawGrounded:true,
           intentMagnitude:0,sprintRequested:false,jumpAscending:false,dt});
       }
-      setCameraAt(pose);
+      setCameraAt(pose,dt);
     }else if(machineView&&walk&&actor&&humanoid){
       // The Machine navigates a detached first-person camera. Reese's Rapier
       // capsule stays untouched and his idle pose stays grounded at the anchor.
@@ -648,11 +668,42 @@ export async function createNorthHeightsCity8(
         Math.cos(yaw)*Math.cos(pitch));
       camera.setTarget(camera.position.add(direction));
     }else if(mode==="walk"&&walk&&actor&&humanoid){
+      // A directional gesture stays stable while third-person camera yaw catches up.
+      const cameraFacing=firstPersonCameraActive||wantsFirstPerson()||reeseAiming;
+      if(!firstPersonCameraActive&&wantsFirstPerson())yaw=headingYaw;
+      // Only physical keyboard movement uses progressive digital turning.
+      // Analog gestures and other camera modes retain their existing input path.
+      const keyboardDirectional=key("ArrowRight")||key("ArrowLeft")||key("ArrowUp")||key("ArrowDown")||
+        key("KeyD")||key("KeyA")||key("KeyW")||key("KeyS");
+      const keyboardTurning=!cameraFacing&&keyboardDirectional&&
+        Math.hypot(analog.x,analog.y)<=.02&&Math.hypot(stickX,stickY)<=.02&&
+        !active("right")&&!active("left")&&!active("forward")&&!active("back");
+      if(cameraFacing){
+        travelInput=null;keyboardTravelInput=null;
+        headingYaw=yaw;
+      }else if(keyboardTurning){
+        travelInput=null;
+        keyboardTravelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,keyboardTravelInput);
+      }else{
+        keyboardTravelInput=null;
+        travelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,travelInput);
+      }
+      const moveYaw=cameraFacing?yaw:travelInput?.basisYaw??headingYaw;
+      const moveHeading=new Vector3(Math.sin(moveYaw),0,Math.cos(moveYaw));
+      const moveSide=new Vector3(Math.cos(moveYaw),0,-Math.sin(moveYaw));
       // A fixed-step Rapier simulation, not naive camera clipping.
       physicsAccumulator=Math.min(.1,physicsAccumulator+dt);
       let last=walk.physics.playerPosition();
       while(physicsAccumulator>=1/60){
-        const forward=heading.scale(z).add(side.scale(x));
+        const forward=moveHeading.scale(z).add(moveSide.scale(x));
+        if(keyboardTurning&&keyboardTravelInput){
+          const targetYaw=keyboardTravelInput.basisYaw+keyboardTravelInput.inputYaw;
+          headingYaw=advanceNorthHeightsKeyboardHeading(headingYaw,targetYaw,1/60);
+          // Travel along the actual intermediate facing, rather than sliding toward
+          // the full digital target before the character has finished turning.
+          const magnitude=Math.hypot(x,z);
+          forward.set(Math.sin(headingYaw)*magnitude,0,Math.cos(headingYaw)*magnitude);
+        }
         const result=walk.step({
           x:forward.x,z:forward.z,
           speed:fast?7.5:3.4,dt:1/60,jump:ascend,
@@ -661,6 +712,7 @@ export async function createNorthHeightsCity8(
         last=walk.physics.playerPosition();
         lastGrounded=result.grounded;
         lastTravelSpeed=result.speed;
+        if(!keyboardTurning&&!cameraFacing&&result.speed>.07&&travelInput)headingYaw=Math.atan2(forward.x,forward.z);
         // Gait distance, not render FPS, owns each foot-ground contact.
         if(result.grounded&&result.speed>.3){
           footstepTravel+=result.speed/60;
@@ -670,9 +722,8 @@ export async function createNorthHeightsCity8(
             vehicleAudio.playFootstep(fast||result.speed>5);
           }
         }else footstepTravel=0;
-        if(result.speed>.07)headingYaw=Math.atan2(forward.x,forward.z);
         if(settings.enableCharacter){
-          actor.updateControlled(last,(firstPersonCameraActive||reeseAiming)?yaw:headingYaw,result.speed,1/60,
+          actor.updateControlled(last,headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
         }else{
           humanoid.root.position.set(last.x,last.y,last.z);
@@ -689,7 +740,7 @@ export async function createNorthHeightsCity8(
         physicsAccumulator-=1/60;
       }
       // Same South Ward-style bounded third-person framing for walking.
-      setCameraAt(last);
+      setCameraAt(last,dt);
     }
     locationTick+=dt;
     if(locationTick>=.33){
@@ -836,7 +887,7 @@ export async function createNorthHeightsCity8(
       humanoid.root.setEnabled(false);
       return;
     }
-    // The physics capsule, ground contact, heading and camera never change.
+    // Switching character models preserves the existing capsule and heading.
     actor.setControlled(enabled);
     actor.anchor.setEnabled(enabled);
     humanoid.root.setEnabled(!enabled);
@@ -882,6 +933,7 @@ export async function createNorthHeightsCity8(
       finchArrivedAnnounced=false;
       ridingSedanId=null;
       mode="walk";
+      headingYaw=yaw;
       setActiveCharacter(settings.enableCharacter);
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");

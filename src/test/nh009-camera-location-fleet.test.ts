@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {normalizeThirdPersonCameraDistance,CAMERA_DISTANCE_DEFAULT} from "../ui/menus/settings-state";
-import {resolveNorthHeightsThirdPersonCamera,clampNorthHeightsPitch,clampNorthHeightsActorXZ} from "../game/camera/third-person-camera-constraints";
+import {resolveNorthHeightsThirdPersonCamera,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ,resolveNorthHeightsTravelInput,advanceNorthHeightsKeyboardHeading,followNorthHeightsCameraYaw} from "../game/camera/third-person-camera-constraints";
 import {NORTH_HEIGHTS_COORDS,NORTH_HEIGHTS_X_STREETS,NORTH_HEIGHTS_Z_STREETS,northHeightsLocationAt,northHeightsAreaAt} from "../game/world-generation/north-heights-location-009";
 import {MERCER_EXTRA_GLB_SPECS} from "../game/vehicles/mercer-additional-parked-glbs-006";
 const source=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
@@ -49,6 +49,145 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
       {x:0,y:2,z:-4,halfX:3,halfY:3,halfZ:1},
     ]);
     expect(blocking.radius).toBeLessThan(8);
+  });
+  it("keeps the on-foot camera on the rear ray at world edges, all yaw angles and pitch limits",()=>{
+    const terrain=()=>0;
+    const positions=[{x:0,y:2,z:0},{x:308.8,y:2,z:308},{x:-308,y:2,z:308.9},
+      {x:-309,y:2,z:-309},{x:309,y:2,z:-308.8}];
+    for(const actor of positions)for(let yaw=0;yaw<2*Math.PI;yaw+=Math.PI/12)
+      for(const pitch of [-1.15,0,1.55]){
+        const {position}=resolveNorthHeightsThirdPersonCamera(actor,yaw,pitch,4.5,terrain,[],true);
+        const dx=position.x-actor.x,dz=position.z-actor.z;
+        expect(dx*Math.cos(yaw)-dz*Math.sin(yaw)).toBeCloseTo(0,8);
+        expect(dx*Math.sin(yaw)+dz*Math.cos(yaw)).toBeLessThanOrEqual(1e-8);
+        expect(Math.abs(position.x)).toBeLessThanOrEqual(309+1e-8);
+        expect(Math.abs(position.z)).toBeLessThanOrEqual(309+1e-8);
+        expect(position.y).toBeGreaterThanOrEqual(.85);
+      }
+  });
+  it("shortens the rear ray after an interior clamp without changing vertical clearance",()=>{
+    const actor={x:0,y:2,z:0};
+    const position=constrainNorthHeightsRearCameraXZ(actor,{x:-.4,y:2.4,z:-1.2},Math.PI/4);
+    expect(position.x).toBeCloseTo(-.4);
+    expect(position.z).toBeCloseTo(-.4);
+    expect(position.y).toBe(2.4);
+    const blocker={x:0,y:2,z:-4,halfX:3,halfY:3,halfZ:1};
+    const rear=resolveNorthHeightsThirdPersonCamera(actor,0,0,8,()=>0,[blocker],true);
+    const unobstructed=resolveNorthHeightsThirdPersonCamera(actor,0,0,8,()=>0,[],true);
+    expect(rear.position.z).toBeGreaterThan(unobstructed.position.z);
+    expect(rear.position.z).toBeLessThan(0);
+    expect(rear.position.x).toBeCloseTo(0);
+    // The existing passenger camera still uses independent world-axis clamps.
+    const edge={x:308.9,y:2,z:308};
+    const passenger=resolveNorthHeightsThirdPersonCamera(edge,5*Math.PI/4,0,4.5,()=>0);
+    expect(passenger.position.x).toBe(309);
+    expect(passenger.position.z).toBe(309);
+    const locked=resolveNorthHeightsThirdPersonCamera(edge,5*Math.PI/4,0,4.5,()=>0,[],true);
+    expect(locked.position.x).toBeCloseTo(309);
+    expect(locked.position.z).toBeCloseTo(308.1);
+  });
+  it("turns toward lateral and diagonal movement without feeding the camera follow back into held input",()=>{
+    let heading=0,camera=0;
+    let input=resolveNorthHeightsTravelInput(1,0,heading,null);
+    expect(input).not.toBeNull();
+    heading=input!.basisYaw+input!.inputYaw;
+    expect(heading).toBeCloseTo(Math.PI/2);
+    for(let i=0;i<60;i++){
+      camera=followNorthHeightsCameraYaw(camera,heading,1/60);
+      input=resolveNorthHeightsTravelInput(1,0,heading,input);
+      expect(input!.basisYaw+input!.inputYaw).toBeCloseTo(heading);
+    }
+    expect(camera).toBeCloseTo(heading,3);
+    expect(resolveNorthHeightsTravelInput(0,0,heading,input)).toBeNull();
+    const diagonal=resolveNorthHeightsTravelInput(1,1,heading,null)!;
+    expect(diagonal.basisYaw+diagonal.inputYaw).toBeCloseTo(heading+Math.PI/4);
+    const forward=resolveNorthHeightsTravelInput(0,1,heading,input)!;
+    expect(forward.basisYaw+forward.inputYaw).toBeCloseTo(heading);
+    const left=resolveNorthHeightsTravelInput(-1,0,heading,null)!;
+    expect(left.basisYaw+left.inputYaw).toBeCloseTo(heading-Math.PI/2);
+    const slight=resolveNorthHeightsTravelInput(.25,1,heading,null)!;
+    expect(slight.basisYaw+slight.inputYaw).toBeCloseTo(heading+Math.atan(.25));
+    const backward=resolveNorthHeightsTravelInput(0,-1,heading,null)!;
+    expect(backward.basisYaw+backward.inputYaw).toBeCloseTo(heading+Math.PI);
+  });
+  it("progressively turns on short desktop taps and reaches the exact sustained target without overshoot",()=>{
+    const dt=1/60,right=Math.PI/2;
+    let heading=0;
+    for(let i=0;i<6;i++)heading=advanceNorthHeightsKeyboardHeading(heading,right,dt);
+    expect(heading).toBeCloseTo(Math.PI/15,8); // 12 degrees in a 100ms tap, not 90.
+    for(let i=0;i<90;i++)heading=advanceNorthHeightsKeyboardHeading(heading,right,dt);
+    expect(heading).toBeCloseTo(right,8);
+    // Diagonal and reverse digital targets are bounded by the same angular step.
+    const diagonal=Math.PI/4;
+    expect(advanceNorthHeightsKeyboardHeading(0,diagonal,dt)).toBeCloseTo(Math.PI/90);
+    expect(advanceNorthHeightsKeyboardHeading(0,Math.PI,dt)).toBeCloseTo(Math.PI/90);
+    const a=179*Math.PI/180,b=-179*Math.PI/180;
+    const wrapped=advanceNorthHeightsKeyboardHeading(a,b,dt);
+    expect(wrapped).toBeCloseTo(181*Math.PI/180);
+  });
+  it("limits cumulative camera rotation to actual character turning during brief sequential keyboard gestures",()=>{
+    const dt=1/60;
+    const turn=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)));
+    let heading=0,camera=0,actorTravel=0,cameraTravel=0;
+    for(const [x,z] of [[0,1],[1,0],[-1,0],[0,-1]] as const){
+      let gesture=resolveNorthHeightsTravelInput(x,z,heading,null)!;
+      for(let i=0;i<6;i++){
+        gesture=resolveNorthHeightsTravelInput(x,z,heading,gesture)!;
+        const next=advanceNorthHeightsKeyboardHeading(heading,gesture.basisYaw+gesture.inputYaw,dt);
+        const nextCamera=followNorthHeightsCameraYaw(camera,next,dt);
+        actorTravel+=turn(heading,next);cameraTravel+=turn(camera,nextCamera);
+        heading=next;camera=nextCamera;
+      }
+      expect(resolveNorthHeightsTravelInput(0,0,heading,gesture)).toBeNull();
+    }
+    // Releasing input stops the character's turn; the camera only settles to that heading.
+    for(let i=0;i<60;i++){
+      const next=followNorthHeightsCameraYaw(camera,heading,dt);
+      cameraTravel+=turn(camera,next);camera=next;
+    }
+    expect(actorTravel).toBeCloseTo(Math.PI/5,8); // 36 degrees total, not 360.
+    expect(cameraTravel).toBeLessThanOrEqual(actorTravel+1e-8);
+    expect(turn(camera,heading)).toBeLessThan(.001);
+  });
+  it("reverses a desktop turn smoothly when the held direction changes",()=>{
+    const dt=1/60;
+    let heading=0;
+    for(let i=0;i<10;i++)heading=advanceNorthHeightsKeyboardHeading(heading,Math.PI/2,dt);
+    const reversed=advanceNorthHeightsKeyboardHeading(heading,-Math.PI/2,dt);
+    expect(heading-reversed).toBeCloseTo(Math.PI/90);
+    expect(reversed).toBeGreaterThan(0);
+    // Frame step size does not determine the character's accumulated angle.
+    let fast=0,slow=0;
+    for(let i=0;i<12;i++)fast=advanceNorthHeightsKeyboardHeading(fast,Math.PI/2,1/60);
+    for(let i=0;i<6;i++)slow=advanceNorthHeightsKeyboardHeading(slow,Math.PI/2,1/30);
+    expect(fast).toBeCloseTo(slow,9);
+  });
+  it("follows the shortest angular arc swiftly and independently of render frame rate",()=>{
+    const a=179*Math.PI/180,b=-179*Math.PI/180;
+    const next=followNorthHeightsCameraYaw(a,b,1/60);
+    expect(next).toBeGreaterThan(a);
+    expect(next-a).toBeLessThan(Math.PI/90);
+    let fast=0,slow=0;
+    for(let i=0;i<12;i++)fast=followNorthHeightsCameraYaw(fast,Math.PI/2,1/60);
+    for(let i=0;i<6;i++)slow=followNorthHeightsCameraYaw(slow,Math.PI/2,1/30);
+    expect(fast).toBeCloseTo(slow,9);
+    expect(Math.PI/2-fast).toBeLessThan(.05);
+  });
+  it("integrates travel-facing characters with the rear camera while preserving other camera modes",()=>{
+    const city=source("src/game/experiments/north-heights-city-8.ts");
+    expect(city).toContain('const lockRearView=mode==="walk"&&!ridingSedanId&&!machineView');
+    expect(city).toContain("actor.anchor.rotation.y=headingYaw");
+    expect(city).toContain("humanoid.root.rotation.y=headingYaw");
+    expect(city).toContain("const forward=moveHeading.scale(z).add(moveSide.scale(x))");
+    expect(city).toContain("actor.updateControlled(last,headingYaw");
+    expect(city).toContain("headingYaw=Math.atan2(forward.x,forward.z)");
+    expect(city).toContain('const keyboardDirectional=key("ArrowRight")||key("ArrowLeft")||key("ArrowUp")||key("ArrowDown")');
+    expect(city).toContain("headingYaw=advanceNorthHeightsKeyboardHeading(headingYaw,targetYaw,1/60)");
+    expect(city).toContain("forward.set(Math.sin(headingYaw)*magnitude,0,Math.cos(headingYaw)*magnitude)");
+    expect(city).toContain("travelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,travelInput)");
+    expect(city).toContain("yaw=followNorthHeightsCameraYaw(yaw,headingYaw,dt)");
+    expect(city).toContain("if(travelInput)travelInput.basisYaw+=dx*gain");
+    expect(city).toContain("if(lockRearView)p=constrainNorthHeightsRearCameraXZ(player,p,yaw)");
   });
   it("covers all 22 unique named axes and all 100 named blocks",()=>{
     expect(NORTH_HEIGHTS_COORDS).toHaveLength(11);
