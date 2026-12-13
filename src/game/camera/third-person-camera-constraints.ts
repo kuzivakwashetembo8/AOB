@@ -9,6 +9,25 @@ export function clampNorthHeightsActorXZ(x:number,z:number){
   return {x:clamp(x,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
     z:clamp(z,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT)};
 }
+/** Keep a directional gesture independent of the camera's automatic follow rotation. */
+export type NorthHeightsTravelInput={basisYaw:number;inputYaw:number};
+export function resolveNorthHeightsTravelInput(
+  x:number,z:number,headingYaw:number,previous:NorthHeightsTravelInput|null,
+):NorthHeightsTravelInput|null{
+  if(Math.hypot(x,z)<=.02)return null;
+  const inputYaw=Math.atan2(x,z);
+  // Returning the input to forward continues along the character's new heading,
+  // even when the joystick never passed through its neutral position.
+  const returningForward=previous&&Math.abs(inputYaw)<=Math.PI/12&&Math.abs(previous.inputYaw)>Math.PI/12;
+  const basisYaw=returningForward?headingYaw-inputYaw:previous?.basisYaw??headingYaw;
+  return {basisYaw,inputYaw};
+}
+/** Frame-rate independent, shortest-arc rear-camera follow. */
+export function followNorthHeightsCameraYaw(yaw:number,headingYaw:number,dt:number){
+  const delta=Math.atan2(Math.sin(headingYaw-yaw),Math.cos(headingYaw-yaw));
+  if(Math.abs(delta)<.001)return yaw+delta;
+  return yaw+delta*(1-Math.exp(-18*Math.max(0,dt)));
+}
 /** Shorten the camera offset along its rear ray rather than allowing axis clamps to orbit it. */
 export function constrainNorthHeightsRearCameraXZ(actor:CameraPoint,position:CameraPoint,yaw:number):CameraPoint{
   const rearX=-Math.sin(yaw),rearZ=-Math.cos(yaw);

@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {normalizeThirdPersonCameraDistance,CAMERA_DISTANCE_DEFAULT} from "../ui/menus/settings-state";
-import {resolveNorthHeightsThirdPersonCamera,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ} from "../game/camera/third-person-camera-constraints";
+import {resolveNorthHeightsThirdPersonCamera,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ,resolveNorthHeightsTravelInput,followNorthHeightsCameraYaw} from "../game/camera/third-person-camera-constraints";
 import {NORTH_HEIGHTS_COORDS,NORTH_HEIGHTS_X_STREETS,NORTH_HEIGHTS_Z_STREETS,northHeightsLocationAt,northHeightsAreaAt} from "../game/world-generation/north-heights-location-009";
 import {MERCER_EXTRA_GLB_SPECS} from "../game/vehicles/mercer-additional-parked-glbs-006";
 const source=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
@@ -86,14 +86,51 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
     expect(locked.position.x).toBeCloseTo(309);
     expect(locked.position.z).toBeCloseTo(308.1);
   });
-  it("uses camera yaw for both character models even at rest and keeps movement camera-relative",()=>{
+  it("turns toward lateral and diagonal movement without feeding the camera follow back into held input",()=>{
+    let heading=0,camera=0;
+    let input=resolveNorthHeightsTravelInput(1,0,heading,null);
+    expect(input).not.toBeNull();
+    heading=input!.basisYaw+input!.inputYaw;
+    expect(heading).toBeCloseTo(Math.PI/2);
+    for(let i=0;i<60;i++){
+      camera=followNorthHeightsCameraYaw(camera,heading,1/60);
+      input=resolveNorthHeightsTravelInput(1,0,heading,input);
+      expect(input!.basisYaw+input!.inputYaw).toBeCloseTo(heading);
+    }
+    expect(camera).toBeCloseTo(heading,3);
+    expect(resolveNorthHeightsTravelInput(0,0,heading,input)).toBeNull();
+    const diagonal=resolveNorthHeightsTravelInput(1,1,heading,null)!;
+    expect(diagonal.basisYaw+diagonal.inputYaw).toBeCloseTo(heading+Math.PI/4);
+    const forward=resolveNorthHeightsTravelInput(0,1,heading,input)!;
+    expect(forward.basisYaw+forward.inputYaw).toBeCloseTo(heading);
+    const left=resolveNorthHeightsTravelInput(-1,0,heading,null)!;
+    expect(left.basisYaw+left.inputYaw).toBeCloseTo(heading-Math.PI/2);
+    const slight=resolveNorthHeightsTravelInput(.25,1,heading,null)!;
+    expect(slight.basisYaw+slight.inputYaw).toBeCloseTo(heading+Math.atan(.25));
+    const backward=resolveNorthHeightsTravelInput(0,-1,heading,null)!;
+    expect(backward.basisYaw+backward.inputYaw).toBeCloseTo(heading+Math.PI);
+  });
+  it("follows the shortest angular arc swiftly and independently of render frame rate",()=>{
+    const a=179*Math.PI/180,b=-179*Math.PI/180;
+    const next=followNorthHeightsCameraYaw(a,b,1/60);
+    expect(next).toBeGreaterThan(a);
+    expect(next-a).toBeLessThan(Math.PI/90);
+    let fast=0,slow=0;
+    for(let i=0;i<12;i++)fast=followNorthHeightsCameraYaw(fast,Math.PI/2,1/60);
+    for(let i=0;i<6;i++)slow=followNorthHeightsCameraYaw(slow,Math.PI/2,1/30);
+    expect(fast).toBeCloseTo(slow,9);
+    expect(Math.PI/2-fast).toBeLessThan(.05);
+  });
+  it("integrates travel-facing characters with the rear camera while preserving other camera modes",()=>{
     const city=source("src/game/experiments/north-heights-city-8.ts");
     expect(city).toContain('const lockRearView=mode==="walk"&&!ridingSedanId&&!machineView');
     expect(city).toContain("actor.anchor.rotation.y=headingYaw");
     expect(city).toContain("humanoid.root.rotation.y=headingYaw");
-    expect(city).toContain("const forward=heading.scale(z).add(side.scale(x))");
+    expect(city).toContain("const forward=moveHeading.scale(z).add(moveSide.scale(x))");
     expect(city).toContain("actor.updateControlled(last,headingYaw");
-    expect(city).not.toContain("headingYaw=Math.atan2(forward.x,forward.z)");
+    expect(city).toContain("headingYaw=Math.atan2(forward.x,forward.z)");
+    expect(city).toContain("yaw=followNorthHeightsCameraYaw(yaw,headingYaw,dt)");
+    expect(city).toContain("if(travelInput)travelInput.basisYaw+=dx*gain");
     expect(city).toContain("if(lockRearView)p=constrainNorthHeightsRearCameraXZ(player,p,yaw)");
   });
   it("covers all 22 unique named axes and all 100 named blocks",()=>{
