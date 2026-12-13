@@ -9,9 +9,18 @@ export function clampNorthHeightsActorXZ(x:number,z:number){
   return {x:clamp(x,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
     z:clamp(z,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT)};
 }
+/** Shorten the camera offset along its rear ray rather than allowing axis clamps to orbit it. */
+export function constrainNorthHeightsRearCameraXZ(actor:CameraPoint,position:CameraPoint,yaw:number):CameraPoint{
+  const rearX=-Math.sin(yaw),rearZ=-Math.cos(yaw);
+  let distance=Infinity;
+  if(Math.abs(rearX)>1e-8)distance=Math.min(distance,(position.x-actor.x)/rearX);
+  if(Math.abs(rearZ)>1e-8)distance=Math.min(distance,(position.z-actor.z)/rearZ);
+  distance=Math.max(0,distance);
+  return {x:actor.x+rearX*distance,y:position.y,z:actor.z+rearZ*distance};
+}
 export function resolveNorthHeightsThirdPersonCamera(
   actor:CameraPoint,yaw:number,pitch:number,distanceMeters:number,
-  terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],
+  terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],rearAligned=false,
 ){
   const orbit=clampNorthHeightsPitch(pitch),distance=normalizeThirdPersonCameraDistance(distanceMeters);
   const target={x:actor.x,y:actor.y+.55,z:actor.z};
@@ -39,9 +48,13 @@ export function resolveNorthHeightsThirdPersonCamera(
       radius=Math.min(radius,Math.max(1.65,entry*distance-.3));
     }
   }
-  const x=clamp(origin.x+direction.x*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT);
-  const z=clamp(origin.z+direction.z*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT);
-  let y=origin.y+direction.y*radius;
+  const bounded={
+    x:clamp(origin.x+direction.x*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
+    y:origin.y+direction.y*radius,
+    z:clamp(origin.z+direction.z*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
+  };
+  const {x,z}=rearAligned?constrainNorthHeightsRearCameraXZ(actor,bounded,yaw):bounded;
+  let y=bounded.y;
   // Camera and every sightline sample remain above actual graded ground.
   for(let i=1;i<=8;i++){
     const t=i/8,px=target.x+(x-target.x)*t,pz=target.z+(z-target.z)*t;

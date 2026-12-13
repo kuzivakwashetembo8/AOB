@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {normalizeThirdPersonCameraDistance,CAMERA_DISTANCE_DEFAULT} from "../ui/menus/settings-state";
-import {resolveNorthHeightsThirdPersonCamera,clampNorthHeightsPitch,clampNorthHeightsActorXZ} from "../game/camera/third-person-camera-constraints";
+import {resolveNorthHeightsThirdPersonCamera,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ} from "../game/camera/third-person-camera-constraints";
 import {NORTH_HEIGHTS_COORDS,NORTH_HEIGHTS_X_STREETS,NORTH_HEIGHTS_Z_STREETS,northHeightsLocationAt,northHeightsAreaAt} from "../game/world-generation/north-heights-location-009";
 import {MERCER_EXTRA_GLB_SPECS} from "../game/vehicles/mercer-additional-parked-glbs-006";
 const source=(p:string)=>readFileSync(resolve(process.cwd(),p),"utf8");
@@ -49,6 +49,52 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
       {x:0,y:2,z:-4,halfX:3,halfY:3,halfZ:1},
     ]);
     expect(blocking.radius).toBeLessThan(8);
+  });
+  it("keeps the on-foot camera on the rear ray at world edges, all yaw angles and pitch limits",()=>{
+    const terrain=()=>0;
+    const positions=[{x:0,y:2,z:0},{x:308.8,y:2,z:308},{x:-308,y:2,z:308.9},
+      {x:-309,y:2,z:-309},{x:309,y:2,z:-308.8}];
+    for(const actor of positions)for(let yaw=0;yaw<2*Math.PI;yaw+=Math.PI/12)
+      for(const pitch of [-1.15,0,1.55]){
+        const {position}=resolveNorthHeightsThirdPersonCamera(actor,yaw,pitch,4.5,terrain,[],true);
+        const dx=position.x-actor.x,dz=position.z-actor.z;
+        expect(dx*Math.cos(yaw)-dz*Math.sin(yaw)).toBeCloseTo(0,8);
+        expect(dx*Math.sin(yaw)+dz*Math.cos(yaw)).toBeLessThanOrEqual(1e-8);
+        expect(Math.abs(position.x)).toBeLessThanOrEqual(309+1e-8);
+        expect(Math.abs(position.z)).toBeLessThanOrEqual(309+1e-8);
+        expect(position.y).toBeGreaterThanOrEqual(.85);
+      }
+  });
+  it("shortens the rear ray after an interior clamp without changing vertical clearance",()=>{
+    const actor={x:0,y:2,z:0};
+    const position=constrainNorthHeightsRearCameraXZ(actor,{x:-.4,y:2.4,z:-1.2},Math.PI/4);
+    expect(position.x).toBeCloseTo(-.4);
+    expect(position.z).toBeCloseTo(-.4);
+    expect(position.y).toBe(2.4);
+    const blocker={x:0,y:2,z:-4,halfX:3,halfY:3,halfZ:1};
+    const rear=resolveNorthHeightsThirdPersonCamera(actor,0,0,8,()=>0,[blocker],true);
+    const unobstructed=resolveNorthHeightsThirdPersonCamera(actor,0,0,8,()=>0,[],true);
+    expect(rear.position.z).toBeGreaterThan(unobstructed.position.z);
+    expect(rear.position.z).toBeLessThan(0);
+    expect(rear.position.x).toBeCloseTo(0);
+    // The existing passenger camera still uses independent world-axis clamps.
+    const edge={x:308.9,y:2,z:308};
+    const passenger=resolveNorthHeightsThirdPersonCamera(edge,5*Math.PI/4,0,4.5,()=>0);
+    expect(passenger.position.x).toBe(309);
+    expect(passenger.position.z).toBe(309);
+    const locked=resolveNorthHeightsThirdPersonCamera(edge,5*Math.PI/4,0,4.5,()=>0,[],true);
+    expect(locked.position.x).toBeCloseTo(309);
+    expect(locked.position.z).toBeCloseTo(308.1);
+  });
+  it("uses camera yaw for both character models even at rest and keeps movement camera-relative",()=>{
+    const city=source("src/game/experiments/north-heights-city-8.ts");
+    expect(city).toContain('const lockRearView=mode==="walk"&&!ridingSedanId&&!machineView');
+    expect(city).toContain("actor.anchor.rotation.y=headingYaw");
+    expect(city).toContain("humanoid.root.rotation.y=headingYaw");
+    expect(city).toContain("const forward=heading.scale(z).add(side.scale(x))");
+    expect(city).toContain("actor.updateControlled(last,headingYaw");
+    expect(city).not.toContain("headingYaw=Math.atan2(forward.x,forward.z)");
+    expect(city).toContain("if(lockRearView)p=constrainNorthHeightsRearCameraXZ(player,p,yaw)");
   });
   it("covers all 22 unique named axes and all 100 named blocks",()=>{
     expect(NORTH_HEIGHTS_COORDS).toHaveLength(11);
