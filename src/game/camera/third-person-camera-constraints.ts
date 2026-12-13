@@ -22,6 +22,12 @@ export function resolveNorthHeightsTravelInput(
   const basisYaw=returningForward?headingYaw-inputYaw:previous?.basisYaw??headingYaw;
   return {basisYaw,inputYaw};
 }
+/** Desktop digital directions are targets, not instantaneous character rotations. */
+export function advanceNorthHeightsKeyboardHeading(headingYaw:number,targetYaw:number,dt:number){
+  const delta=Math.atan2(Math.sin(targetYaw-headingYaw),Math.cos(targetYaw-headingYaw));
+  const maxTurn=(2*Math.PI/3)*Math.max(0,dt);
+  return headingYaw+clamp(delta,-maxTurn,maxTurn);
+}
 /** Frame-rate independent, shortest-arc rear-camera follow. */
 export function followNorthHeightsCameraYaw(yaw:number,headingYaw:number,dt:number){
   const delta=Math.atan2(Math.sin(headingYaw-yaw),Math.cos(headingYaw-yaw));

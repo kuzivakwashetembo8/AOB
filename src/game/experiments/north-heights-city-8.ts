@@ -27,7 +27,7 @@ import {loadMeridiaCharacterTrial,type LoadedMeridiaCharacter} from "@/game/char
 import type {GameAction} from "@/game/core/types";
 import {northHeightsActionControl007,northHeightsUnavailableAction007} from "./north-heights-controls-007";
 import { createNorthHeightsWalk005,northHeightsBuildingCollision005, type NorthHeightsWalk005 } from "./north-heights-physics-005";
-import {resolveNorthHeightsThirdPersonCamera,northHeightsSkyLookTarget,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ,resolveNorthHeightsTravelInput,followNorthHeightsCameraYaw,type NorthHeightsTravelInput,type CameraBox} from "@/game/camera/third-person-camera-constraints";
+import {resolveNorthHeightsThirdPersonCamera,northHeightsSkyLookTarget,clampNorthHeightsPitch,clampNorthHeightsActorXZ,constrainNorthHeightsRearCameraXZ,resolveNorthHeightsTravelInput,advanceNorthHeightsKeyboardHeading,followNorthHeightsCameraYaw,type NorthHeightsTravelInput,type CameraBox} from "@/game/camera/third-person-camera-constraints";
 import {northHeightsPointerPitchDelta} from "@/game/input/north-heights-pointer-look";
 import {northHeightsLocationAt} from "@/game/world-generation/north-heights-location-009";
 import {
@@ -234,6 +234,7 @@ export async function createNorthHeightsCity8(
   let hornCheck=0;
   let headingYaw=Math.PI;
   let travelInput:NorthHeightsTravelInput|null=null;
+  let keyboardTravelInput:NorthHeightsTravelInput|null=null;
   let physicsAccumulator=0;
   const footSpawn={...FINCH_START_005.spawn};
   let lastGrounded=false;
@@ -305,7 +306,7 @@ export async function createNorthHeightsCity8(
   };
   const clearKeys = () => {
     actor?.setCombatHeld(false);
-    keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;travelInput=null;
+    keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;travelInput=null;keyboardTravelInput=null;
     // Lost focus, pause, and exit must clear ALL manual pedal requests.
     traffic?.setDriverBrake(null,false);
     traffic?.setDriverThrottle(null,0);
@@ -328,6 +329,7 @@ export async function createNorthHeightsCity8(
     if(mode==="walk"&&!ridingSedanId&&!machineView){
       headingYaw+=dx*gain;
       if(travelInput)travelInput.basisYaw+=dx*gain;
+      if(keyboardTravelInput)keyboardTravelInput.basisYaw+=dx*gain;
     }
     pitch=clampNorthHeightsPitch(pitch + northHeightsPointerPitchDelta(dy,gain,settings.invertY));
   };
@@ -629,7 +631,7 @@ export async function createNorthHeightsCity8(
       }
     }else if((liftFrame?.traveling||genericLiftFrame?.traveling)&&mode==="walk"&&walk&&actor&&humanoid){
       // Suspend gravity and walking inputs while the glass lift is active.
-      travelInput=null;
+      travelInput=null;keyboardTravelInput=null;
       physicsAccumulator=0;lastGrounded=true;lastTravelSpeed=0;
       const pose=walk.physics.playerPosition();
       if(settings.enableCharacter)
@@ -669,10 +671,23 @@ export async function createNorthHeightsCity8(
       // A directional gesture stays stable while third-person camera yaw catches up.
       const cameraFacing=firstPersonCameraActive||wantsFirstPerson()||reeseAiming;
       if(!firstPersonCameraActive&&wantsFirstPerson())yaw=headingYaw;
+      // Only physical keyboard movement uses progressive digital turning.
+      // Analog gestures and other camera modes retain their existing input path.
+      const keyboardDirectional=key("ArrowRight")||key("ArrowLeft")||key("ArrowUp")||key("ArrowDown")||
+        key("KeyD")||key("KeyA")||key("KeyW")||key("KeyS");
+      const keyboardTurning=!cameraFacing&&keyboardDirectional&&
+        Math.hypot(analog.x,analog.y)<=.02&&Math.hypot(stickX,stickY)<=.02&&
+        !active("right")&&!active("left")&&!active("forward")&&!active("back");
       if(cameraFacing){
-        travelInput=null;
+        travelInput=null;keyboardTravelInput=null;
         headingYaw=yaw;
-      }else travelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,travelInput);
+      }else if(keyboardTurning){
+        travelInput=null;
+        keyboardTravelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,keyboardTravelInput);
+      }else{
+        keyboardTravelInput=null;
+        travelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,travelInput);
+      }
       const moveYaw=cameraFacing?yaw:travelInput?.basisYaw??headingYaw;
       const moveHeading=new Vector3(Math.sin(moveYaw),0,Math.cos(moveYaw));
       const moveSide=new Vector3(Math.cos(moveYaw),0,-Math.sin(moveYaw));
@@ -681,6 +696,14 @@ export async function createNorthHeightsCity8(
       let last=walk.physics.playerPosition();
       while(physicsAccumulator>=1/60){
         const forward=moveHeading.scale(z).add(moveSide.scale(x));
+        if(keyboardTurning&&keyboardTravelInput){
+          const targetYaw=keyboardTravelInput.basisYaw+keyboardTravelInput.inputYaw;
+          headingYaw=advanceNorthHeightsKeyboardHeading(headingYaw,targetYaw,1/60);
+          // Travel along the actual intermediate facing, rather than sliding toward
+          // the full digital target before the character has finished turning.
+          const magnitude=Math.hypot(x,z);
+          forward.set(Math.sin(headingYaw)*magnitude,0,Math.cos(headingYaw)*magnitude);
+        }
         const result=walk.step({
           x:forward.x,z:forward.z,
           speed:fast?7.5:3.4,dt:1/60,jump:ascend,
@@ -689,7 +712,7 @@ export async function createNorthHeightsCity8(
         last=walk.physics.playerPosition();
         lastGrounded=result.grounded;
         lastTravelSpeed=result.speed;
-        if(!cameraFacing&&result.speed>.07&&travelInput)headingYaw=Math.atan2(forward.x,forward.z);
+        if(!keyboardTurning&&!cameraFacing&&result.speed>.07&&travelInput)headingYaw=Math.atan2(forward.x,forward.z);
         // Gait distance, not render FPS, owns each foot-ground contact.
         if(result.grounded&&result.speed>.3){
           footstepTravel+=result.speed/60;
