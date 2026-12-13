@@ -71,7 +71,7 @@ Expected player experience:
 ### 4.1 Structure and visual language
 
 - **Entry:** existing info glyph in its accepted top-right position and exact `variant="control"` (same family as Pause). No new persistent tab/gear/weather control or rearrangement of three action buttons.
-- **Presentation:** one dark translucent / partially blurred “POI glass” surface using the existing `poi-game-glass-panel` style, predictable maximum viewport size and internal scroll. Safe-area-aware Android landscape and desktop sizing; never obscure the entire game unnecessarily.
+- **Presentation:** one dark translucent / partially blurred “POI glass” surface using the existing `aob-game-glass-panel` style, predictable maximum viewport size and internal scroll. Safe-area-aware Android landscape and desktop sizing; never obscure the entire game unnecessarily.
 - **Header:** “NORTH HEIGHTS // INFORMATION” + compact **custom select** with current category and one Close control.
 - **Select options:** `Overview`, `Time`, `Weather`, `Vehicles`, `Settings` (last is a link/action into existing paused settings, not a duplicate settings implementation). Future entries require actual wired functionality.
 - **Selected category only:** one panel visible. No parallel nested dropdown containing other category's controls. Keep modal dimensions stable where practical; internally scroll rather than stretching over virtual buttons.

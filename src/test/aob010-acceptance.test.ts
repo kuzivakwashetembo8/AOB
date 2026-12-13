@@ -4,15 +4,15 @@ import {NH012TrafficSimulator} from "../game/traffic/nh012-traffic-simulator";
 import {visibleTouchActions} from "../ui/hud/touch-controls";
 import {findReeseClip001} from "../game/character/reese-player-001";
 const source=(p:string)=>readFileSync(p,"utf8");
-describe("POI-010 nine-work-package contracts",()=>{
+describe("AOB-010 nine-work-package contracts",()=>{
  it("keeps exactly three on-foot actions and relocates vehicle/elevator to context host",()=>{
   expect(visibleTouchActions(false).map(x=>x.action)).toEqual(["jump","sprint","combat"]);
   expect(visibleTouchActions(false,false,true).map(x=>x.action)).toEqual(["jump","sprint","combat"]);
   expect(visibleTouchActions(true).map(x=>x.action)).toEqual([]);
   const route=source("src/routes/north-heights-preview.tsx");
-  expect(route).toContain("poi010-context-actions");
-  expect(route).toContain('data-testid="poi010-vehicle-context"');
-  expect(route).toContain('data-testid="poi005-lift-independent"');
+  expect(route).toContain("aob010-context-actions");
+  expect(route).toContain('data-testid="aob010-vehicle-context"');
+  expect(route).toContain('data-testid="aob005-lift-independent"');
   expect(route).toContain("Machine Camera Activate · Disable to return to John");
  });
  it("keeps the unarmed actions in separate jump, sprint and fight grid positions",()=>{
@@ -25,7 +25,7 @@ describe("POI-010 nine-work-package contracts",()=>{
  it("sizes controls exactly ten percent larger and aligns jump and fight with movement",()=>{
   const css=source("src/styles.css");
   for(const size of ["76.56px","71.28px","55.44px"])expect(css).toContain(size);
-  expect(css).toContain("var(--poi010-joystick-actual) * .5");
+  expect(css).toContain("var(--aob010-joystick-actual) * .5");
   expect(css).toContain(".touch-actions .gtd-action-sprint{translate:0 -8px;}");
  });
  it("joins the building pillars and rounds street-facing corner without exposed terrain",()=>{

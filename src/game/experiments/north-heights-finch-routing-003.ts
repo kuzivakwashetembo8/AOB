@@ -1,4 +1,4 @@
-/** POI-003: deterministic route for a selected NH012 car to Finch's curbside entrance.
+/** AOB-003: deterministic route for a selected NH012 car to Finch's curbside entrance.
  * Pure road topology: no teleport, no diagonal through blocks, no GLB/scene ownership. */
 import {nh012PointOnEdge,type TrafficGraph012,type TrafficEdge012}
  from "@/game/traffic/nh012-lane-network";
@@ -20,7 +20,7 @@ export function finchRoadStop003(graph:TrafficGraph012){
   return {edge,s,p,dist:Math.hypot(p.x-door.x,p.z-door.z)};
  }).sort((a,b)=>a.dist-b.dist||a.edge.id.localeCompare(b.edge.id));
  const preferred=choices[0]!;
- if(!preferred||preferred.dist>35)throw Error("POI-003 Finch driveway is not road-accessible");
+ if(!preferred||preferred.dist>35)throw Error("AOB-003 Finch driveway is not road-accessible");
  return {edge:preferred.edge,s:preferred.s,position:preferred.p,distance:preferred.dist};
 }
 

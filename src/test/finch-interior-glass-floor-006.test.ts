@@ -17,7 +17,7 @@ const lot={id:"NH-04-06-L2",seed:"NH-04-06-L2",archetype:"podium-tower",
  position:{x:46.002,y:11.27,z:-94.18},yawRadians:0,
  overrides:{width:22.669,depth:33.889,floors:53,floorHeight:3.1}} as BuildingSpec;
 
-describe("POI-006 uniformly flat HQ and full-glass elevator",()=>{
+describe("AOB-006 uniformly flat HQ and full-glass elevator",()=>{
  it("uses one continuous lobby support level, without a hillside step midway",()=>{
   const r=FINCH_LOBBY_FOOTPRINT_006;
   expect(r.x).toBe(lot.position.x);
@@ -71,7 +71,7 @@ describe("POI-006 uniformly flat HQ and full-glass elevator",()=>{
    expect(cam.y).toBeGreaterThanOrEqual(cabin.floorY+.40);
    expect(cam.y).toBeLessThanOrEqual(cabin.floorY+cabin.height-.25);
   }
-  const liftParts=scene.meshes.filter(m=>/^poi004:(car-|door-|shaft-)/.test(m.name));
+  const liftParts=scene.meshes.filter(m=>/^aob004:(car-|door-|shaft-)/.test(m.name));
   expect(liftParts.length).toBeGreaterThanOrEqual(10);
   for(const item of liftParts){
    expect(item.material?.alpha).toBeLessThan(1);

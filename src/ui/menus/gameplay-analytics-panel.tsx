@@ -43,7 +43,7 @@ export function GameplayAnalyticsPanel() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `poi-gameplay-analytics-${id}.json`;
+      link.download = `aob-gameplay-analytics-${id}.json`;
       link.click();
       URL.revokeObjectURL(url);
       setStatus("JSON export prepared on this device.");

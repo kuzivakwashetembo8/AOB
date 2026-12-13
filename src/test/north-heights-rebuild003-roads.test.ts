@@ -40,7 +40,7 @@ describe("NH-REBUILD-003 isolated South Ward-patterned road/curb checkpoint", ()
       // NH-004: at the central four-way junction there must be precisely one
       // asphalt surface quad; duplicate long road-axis strips previously
       // created black/grey fighting and visible elevated cover bridges.
-      // POI-010 appends three-vertex asphalt corner infill to the original
+      // AOB-010 appends three-vertex asphalt corner infill to the original
       // four-vertex strips. Never infer quad boundaries from raw vertex strides.
       // The central junction still owns exactly one pad, or two triangles.
       const asphaltPositions=asphalt.getVerticesData(VertexBuffer.PositionKind)!;

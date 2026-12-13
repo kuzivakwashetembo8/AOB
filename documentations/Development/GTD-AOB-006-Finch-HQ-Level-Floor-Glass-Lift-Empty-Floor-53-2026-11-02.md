@@ -1,4 +1,4 @@
-# GTD-POI-006 — Finch HQ flat lobby, pure-glass elevator and empty Floor 53
+# GTD-AOB-006 — Finch HQ flat lobby, pure-glass elevator and empty Floor 53
 
 **Date:** 2026-11-02
 **Owner instructions:** (1) stop character floating halfway across the ground floor by using one level floor; (2) full-glass elevator, remove wood/metal/non-glass fittings, keep camera inside when riding or standing inside; (3) remove every furnishing from Floor 53 except Finch.
@@ -19,6 +19,6 @@ The original procedural building white floor was at `northHeightsGround(center)+
 
 ## Regression and acceptance
 
-`finch-interior-glass-floor-006.test.ts` asserts uniform room level across the full tower footprint and the absence of opaque elevator fittings, plus dynamic camera bounds and cleanup. Updated POI-005 test asserts empty floor 53 (zero added props/colliders). All older floor and elevator round-trip tests are retained.
+`finch-interior-glass-floor-006.test.ts` asserts uniform room level across the full tower footprint and the absence of opaque elevator fittings, plus dynamic camera bounds and cleanup. Updated AOB-005 test asserts empty floor 53 (zero added props/colliders). All older floor and elevator round-trip tests are retained.
 
 **Manual preview acceptance still needed:** walk from street to back of lobby without apparent floating; enter lift and rotate camera in all directions, ride to Floor 53 and return; confirm no camera escape, furniture or non-glass elevator trims; confirm Finch and dialogue still work. Static unit tests cannot prove visual fidelity or physics jitter in-browser.

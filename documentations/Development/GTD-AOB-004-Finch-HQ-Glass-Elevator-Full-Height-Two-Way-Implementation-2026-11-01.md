@@ -1,9 +1,9 @@
-# GTD-POI-004 — Finch HQ White Lobby, Formal Receptionist, Central Glass Elevator and 53-Floor Round Trip
+# GTD-AOB-004 — Finch HQ White Lobby, Formal Receptionist, Central Glass Elevator and 53-Floor Round Trip
 
 **Date:** 2026-11-01  
 **Branch:** `feature/finch-headquarters-map-20261101`  
 **Status:** Implemented on preview branch; production merge requires owner acceptance.  
-**Owner acceptance basis:** Screenshot showing successful POI-003 entrance and furniture with exposed turf, left-offset metal lift and casual NPC.
+**Owner acceptance basis:** Screenshot showing successful AOB-003 entrance and furniture with exposed turf, left-offset metal lift and casual NPC.
 
 ## Requirements implemented
 
@@ -27,7 +27,7 @@
 
 ## Validation and owner review
 
-Automated regression: verify 53-floor height delta, symmetric rear-wall shaft, open intermediate floors, exact alignment of render and Rapier openings, real continuous upward/downward movement in a Babylon NullEngine scene and disposal of colliders. Preserve the original POI-003 auto-drive and map tests.
+Automated regression: verify 53-floor height delta, symmetric rear-wall shaft, open intermediate floors, exact alignment of render and Rapier openings, real continuous upward/downward movement in a Babylon NullEngine scene and disposal of colliders. Preserve the original AOB-003 auto-drive and map tests.
 
 Manual preview: walk into the white lobby (no grass), find the formally dressed receptionist behind the white desk, see a centered lift at rear wall, walk inside to show **↑ FLOOR 53**, press, view ascending through the transparent shaft, exit at floor 53 into a walkable white room, re-enter, select **↓ GROUND FLOOR**, descend, and exit to lobby.
 

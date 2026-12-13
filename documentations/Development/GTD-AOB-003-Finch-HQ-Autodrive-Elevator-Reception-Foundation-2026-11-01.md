@@ -1,8 +1,8 @@
-# GTD-POI-003 — Finch Headquarters Foundation: Targeted Auto-Drive, Elevator and Reception
+# GTD-AOB-003 — Finch Headquarters Foundation: Targeted Auto-Drive, Elevator and Reception
 
 **Date:** 2026-11-01  
 **Branch:** `feature/finch-headquarters-map-20261101`  
-**Parent decision:** [POI-002](./GTD-POI-002-Finch-Headquarters-Designation-and-Map-Landmark-2026-11-01.md) — eastern tower `NH-04-06-L2` (53 floors).  
+**Parent decision:** [AOB-002](./GTD-AOB-002-Finch-Headquarters-Designation-and-Map-Landmark-2026-11-01.md) — eastern tower `NH-04-06-L2` (53 floors).  
 **Status:** Implementation preview for owner acceptance. No merge or production deployment requested.
 
 ## Scope and user scenario

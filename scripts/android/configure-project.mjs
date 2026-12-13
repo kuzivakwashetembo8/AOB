@@ -8,11 +8,11 @@ if (versionName.length !== 1) {
   throw new Error("[ANDROID-CONFIG] Expected exactly one generated versionName declaration");
 }
 source = source.replace(/versionName\s+["'][^"']+["']/, 'versionName "1.0.0"');
-if (!/applicationId\s+["']com\.interlinkglobal\.poi["']/.test(source)) {
-  throw new Error("[ANDROID-CONFIG] Generated Android application ID does not match com.interlinkglobal.poi");
+if (!/applicationId\s+["']com\.interlinkglobal\.aob["']/.test(source)) {
+  throw new Error("[ANDROID-CONFIG] Generated Android application ID does not match com.interlinkglobal.aob");
 }
 if (!/versionCode\s+1\b/.test(source)) {
   throw new Error("[ANDROID-CONFIG] Expected first-install versionCode 1");
 }
 writeFileSync(gradle, source);
-console.log("[ANDROID-CONFIG] P.O.I package ID and version 1.0.0 verified");
+console.log("[ANDROID-CONFIG] A.O.B package ID and version 1.0.0 verified");

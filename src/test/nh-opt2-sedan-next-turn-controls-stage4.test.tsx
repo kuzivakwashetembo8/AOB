@@ -21,7 +21,7 @@ describe("GTD-NH-OPT2 Stage 4 pointer regression under Stage 6 free steering",()
     expect(screen.getByRole("button",{name:/hold to steer sedan right anywhere/i})).toBeTruthy();
     expect(screen.getByRole("button",{name:/hold to accelerate sedan/i})).toBeTruthy();
     expect(screen.getByRole("button",{name:/hold to brake sedan/i})).toBeTruthy();
-    // POI-010 moves vehicle access to the independent center-right host.
+    // AOB-010 moves vehicle access to the independent center-right host.
     expect(screen.queryByRole("button",{name:/enter or exit vehicle/i})).toBeNull();
   });
 

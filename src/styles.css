@@ -2064,11 +2064,11 @@ html[data-display="standalone"] body > * {
   }
 }
 
-/* POI-008: larger equal-size controls; loader CSS intentionally untouched. */
+/* AOB-008: larger equal-size controls; loader CSS intentionally untouched. */
 .touch-actions:has(.gtd-uniform-action) {grid-template-columns:repeat(3,58px);grid-auto-rows:58px;gap:9px;}
 .touch-actions .gtd-uniform-action.control-button {width:58px;height:58px;min-width:58px;min-height:58px;}
 @media(max-height:440px){.touch-actions:has(.gtd-uniform-action){grid-template-columns:repeat(3,54px);grid-auto-rows:54px;gap:6px;}.touch-actions .gtd-uniform-action.control-button{width:54px;height:54px;min-width:54px;min-height:54px;}}
-/* POI-010: five distinct top-right controls; narrow screens use a vertical rail. */
+/* AOB-010: five distinct top-right controls; narrow screens use a vertical rail. */
 .gtd-machine-camera-always{position:absolute;top:max(8px,env(safe-area-inset-top));right:calc(max(12px,env(safe-area-inset-right)) + 224px);width:44px;height:44px;z-index:17;pointer-events:auto;}
 .gtd-first-person-always{position:absolute;top:max(8px,env(safe-area-inset-top));right:calc(max(12px,env(safe-area-inset-right)) + 65px);width:44px;height:44px;z-index:17;pointer-events:auto;}
 /* LMS-FPV-001: the existing centered aim guide doubles as the hold-to-aim input. */
@@ -2092,37 +2092,37 @@ html[data-display="standalone"] body > * {
 }
 
 
-/* POI-009: exact 1.20x action hit areas from POI-008 accepted sizes. */
+/* AOB-009: exact 1.20x action hit areas from AOB-008 accepted sizes. */
 .touch-actions:has(.gtd-uniform-action){grid-template-columns:repeat(3,69.6px);grid-auto-rows:69.6px;}
 .touch-actions .gtd-uniform-action.control-button{width:69.6px;height:69.6px;min-width:69.6px;min-height:69.6px;}
 .desktop-action-pad .gtd-uniform-action.desktop-control-button{width:50.4px;height:50.4px;min-width:50.4px;min-height:50.4px;}
 @media(max-height:440px){.touch-actions:has(.gtd-uniform-action){grid-template-columns:repeat(3,64.8px);grid-auto-rows:64.8px;}.touch-actions .gtd-uniform-action.control-button{width:64.8px;height:64.8px;min-width:64.8px;min-height:64.8px;}}
 /* Shared translucent button-derived chrome for all interactive in-game panels. */
-.poi-game-glass-panel{border:1px solid var(--border);background:var(--glass);color:var(--foreground);border-radius:8px;box-shadow:0 12px 30px rgb(0 0 0 / 25%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
-.poi-game-glass-panel button:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
-.poi009-floor-scroll{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain;}
-.poi009-floor-scroll::-webkit-scrollbar{display:none;width:0;height:0;}
-.poi009-scroll-track{position:absolute;right:2px;top:8px;bottom:8px;width:6px;border-radius:5px;background:rgb(255 255 255 / 9%);pointer-events:none;}
-.poi009-scroll-thumb{position:absolute;top:0;left:0;right:0;border-radius:5px;background:rgb(225 235 245 / 60%);border:1px solid rgb(255 255 255 / 45%);pointer-events:auto;touch-action:none;cursor:grab;}
-.poi009-scroll-thumb:active{cursor:grabbing;background:rgb(240 245 255 / 80%);}
+.aob-game-glass-panel{border:1px solid var(--border);background:var(--glass);color:var(--foreground);border-radius:8px;box-shadow:0 12px 30px rgb(0 0 0 / 25%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
+.aob-game-glass-panel button:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+.aob009-floor-scroll{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain;}
+.aob009-floor-scroll::-webkit-scrollbar{display:none;width:0;height:0;}
+.aob009-scroll-track{position:absolute;right:2px;top:8px;bottom:8px;width:6px;border-radius:5px;background:rgb(255 255 255 / 9%);pointer-events:none;}
+.aob009-scroll-thumb{position:absolute;top:0;left:0;right:0;border-radius:5px;background:rgb(225 235 245 / 60%);border:1px solid rgb(255 255 255 / 45%);pointer-events:auto;touch-action:none;cursor:grab;}
+.aob009-scroll-thumb:active{cursor:grabbing;background:rgb(240 245 255 / 80%);}
 
-/* POI-009: map enters and exits without removing a live interaction panel early. */
-.poi009-expanded-map{animation:poi009-map-in 200ms cubic-bezier(.2,.8,.2,1) both;}
-.poi009-expanded-map-closing{animation:poi009-map-out 190ms cubic-bezier(.4,0,.7,.2) both;pointer-events:none;}
-@keyframes poi009-map-in{from{opacity:0;transform:scale(.97);}to{opacity:1;transform:scale(1);}}
-@keyframes poi009-map-out{from{opacity:1;transform:scale(1);}to{opacity:0;transform:scale(.97);}}
-@media(prefers-reduced-motion:reduce){.poi009-expanded-map,.poi009-expanded-map-closing{animation-duration:1ms;}}
+/* AOB-009: map enters and exits without removing a live interaction panel early. */
+.aob009-expanded-map{animation:aob009-map-in 200ms cubic-bezier(.2,.8,.2,1) both;}
+.aob009-expanded-map-closing{animation:aob009-map-out 190ms cubic-bezier(.4,0,.7,.2) both;pointer-events:none;}
+@keyframes aob009-map-in{from{opacity:0;transform:scale(.97);}to{opacity:1;transform:scale(1);}}
+@keyframes aob009-map-out{from{opacity:1;transform:scale(1);}to{opacity:0;transform:scale(.97);}}
+@media(prefers-reduced-motion:reduce){.aob009-expanded-map,.aob009-expanded-map-closing{animation-duration:1ms;}}
 
-/* POI-010: fixed three-action row, 10% additional size, centered on left movement. */
-.touch-controls{--poi010-action-size:76.56px;--poi010-joystick-actual:min(var(--joystick-size,120px),120px);}
+/* AOB-010: fixed three-action row, 10% additional size, centered on left movement. */
+.touch-controls{--aob010-action-size:76.56px;--aob010-joystick-actual:min(var(--joystick-size,120px),120px);}
 .touch-actions:has(.gtd-uniform-action){
- --poi010-gap:12px;grid-template-columns:repeat(3,var(--poi010-action-size));
- grid-auto-rows:var(--poi010-action-size);gap:var(--poi010-gap);
- bottom:calc(10px + var(--poi010-joystick-actual) * .5 - var(--poi010-action-size) * var(--control-scale,1) * .5);
+ --aob010-gap:12px;grid-template-columns:repeat(3,var(--aob010-action-size));
+ grid-auto-rows:var(--aob010-action-size);gap:var(--aob010-gap);
+ bottom:calc(10px + var(--aob010-joystick-actual) * .5 - var(--aob010-action-size) * var(--control-scale,1) * .5);
 }
 .touch-actions .gtd-uniform-action.control-button{
- width:var(--poi010-action-size);height:var(--poi010-action-size);
- min-width:var(--poi010-action-size);min-height:var(--poi010-action-size);
+ width:var(--aob010-action-size);height:var(--aob010-action-size);
+ min-width:var(--aob010-action-size);min-height:var(--aob010-action-size);
 }
 .touch-actions .gtd-action-sprint{translate:0 -8px;}
 .desktop-action-pad{gap:11px;align-self:center;}
@@ -2131,16 +2131,16 @@ html[data-display="standalone"] body > * {
 }
 .desktop-action-pad .gtd-action-sprint{translate:0 -8px;}
 @media(max-height:440px){
- .touch-controls{--poi010-action-size:71.28px;--poi010-joystick-actual:min(var(--joystick-size,110px),120px);}
- .touch-actions:has(.gtd-uniform-action){--poi010-gap:9px;grid-template-columns:repeat(3,var(--poi010-action-size));grid-auto-rows:var(--poi010-action-size);}
- .touch-actions .gtd-uniform-action.control-button{width:var(--poi010-action-size);height:var(--poi010-action-size);min-width:var(--poi010-action-size);min-height:var(--poi010-action-size);}
+ .touch-controls{--aob010-action-size:71.28px;--aob010-joystick-actual:min(var(--joystick-size,110px),120px);}
+ .touch-actions:has(.gtd-uniform-action){--aob010-gap:9px;grid-template-columns:repeat(3,var(--aob010-action-size));grid-auto-rows:var(--aob010-action-size);}
+ .touch-actions .gtd-uniform-action.control-button{width:var(--aob010-action-size);height:var(--aob010-action-size);min-width:var(--aob010-action-size);min-height:var(--aob010-action-size);}
 }
-.poi010-context-actions{
+.aob010-context-actions{
  position:absolute;right:max(16px,env(safe-area-inset-right));top:40%;
  display:flex;flex-direction:column;gap:10px;z-index:40;pointer-events:auto;
 }
-.poi010-context-button{width:48px;height:48px;display:grid;place-items:center;padding:0;}
-.poi010-camera-status{
+.aob010-context-button{width:48px;height:48px;display:grid;place-items:center;padding:0;}
+.aob010-camera-status{
  position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 53px);
  right:max(12px,env(safe-area-inset-right));
  height:44px;padding:0 9px;z-index:17;display:flex;align-items:center;
@@ -2153,8 +2153,8 @@ html[data-display="standalone"] body > * {
  .gtd-header-reveal{top:calc(max(8px,env(safe-area-inset-top)) + 106px);right:max(12px,env(safe-area-inset-right));}
  .gtd-hand-always{top:calc(max(8px,env(safe-area-inset-top)) + 159px);right:max(12px,env(safe-area-inset-right));}
  .gtd-machine-camera-always{top:calc(max(8px,env(safe-area-inset-top)) + 212px);right:max(12px,env(safe-area-inset-right));}
- .poi010-camera-status{top:calc(max(8px,env(safe-area-inset-top)) + 265px);right:max(12px,env(safe-area-inset-right));font-size:9px;padding:0 5px;max-width:min(calc(100vw - 68px),360px);}
- .poi010-context-button{width:44px;height:44px;}
+ .aob010-camera-status{top:calc(max(8px,env(safe-area-inset-top)) + 265px);right:max(12px,env(safe-area-inset-right));font-size:9px;padding:0 5px;max-width:min(calc(100vw - 68px),360px);}
+ .aob010-context-button{width:44px;height:44px;}
 }
 @media(max-width:740px) and (max-height:440px){
  .gtd-pause-always,.gtd-first-person-always,.gtd-header-reveal,.gtd-hand-always,.gtd-machine-camera-always{
@@ -2164,7 +2164,7 @@ html[data-display="standalone"] body > * {
  .gtd-header-reveal{top:calc(max(8px,env(safe-area-inset-top)) + 92px);}
  .gtd-hand-always{top:calc(max(8px,env(safe-area-inset-top)) + 138px);}
  .gtd-machine-camera-always{top:calc(max(8px,env(safe-area-inset-top)) + 184px);}
- .poi010-camera-status{top:calc(max(8px,env(safe-area-inset-top)) + 230px);height:36px;}
+ .aob010-camera-status{top:calc(max(8px,env(safe-area-inset-top)) + 230px);height:36px;}
 }
 
 
@@ -2207,9 +2207,9 @@ html[data-display="standalone"] body > * {
 }
 
 /* COMBAT-001: the armed low-crouch toggle sits directly above Sprint. */
-.touch-actions:has(.gtd-action-crouch){display:grid;grid-template-areas:". crouch ." "jump sprint combat";grid-template-columns:repeat(3,var(--poi010-action-size,76.56px));grid-auto-rows:var(--poi010-action-size,76.56px);}
+.touch-actions:has(.gtd-action-crouch){display:grid;grid-template-areas:". crouch ." "jump sprint combat";grid-template-columns:repeat(3,var(--aob010-action-size,76.56px));grid-auto-rows:var(--aob010-action-size,76.56px);}
 /* Restore the standard three distinct action positions when unarmed. */
-.touch-actions:has(.gtd-uniform-action):not(:has(.gtd-action-crouch)){grid-template-areas:"jump sprint combat";grid-template-columns:repeat(3,var(--poi010-action-size,76.56px));grid-auto-rows:var(--poi010-action-size,76.56px);}
+.touch-actions:has(.gtd-uniform-action):not(:has(.gtd-action-crouch)){grid-template-areas:"jump sprint combat";grid-template-columns:repeat(3,var(--aob010-action-size,76.56px));grid-auto-rows:var(--aob010-action-size,76.56px);}
 .touch-actions:not(:has(.gtd-action-crouch)) .gtd-action-jump{grid-area:jump;}
 .touch-actions:not(:has(.gtd-action-crouch)) .gtd-action-sprint{grid-area:sprint;}
 .touch-actions:not(:has(.gtd-action-crouch)) .gtd-action-combat{grid-area:combat;}

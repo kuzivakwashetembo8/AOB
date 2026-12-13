@@ -91,7 +91,7 @@ class ProceduralVoice021 {
     this.tone=acousticStep021({...input,throttle},this.tone,dt);
     this.lastSpeed=Math.abs(input.signedSpeedMps);
     const {firingHz,load,roadLevel,rpm}=this.tone;
-    // POI-008: a smooth, repeating low→moderate→high→moderate→low
+    // AOB-008: a smooth, repeating low→moderate→high→moderate→low
     // phrase while driving, over the *real speed/load* drivetrain envelope.
     // Time-based, no oscillator restarts or frame-rate dependent steps.
     if(this.tone.speedMps>.6)this.driveCycle=(this.driveCycle+Math.max(0,dt)/5.8)%1;
@@ -224,7 +224,7 @@ export class ProceduralVehicleAudio021 {
     src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();};
     src.start(now);src.stop(now+.19);
   }
-  /** POI-009: gesture-unlocked, zero-download glass-map interface cue. */
+  /** AOB-009: gesture-unlocked, zero-download glass-map interface cue. */
   playMapCue(kind:"open"|"close"):void{
     this.unlockFromGesture();
     const ctx=this.ctx,bus=this.playerBus;
@@ -241,7 +241,7 @@ export class ProceduralVehicleAudio021 {
     oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
     oscillator.start(now);oscillator.stop(now+.145);
   }
-  /** POI-009: synthesized melee and pistol cues, no network assets or impacts. */
+  /** AOB-009: synthesized melee and pistol cues, no network assets or impacts. */
   playCombatCue(kind:"punch"|"shoot"):void{
     this.unlockFromGesture();
     const ctx=this.ctx,bus=this.playerBus,noise=this.noise;

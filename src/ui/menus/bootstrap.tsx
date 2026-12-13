@@ -26,8 +26,8 @@ export function BootstrapOverlay({
     <div className="overlay-content gtd-real-content">
       <div className="gtd-real-heading">
         <div className="system-label text-primary">MERIDIA // MERIDIAN CITY</div>
-        <div className="bootstrap-mark">P.O.I<span className="text-primary">.</span></div>
-        <h2 className="game-title">PERSON OF INTEREST</h2>
+        <div className="bootstrap-mark">A.O.B<span className="text-primary">.</span></div>
+        <h2 className="game-title">AGE OF ABUNDANCE</h2>
         <div className={`load-budget-meter ${budget.exceeded?"load-budget-over":""}`}
           data-gtd-startup-budget={budget.exceeded?"over":"within"}
           role="timer" aria-label="Elapsed Machine loading time versus 60-second target">

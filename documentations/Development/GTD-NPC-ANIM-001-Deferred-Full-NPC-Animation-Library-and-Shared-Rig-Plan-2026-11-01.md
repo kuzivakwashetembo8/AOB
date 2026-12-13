@@ -6,7 +6,7 @@
 **Classification:** Deferred development backlog / technical investigation and future implementation plan  
 **Status:** DOCUMENTED, NOT IMPLEMENTED — no authorization to change assets, engine code, 3D-gen, or deployment  
 **Priority trigger:** Before introducing mission interactions that need NPC talking, sitting, falling, impact/death responses, or recovery.  
-**Sources:** 2026-11-01 owner-provided audit handoff; [PED-001](./GTD-PED-001-Optimized-NPC-Representation-Preview-2026-10-28.md), [PED-002](./GTD-PED-002-100-Unique-NPC-Appearances-2026-10-28.md), and [POI-001](./GTD-POI-001-Person-of-Interest-Narrative-and-Initial-Ten-Mission-Directives-2026-11-01.md).
+**Sources:** 2026-11-01 owner-provided audit handoff; [PED-001](./GTD-PED-001-Optimized-NPC-Representation-Preview-2026-10-28.md), [PED-002](./GTD-PED-002-100-Unique-NPC-Appearances-2026-10-28.md), and [AOB-001](./GTD-AOB-001-Age-of-Abundance-Narrative-and-Initial-Ten-Mission-Directives-2026-11-01.md).
 
 ## 1. Purpose and decision boundary
 
@@ -116,7 +116,7 @@ Body animation `Talk` is not equivalent to facial speech. Existing batch setting
 
 ## 7. Dependencies and non-goals
 
-**Dependencies:** Accepted pedestrian loading system ([PED-001](./GTD-PED-001-Optimized-NPC-Representation-Preview-2026-10-28.md) / [PED-002](./GTD-PED-002-100-Unique-NPC-Appearances-2026-10-28.md)); source clip and rig catalog in [3D-gen](https://github.com/interlinkglobal/3d-gen); approved mission requirements ([POI-001](./GTD-POI-001-Person-of-Interest-Narrative-and-Initial-Ten-Mission-Directives-2026-11-01.md)); representative actual GLB assets.
+**Dependencies:** Accepted pedestrian loading system ([PED-001](./GTD-PED-001-Optimized-NPC-Representation-Preview-2026-10-28.md) / [PED-002](./GTD-PED-002-100-Unique-NPC-Appearances-2026-10-28.md)); source clip and rig catalog in [3D-gen](https://github.com/interlinkglobal/3d-gen); approved mission requirements ([AOB-001](./GTD-AOB-001-Age-of-Abundance-Narrative-and-Initial-Ten-Mission-Directives-2026-11-01.md)); representative actual GLB assets.
 
 **Out of scope now:** rebuilding the 100 NPCs, generating new characters, changing mission logic, combat systems, cutscenes, facial-lip-sync implementation, physics changes, or production deployment.
 

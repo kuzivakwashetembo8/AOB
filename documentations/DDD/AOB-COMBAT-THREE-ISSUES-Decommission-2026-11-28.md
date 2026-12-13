@@ -45,7 +45,7 @@ The second build completed the asset-audit/extraction, TypeScript and prebuild s
 - **828 tests passed; 3 failed** (831 total).
 - **195 test files passed; 3 failed** (198 total).
 - The final application build stage was not reached.
-- One retained failure trace identifies `src/test/poi010-acceptance.test.ts` and a stale assertion expecting `length: 8` in `reese-muzzle-spark-010.ts`. The current requested implementation deliberately replaces the former visible spark pool with a light-only muzzle effect. The retained event slice does not expose the full details of the other two failing test files; their causes are therefore **unknown and not inferred**.
+- One retained failure trace identifies `src/test/aob010-acceptance.test.ts` and a stale assertion expecting `length: 8` in `reese-muzzle-spark-010.ts`. The current requested implementation deliberately replaces the former visible spark pool with a light-only muzzle effect. The retained event slice does not expose the full details of the other two failing test files; their causes are therefore **unknown and not inferred**.
 
 The second preview URL is `https://age-of-abundance-928mxoyyt-kuzivakwashetembo8s-projects.vercel.app`. The first is `https://age-of-abundance-i5236vugb-kuzivakwashetembo8s-projects.vercel.app`. Both are failed, abandoned previews and must not be promoted.
 

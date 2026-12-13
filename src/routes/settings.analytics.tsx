@@ -4,7 +4,7 @@ import { pageHead } from "@/lib/page-head";
 import { GameplayAnalyticsPanel } from "@/ui/menus/gameplay-analytics-panel";
 
 export const Route = createFileRoute("/settings/analytics")({
-  head: () => pageHead("Gameplay Analytics", "Review and export device-local P.O.I gameplay diagnostics."),
+  head: () => pageHead("Gameplay Analytics", "Review and export device-local A.O.B gameplay diagnostics."),
   component: GameplayAnalyticsPage,
 });
 
@@ -14,7 +14,7 @@ function GameplayAnalyticsPage() {
       <section className="page-content">
         <div className="page-top">
           <div className="min-w-0">
-            <div className="system-label text-primary">P.O.I // LOCAL DIAGNOSTICS</div>
+            <div className="system-label text-primary">A.O.B // LOCAL DIAGNOSTICS</div>
             <h1 className="page-heading">GAMEPLAY ANALYTICS<span className="text-primary">.</span></h1>
             <p className="page-subtitle">Device-local session records. No account or network upload.</p>
           </div>

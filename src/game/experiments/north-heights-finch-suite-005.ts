@@ -1,4 +1,4 @@
-/** POI-006: an empty 53rd-floor meeting room with Finch as its only inhabitant
+/** AOB-006: an empty 53rd-floor meeting room with Finch as its only inhabitant
  * on the real floor-53 collision slab. No lower-floor room assets are generated. */
 import {AnimationGroup,Mesh,Scene,SceneLoader,TransformNode,Vector3} from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
@@ -18,9 +18,9 @@ export interface FinchSuite005{
 export function createFinchSuite005(scene:Scene,lots:readonly BuildingSpec[],
  ground:(x:number,z:number)=>number,physics:MeridianPhysics):FinchSuite005{
  const lot=lots.find(l=>l.id==="NH-04-06-L2");
- if(!lot)throw Error("POI-005 missing Finch HQ building");
+ if(!lot)throw Error("AOB-005 missing Finch HQ building");
  const shaft=finchShaft004(lot);
- if(!shaft)throw Error("POI-005 missing shaft reference");
+ if(!shaft)throw Error("AOB-005 missing shaft reference");
  const x=lot.position.x,z=lot.position.z;
  const y=ground(x,z)+shaft.topFloorOffset;
  // No office, cafe, furniture or room components are instantiated.
@@ -46,7 +46,7 @@ export function createFinchSuite005(scene:Scene,lots:readonly BuildingSpec[],
   try{
    const result=await SceneLoader.ImportMeshAsync("","/GLBs/Characters/","Finch.glb",scene);
    if(disposed){result.meshes.forEach(m=>m.dispose());result.animationGroups.forEach(g=>g.dispose());return;}
-   const anchor=new TransformNode("poi005:Harold-Finch-53",scene);
+   const anchor=new TransformNode("aob005:Harold-Finch-53",scene);
    finchRoot=anchor;
    result.meshes.filter(m=>!m.parent).forEach(m=>m.parent=anchor);
    const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
@@ -73,7 +73,7 @@ export function createFinchSuite005(scene:Scene,lots:readonly BuildingSpec[],
    speakingActive=false;loaded=true;
    switchFinchClip();
    if(!talkingClip)console.warn("[FINCH-007] Finch.glb is missing a talking animation; idle retained.");
-  }catch(err){if(!disposed)console.error("[POI-005] Finch asset failed",err);}
+  }catch(err){if(!disposed)console.error("[AOB-005] Finch asset failed",err);}
  };
  return {
   loadFinch,

@@ -73,7 +73,7 @@ export function NorthHeightsInformationCentre022(props:{
  const a=props.atmosphere;
  return <section role="dialog" aria-modal="true" aria-label="North Heights information"
   data-testid="nh022-information-centre"
-  className="poi-game-glass-panel absolute right-[max(12px,env(safe-area-inset-right))] top-[max(60px,calc(env(safe-area-inset-top)+52px))] z-[60] flex max-h-[min(76dvh,520px)] w-[min(92vw,355px)] min-w-0 flex-col overflow-hidden p-3 text-white"
+  className="aob-game-glass-panel absolute right-[max(12px,env(safe-area-inset-right))] top-[max(60px,calc(env(safe-area-inset-top)+52px))] z-[60] flex max-h-[min(76dvh,520px)] w-[min(92vw,355px)] min-w-0 flex-col overflow-hidden p-3 text-white"
   onKeyDown={event=>event.stopPropagation()}>
   <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
    <span className="system-label text-primary">NORTH HEIGHTS // INFORMATION</span>

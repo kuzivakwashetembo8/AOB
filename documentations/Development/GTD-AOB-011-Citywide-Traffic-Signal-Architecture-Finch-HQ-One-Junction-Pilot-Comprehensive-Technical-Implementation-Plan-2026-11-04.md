@@ -1,7 +1,7 @@
-# GTD-POI-011 — Citywide Traffic Signal Architecture
+# GTD-AOB-011 — Citywide Traffic Signal Architecture
 ## Finch HQ One-Junction Pilot · Comprehensive Technical Implementation Plan
 **Date:** 2026-11-04  
-**Project:** P.O.I. / Grand Theft Division, North Heights (Meridia/Meridian)  
+**Project:** A.O.B. / Grand Theft Division, North Heights (Meridia/Meridian)  
 **Repository:** `interlinkglobal/GTD`  
 **Reference baseline:** `main` at `f71819ea99a655598f7a2c84e6ac3c573dd11532` (contains both owner-added traffic-light GLBs)  
 **Status:** OWNER-APPROVED PILOT IMPLEMENTATION (2026-11-04) — PRODUCTION BUILD UNVERIFIED  
@@ -43,7 +43,7 @@ Combined source-file size is **1,116,604 bytes (~1.12 MB decimal)** before compr
 
 - `src/game/world-generation/north-heights-location-009.ts`: 11 x 11 road axes, coordinates `-320,-256,-192,-128,-64,0,64,128,192,256,320`; named roads; the X-axis index 6 street is **Civic Avenue** and the Z-axis index 4 street is **Commerce Way**.
 - `src/game/traffic/nh012-lane-network.ts`: **121 junction nodes**, **440 directed lanes** and directed Bezier connectors. Junction node IDs `NH012:N:<ix>:<iz>`, with 0-based indices. `NH012_JUNCTION_APPROACH=10`, `NH012_LANE_OFFSET=2`, simulation step `0.05s`.
-- `src/game/traffic/nh012-traffic-simulator.ts`: 125 persistent agents; graph routing, line queues, junction reservation map, downstream-exit admission and Rapier/solid-field checks. Unsigned unsignalized traffic has a four-tick all-way-stop queue; `reconcileJunctionReservations001` handles orphan owners and POI-010 introduced safe alternate turns for ordinary uncommitted AI. **There is no traffic-signal phase owner at present.**
+- `src/game/traffic/nh012-traffic-simulator.ts`: 125 persistent agents; graph routing, line queues, junction reservation map, downstream-exit admission and Rapier/solid-field checks. Unsigned unsignalized traffic has a four-tick all-way-stop queue; `reconcileJunctionReservations001` handles orphan owners and AOB-010 introduced safe alternate turns for ordinary uncommitted AI. **There is no traffic-signal phase owner at present.**
 - `src/game/experiments/north-heights-pedestrian-graph-001.ts`: sidewalk and zebra crossing edge graph for 100 logical pedestrians. `src/game/experiments/north-heights-pedestrian-crossings-001.ts` is shared by pedestrian topology and `north-heights-roads-003.ts` crossing paint. No global traffic-light pedestrian admission gate yet.
 - `src/game/experiments/north-heights-street-lamps-012.ts`: existing GLB import, measured-world-bounds normalization, thin-instance rendering, visibility gate, small reusable PointLight pool, 359 deterministic streetlamp placements. Reuse the technique, not the streetlamp glow values as a replacement for traffic-signal colour semantics.
 - `src/game/experiments/north-heights-city-8.ts`: orchestration/renderer; creates NH012 traffic and solid hulls, advances traffic at 20Hz, advances pedestrians at 20Hz, updates visual streetlights, handles boarding, Finch routes, manual driving and pause. All one-junction state must be owned here or in pure subsystems injected here; never give independent UI/audio/render loops their own unsynchronized phase clock.
@@ -110,7 +110,7 @@ These are suggested interface contracts; exact types may be refined without chan
 - `src/game/experiments/north-heights-traffic-signal-renderer-021.ts`: asset qualification and visual thin instances, orientation, bulbs/emissive update, near-camera prioritization, teardown.
 - `src/game/experiments/north-heights-traffic-signal-placements-021.ts`: deterministic placements derived from node centre and lane direction, vetted against sidewalks, buildings, trees, existing streetlights and crossings.
 - Narrow integration in `nh012-traffic-simulator.ts`, `north-heights-pedestrian-simulator-001.ts`, `north-heights-pedestrian-graph-001.ts`, `north-heights-roads-003.ts`, and `north-heights-city-8.ts`.
-- New regression tests under `src/test/poi011-*.test.ts`, plus pure signal-model tests next to the controller.
+- New regression tests under `src/test/aob011-*.test.ts`, plus pure signal-model tests next to the controller.
 
 Avoid introducing another traffic simulator, separate physics world, or a 121-junction full-scene actor tree at game load.
 
@@ -221,7 +221,7 @@ At each junction queue/admission decision:
 ```ts
 const signal = signalRegistry.get(edge.to);
 if (!signal) {
-  // Existing POI-010 all-way stop, waitTicks >= 4, reservation reconciliation,
+  // Existing AOB-010 all-way stop, waitTicks >= 4, reservation reconciliation,
   // downstream checks and legal alternate-outgoing-edge rules unchanged.
 } else {
   // Candidate must have signal permission, adequate approach braking,
@@ -240,7 +240,7 @@ This registry is **empty for all nodes except `NH012:N:6:4`** during the pilot.
 
 ### 6.3 Congestion and anti-deadlock
 
-- Do not solve new red queues by fake `waitTicks` timeouts, teleporting, despawning, intangible car collisions or bypassing the POI-010 reservation reconciler.
+- Do not solve new red queues by fake `waitTicks` timeouts, teleporting, despawning, intangible car collisions or bypassing the AOB-010 reservation reconciler.
 - Implement a bounded **wait-for diagnostic** indicating signal phase, approach queue lengths, current blocker, connector owner, downstream lane headroom, pedestrian reservation and the tick when each stopped agent last advanced.
 - A permanently blocked exit must not monopolize all green capacity: before committing, ordinary AI may use an alternate *legal, non-mission* connector satisfying routing and physical constraints; targeted missions retain their own destinations.
 - If a connector owner cannot physically clear by the planned change, clearance waits or reverts to a safe all-red hold with a visible/debug reason; no cross-traffic green into that same body.
@@ -379,14 +379,14 @@ No always-visible modal or telemetry export button. A failure should be diagnosa
 
 | Work package | Stage | Deliverable | Acceptance gate |
 |---|---|---|---|
-| POI-011-00 | Source audit | Verify BOTH GLBs, lens/material nodes, dimensions, performance, installation suitability | Owner chooses accepted rendering approach/model(s) from an actual preview |
-| POI-011-01 | Site + classification | Confirm Civic Avenue × Commerce Way, obstacles and approach positions | One-junction footprint signed off; all other junctions untouched |
-| POI-011-02 | Pure controller | Tick-driven NS/EW/amber/clearance/ped phases and invariant tests | Pure tests pass, never conflicting green |
-| POI-011-03 | Car compliance | Brake before red, amber/green clearance, connector reservation, physical collisions | 125-car replay and Finch/Diane regression |
-| POI-011-04 | Crosswalk and NPCs | Add canonical pilot zebra, graph links, crossing permission and occupancy | Pedestrians wait/enter/clear safely; no blockage |
-| POI-011-05 | Visual GLB installation | Actual asset on functional supports, correct orientation and lens-state emittance | Four-view day/night video/screenshots, no pole overlap |
-| POI-011-06 | Integrated pilot QA | One signalized junction, traffic queues, 20Hz determinism, performance, preview deployment | Owner reviews pilot; **no citywide expansion yet** |
-| POI-011-07 | Future rollout design | Corridor ranking/classification, demand/adaptive timing, progressive LOD | Document only, separate citywide approval required |
+| AOB-011-00 | Source audit | Verify BOTH GLBs, lens/material nodes, dimensions, performance, installation suitability | Owner chooses accepted rendering approach/model(s) from an actual preview |
+| AOB-011-01 | Site + classification | Confirm Civic Avenue × Commerce Way, obstacles and approach positions | One-junction footprint signed off; all other junctions untouched |
+| AOB-011-02 | Pure controller | Tick-driven NS/EW/amber/clearance/ped phases and invariant tests | Pure tests pass, never conflicting green |
+| AOB-011-03 | Car compliance | Brake before red, amber/green clearance, connector reservation, physical collisions | 125-car replay and Finch/Diane regression |
+| AOB-011-04 | Crosswalk and NPCs | Add canonical pilot zebra, graph links, crossing permission and occupancy | Pedestrians wait/enter/clear safely; no blockage |
+| AOB-011-05 | Visual GLB installation | Actual asset on functional supports, correct orientation and lens-state emittance | Four-view day/night video/screenshots, no pole overlap |
+| AOB-011-06 | Integrated pilot QA | One signalized junction, traffic queues, 20Hz determinism, performance, preview deployment | Owner reviews pilot; **no citywide expansion yet** |
+| AOB-011-07 | Future rollout design | Corridor ranking/classification, demand/adaptive timing, progressive LOD | Document only, separate citywide approval required |
 
 Implementation branch is created **only after the owner explicitly authorizes the pilot implementation**. Each work package should have a reversible commit; report exact build/preview URL after initiated. Owner-supplied GLBs remain in the repository and are never deleted during a failed trial.
 
@@ -430,7 +430,7 @@ The fictional game may use simplified intervals for performance and usability. D
 - **Owner-requested immediate focus:** the **single nearest junction to Finch HQ** at `NH012:N:6:4`.
 - **Pilot implementation:** **AUTHORIZED**. Owner explicitly instructed: “Fullplan authorized, merge and deploy.”
 - **Citywide physical deployment:** **NOT AUTHORIZED**; separate future gate even after pilot succeeds.
-- **Source code changed by drafting this plan:** initially no; subsequent implementation is committed to the POI-011 feature branch.
+- **Source code changed by drafting this plan:** initially no; subsequent implementation is committed to the AOB-011 feature branch.
 - **Asset files modified:** **no**.
 - **Deployment initiated:** pending final code review and merge at the time of this implementation record.
 
@@ -454,7 +454,7 @@ Owner instruction: **“Fullplan authorized, merge and deploy.”** In the prior
 - `north-heights-traffic-signal-renderer-021.ts`: import BOTH owner-provided GLBs once, inspect native geometry/material names/units at runtime, normalize model coordinates, batch head meshes through thin instancing, derive authored lens centres by mesh/material names when identifiable and use a logged measured-bounds fallback otherwise. Procedural common materials emit red, amber and green; small synchronized pedestrian WALK/WAIT indications are visible at the two pilot crossing approaches.
 - `north-heights-city-8.ts`: defer optional GLB imports until after the first playable frame, then activate traffic and pedestrian signal policies only when rendering has successfully loaded; on asset failure automatically retain the pre-existing all-way stop to prevent invisible reds.
 - `nh-solid-vehicle-collision-017.ts`: register the four physical signal pole positions only after the renderer loads; register corresponding Rapier fixed collision supports for Reese.
-- Tests: `poi011-finch-signal-controller.test.ts` (phase safety, pilot geometry, crossing, unchanged unsignalized traffic), `poi011-owner-traffic-light-glbs.test.ts` (actual binary GLB header, version, mesh and material manifest output).
+- Tests: `aob011-finch-signal-controller.test.ts` (phase safety, pilot geometry, crossing, unchanged unsignalized traffic), `aob011-owner-traffic-light-glbs.test.ts` (actual binary GLB header, version, mesh and material manifest output).
 
 **Known qualification limitation:** The connected GitHub binary-file tool could not decode the two GLB files for direct visual inspection during authoring. Source paths and byte sizes are verified by the Git tree, but authored lens offsets and orientation are inferred dynamically by the runtime GLB decoder; they still require owner preview/playtest acceptance. The source GLBs were not altered. Do not claim visual geometry or red/green lens behaviour fully accepted without a live game screenshot.
 
@@ -466,7 +466,7 @@ Owner instruction: **“Fullplan authorized, merge and deploy.”** In the prior
 
 ---
 
-## 16. POI-011 curbside placement revision — 2026-11-04 (owner rejection)
+## 16. AOB-011 curbside placement revision — 2026-11-04 (owner rejection)
 
 **Owner visual finding:** The initial Finch signal pilot was rejected because the signal poles were installed inside building yards, away from the actual **road-facing curb edge**. The owner explicitly directed: **“Drop the (hanging) file.”** The rejected production version must not be used as the visual baseline for citywide deployment.
 
@@ -486,7 +486,7 @@ Owner instruction: **“Fullplan authorized, merge and deploy.”** In the prior
 
 ---
 
-## 17. POI-011 low-poly GLB duplicate-head repair — 2026-11-04
+## 17. AOB-011 low-poly GLB duplicate-head repair — 2026-11-04
 
 **User visual rejection:** Even after correcting the support locations to the road-facing sidewalk curbs, the owner identified a **secondary floating traffic light head beside every vehicle signal**. This is a separate GLB-geometry problem, not a reason to move the accepted curbside supports.
 

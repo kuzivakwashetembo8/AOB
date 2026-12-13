@@ -437,7 +437,7 @@ function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean) {
   city.box("concrete",x,skirtY,z+d/2,w,skirt,.22);
   if(podium) {
     // Open-sided podium: structural corner piers, not an opaque box hiding glass.
-    // POI-010: the pier top meets the underside of the actual podium slab.
+    // AOB-010: the pier top meets the underside of the actual podium slab.
     const slabUnder=y+podiumH+.9-.55/2;
     const pierBase=y+.18;
     const pierHeight=slabUnder-pierBase+.035;
@@ -454,7 +454,7 @@ function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean) {
       for(const part of finchFloorRing004(x,z,w+2.4,d+2.4,shaft))
         city.box("stone-c",part.x,y+podiumH+.9,part.z,part.width,.55,part.depth);
     }else city.box("stone-c",x,y+podiumH+.9,z,w+2.4,.55,d+2.4);
-    // POI-008: remove the isolated podium panes offset 1.27m from the facade.
+    // AOB-008: remove the isolated podium panes offset 1.27m from the facade.
     // The shared facade-glass plane is now the single source of truth.
   }
   addFacade(city,lot,x,z,y+.8,height,w,d,style,lot.accent,mobile,wall);

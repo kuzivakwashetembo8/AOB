@@ -1,4 +1,4 @@
-/** POI-002: Owner-designated headquarters; map metadata only, no mission activation. */
+/** AOB-002: Owner-designated headquarters; map metadata only, no mission activation. */
 export const NORTH_HEIGHTS_FINCH_HEADQUARTERS_001 = {
   id: "finch-hq",
   buildingId: "NH-04-06-L2",

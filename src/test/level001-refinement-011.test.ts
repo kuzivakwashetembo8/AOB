@@ -33,7 +33,7 @@ describe("Level 001 preview refinement 011",()=>{
   expect(lobby).toContain("car-front-sidelight-left");
   expect(lobby).toContain("car-front-sidelight-right");
   const screen=file("src/routes/north-heights-preview.tsx");
-  expect(screen).toContain('data-testid="poi005-lift-independent"');
+  expect(screen).toContain('data-testid="aob005-lift-independent"');
   expect(screen).not.toContain("elevator={dialogueIndex===null?elevatorAction:undefined}");
  });
  it("uses native city roofs and preserves anonymous mission POI",()=>{
@@ -49,7 +49,7 @@ describe("Level 001 preview refinement 011",()=>{
    .toContain("room.position.z-d/2+.55");
   const traffic=file("src/game/traffic/nh012-traffic-simulator.ts");
   expect(traffic).toContain("reconcileJunctionReservations001()");
-  // POI-010 reconciles orphaned reservations globally, including outside
+  // AOB-010 reconciles orphaned reservations globally, including outside
   // Diane's mission. Genuine occupied junctions retain their reservation.
   expect(traffic).not.toContain("if(!this.dianePace001)return;");
   expect(traffic).toContain("this.recoveredOrphans++");

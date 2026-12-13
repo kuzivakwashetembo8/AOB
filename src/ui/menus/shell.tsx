@@ -29,14 +29,14 @@ export function Scene({ game = false }: { game?: boolean }) {
 }
 export function Brand() {
   return (
-    <Link to="/" className="brand" aria-label="P.O.I main menu">
+    <Link to="/" className="brand" aria-label="A.O.B main menu">
       <span className="brand-symbol">
-        P.O.I<span className="text-primary">.</span>
+        A.O.B<span className="text-primary">.</span>
       </span>
       <span className="brand-name">
-        PERSON OF
+        AGE OF
         <br />
-        INTEREST
+        ABUNDANCE
       </span>
     </Link>
   );
@@ -74,9 +74,9 @@ export function LandscapeBoundary({ children }: { children: ReactNode }) {
         <img src={city} alt="Meridian City at dusk" width={1920} height={1088} />
         <div className="portrait-content">
           <div className="portrait-mark">
-            P.O.I<span className="text-primary">.</span>
+            A.O.B<span className="text-primary">.</span>
           </div>
-          <div className="system-label">PERSON OF INTEREST</div>
+          <div className="system-label">AGE OF ABUNDANCE</div>
           <RotateCw size={36} className="rotate-icon" />
           <h1>ROTATE DEVICE TO CONTINUE</h1>
           <p>Meridian deserves a wider view.</p>

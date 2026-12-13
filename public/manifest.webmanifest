@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "P.O.I — Person of Interest",
-  "short_name": "P.O.I",
+  "name": "A.O.B — Age of Abundance",
+  "short_name": "A.O.B",
   "description": "Meridian City. The Machine sees everything. Reese acts on the numbers.",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -12,15 +12,15 @@
   "theme_color": "#1a1c1f",
   "categories": ["games", "entertainment"],
   "icons": [
-    { "src": "/icons/gtd-48x48.png", "sizes": "48x48", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-72x72.png", "sizes": "72x72", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-96x96.png", "sizes": "96x96", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-128x128.png", "sizes": "128x128", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-144x144.png", "sizes": "144x144", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-152x152.png", "sizes": "152x152", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-180x180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-384x384.png", "sizes": "384x384", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gtd-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/icons/aob-48x48.png", "sizes": "48x48", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-72x72.png", "sizes": "72x72", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-96x96.png", "sizes": "96x96", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-128x128.png", "sizes": "128x128", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-144x144.png", "sizes": "144x144", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-152x152.png", "sizes": "152x152", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-180x180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-384x384.png", "sizes": "384x384", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aob-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

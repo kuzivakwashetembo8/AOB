@@ -13,7 +13,7 @@ export class MeridianPhysics {
   private readonly controller: RAPIER.KinematicCharacterController;
   /** Physical portal thresholds that a vehicle must not climb via autostep. */
   private readonly vehicleNoStepColliders = new Map<number, RAPIER.Collider>();
-  /** POI-009: capped Rapier query blockers for nearby logical NPCs only. */
+  /** AOB-009: capped Rapier query blockers for nearby logical NPCs only. */
   private readonly nearbyPeople=new Map<string,RAPIER.RigidBody>();
   // NH-010 vehicle-only swept barriers: DO NOT register Rapier colliders,
   // because people must be able to enter actual pedestrian doorways.

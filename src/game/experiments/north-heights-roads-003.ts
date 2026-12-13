@@ -100,7 +100,7 @@ function pad(batch:Builder,x0:number,z0:number,x1:number,z1:number,elevation:num
   addQuad(batch,projected(x0,z0,at,elevation),projected(x1,z0,at,elevation),
     projected(x1,z1,at,elevation),projected(x0,z1,at,elevation),true);
 }
-/** POI-010: round ONLY the road-facing convex corner. The land-side
+/** AOB-010: round ONLY the road-facing convex corner. The land-side
  * rear corner stays square; pavement, vertical fascia and complementary
  * asphalt infill share an identical tangent arc (no detached blocks). */
 function roundedJunctionPavement(top:Builder,wall:Builder,asphalt:Builder,
@@ -256,7 +256,7 @@ export function createNorthHeightsRoads003(
        // and the roadway-facing edges remain uncut.
        sidewalkCount++;
     }
-    // POI-011: four front-bumper stop bars only at the Finch HQ pilot.
+    // AOB-011: four front-bumper stop bars only at the Finch HQ pilot.
     // The painted zebra extends to ~11.33m from the node; white stop bars
     // at 12.05m leave a clear gap before that crossing.
     if(ix===6&&iz===4){

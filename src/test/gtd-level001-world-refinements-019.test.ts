@@ -27,9 +27,9 @@ describe("GTD-LEVEL001-WORLD-019 — owner follow-up refinements",()=>{
  });
  it("renders a focused square map with only the game behind the blur",()=>{
   const code=source("src/ui/hud/north-heights-map-010.tsx");
-  // POI-009: the focused map inherits the same translucent game-control
+  // AOB-009: the focused map inherits the same translucent game-control
   // treatment as other panels instead of its former one-off overlay style.
-  expect(code).toContain("poi-game-glass-panel");
+  expect(code).toContain("aob-game-glass-panel");
   expect(code).toContain("aspect-square");
   expect(code).toContain("bg-transparent");
   const css=source("src/styles.css");

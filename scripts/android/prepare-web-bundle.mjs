@@ -85,9 +85,9 @@ for (const tag of resourceTags) {
 }
 
 const report = {
-  schema: "poi-android-bundle-v1",
-  appId: "com.interlinkglobal.poi",
-  appName: "P.O.I",
+  schema: "aob-android-bundle-v1",
+  appId: "com.interlinkglobal.aob",
+  appName: "A.O.B",
   appVersion: "1.0.0",
   releaseId: release.releaseId,
   resourceCount: manifest.resources.length,

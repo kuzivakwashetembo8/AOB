@@ -1,4 +1,6 @@
-# GTD-POI-008 — P.O.I Rebrand, The Machine Camera and Ten Gameplay Refinements
+# GTD-AOB-008 — A.O.B Rebrand, The Machine Camera and Ten Gameplay Refinements
+
+> Historical development plan. Product-brand references and directive links below have been updated to the current A.O.B naming; the original wording remains in Git history.
 ## Comprehensive Technical Implementation Plan — PROPOSED / IMPLEMENTATION NOT APPROVED
 
 **Date:** 2026-11-04  
@@ -12,26 +14,26 @@
 
 ## 1. Intent and source-of-truth requirements
 
-The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Preserve the established city, mission systems, Reese character, Finch headquarters and accepted mechanics while correcting ten specifically observed deficiencies. User-facing rebranding does not imply wholesale internal identifier, data-key, route or repository migration.
+The existing G.T.D browser game is becoming **A.O.B — Age of Abundance**. Preserve the established city, mission systems, Reese character, Finch headquarters and accepted mechanics while correcting ten specifically observed deficiencies. User-facing rebranding does not imply wholesale internal identifier, data-key, route or repository migration.
 
 | ID | Owner requirement, preserved verbatim in meaning | Acceptance outcome |
 | --- | --- | --- |
-| POI-01 | Rebrand G.T.D to **P.O.I (Person of Interest)**. | The game presents P.O.I in its visible name, branding text and relevant metadata without breaking routes, saves, PWA or runtime. |
-| POI-02 | Refactor **only the words** on the current loading UI to convey **“The Machine is loading.”** | Same loading UI and measured loading behaviour, new machine-oriented text; no restyling. |
-| POI-03 | Increase the audibility of vehicle audio; replace continuous buzz with a flowing **low → moderate → high → moderate → low → loop** while driving. | Smooth, non-monotonic engine tone that audibly rises/falls, remains continuous and responds coherently to vehicle state. |
-| POI-04 | Give Reese footsteps; walking and running have clearly different step rates. | Gait-aligned audible footsteps while moving on foot, with running distinctly quicker and silence at rest. |
-| POI-05 | The woman at reception must always be animated (talking, waving, etc.). | Subtle, varied, naturally blended recurrent movement, not an unmoving statue or one frantic repeated gesture. |
-| POI-06 | Road/sidewalk roughness detail is too zoomed in with sparse spots; show much **finer, denser noisy texture**. | Many small surface details across a given world-space area instead of large isolated patches. |
-| POI-07 | A car obstructed by Reese or an NPC should **hoot** to prompt movement. | Spatial horn on genuine pedestrian obstruction, realistic cadence and pedestrian response without unsafe movement. |
-| POI-08 | Enlarge **bottom-right** control buttons; remove Reese's airplane/fly button and flying ability but preserve the flight-navigation implementation for Machine POV. | Comfortable touch targets; Reese cannot fly; navigation internals remain available to camera mode. |
-| POI-09 | Add a **camera** button immediately **before the hand** button in the top-right controls; switch to first-person aerial roaming without Reese, while Reese remains in his exact position. Click again to return to Reese; while camera is active, tapping a map location takes the **camera**, not Reese, to that location. | Two clearly separated authoritative locations: grounded Reese transform versus movable surveillance-camera pose; correct toggling and map travel. |
-| POI-10 | Fix disconnected metal/steel frames on glass buildings, especially the approximately four floating glass panes around first-floor entrances. | Continuous mullions/transoms and correctly connected facade/entrance glazing with usable door openings. |
+| AOB-01 | Rebrand G.T.D to **A.O.B (Age of Abundance)**. | The game presents A.O.B in its visible name, branding text and relevant metadata without breaking routes, saves, PWA or runtime. |
+| AOB-02 | Refactor **only the words** on the current loading UI to convey **“The Machine is loading.”** | Same loading UI and measured loading behaviour, new machine-oriented text; no restyling. |
+| AOB-03 | Increase the audibility of vehicle audio; replace continuous buzz with a flowing **low → moderate → high → moderate → low → loop** while driving. | Smooth, non-monotonic engine tone that audibly rises/falls, remains continuous and responds coherently to vehicle state. |
+| AOB-04 | Give Reese footsteps; walking and running have clearly different step rates. | Gait-aligned audible footsteps while moving on foot, with running distinctly quicker and silence at rest. |
+| AOB-05 | The woman at reception must always be animated (talking, waving, etc.). | Subtle, varied, naturally blended recurrent movement, not an unmoving statue or one frantic repeated gesture. |
+| AOB-06 | Road/sidewalk roughness detail is too zoomed in with sparse spots; show much **finer, denser noisy texture**. | Many small surface details across a given world-space area instead of large isolated patches. |
+| AOB-07 | A car obstructed by Reese or an NPC should **hoot** to prompt movement. | Spatial horn on genuine pedestrian obstruction, realistic cadence and pedestrian response without unsafe movement. |
+| AOB-08 | Enlarge **bottom-right** control buttons; remove Reese's airplane/fly button and flying ability but preserve the flight-navigation implementation for Machine POV. | Comfortable touch targets; Reese cannot fly; navigation internals remain available to camera mode. |
+| AOB-09 | Add a **camera** button immediately **before the hand** button in the top-right controls; switch to first-person aerial roaming without Reese, while Reese remains in his exact position. Click again to return to Reese; while camera is active, tapping a map location takes the **camera**, not Reese, to that location. | Two clearly separated authoritative locations: grounded Reese transform versus movable surveillance-camera pose; correct toggling and map travel. |
+| AOB-10 | Fix disconnected metal/steel frames on glass buildings, especially the approximately four floating glass panes around first-floor entrances. | Continuous mullions/transoms and correctly connected facade/entrance glazing with usable door openings. |
 
-**The owner's agreement applies to all interpretations above, with the explicit POI-02 loading-wording-only correction overriding any prior suggestion of a visual Machine-themed loading redesign.**
+**The owner's agreement applies to all interpretations above, with the explicit AOB-02 loading-wording-only correction overriding any prior suggestion of a visual Machine-themed loading redesign.**
 
 ## 2. Technical baseline observed in the repository
 
-- `src/ui/menus/bootstrap.tsx` renders the existing loading overlay, textual `GTD.` and `GRAND THEFT DIVISION`, 60-second budget display, diagnostics actions and `LiveLoadingInspector`. `src/ui/menus/live-loading-inspector.tsx` provides observed operation counts, search, groups and failure states. `src/ui/menus/real-loading.css` is the accepted presentation. Do not change the CSS or its DOM hierarchy for POI-02.
+- `src/ui/menus/bootstrap.tsx` renders the existing loading overlay, textual `GTD.` and `GRAND THEFT DIVISION`, 60-second budget display, diagnostics actions and `LiveLoadingInspector`. `src/ui/menus/live-loading-inspector.tsx` provides observed operation counts, search, groups and failure states. `src/ui/menus/real-loading.css` is the accepted presentation. Do not change the CSS or its DOM hierarchy for AOB-02.
 - `src/routes/index.tsx`, `src/lib/page-head.ts` and `public/manifest.webmanifest` contain visible GTD identity/metadata. The PWA manifest contains GTD-named icon file paths; filename migration is **not** equivalent to user-facing rebranding and must not break installed PWAs.
 - `src/game/audio/vehicle/procedural-vehicle-audio-021.ts` already implements browser-generated engine harmonics/rolling noise, a per-vehicle voice allocator, separate player/traffic buses, a master/effects gain path, pause/visibility/mute behaviour and gesture-gated `AudioContext`. `src/game/audio/vehicle/vehicle-audio-model-021.ts` derives acoustic telemetry. The earlier `GTD-AUDIO-021` plan is background, not a new authorization.
 - `src/game/character/reese-player-001.ts` owns Reese's playable character; `src/game/experiments/north-heights-city-8.ts` orchestrates runtime character, camera, audio, traffic, pedestrian integration and exposes the existing `walk | fly` mode. Flight capability must be separated rather than indiscriminately deleted.
@@ -44,18 +46,18 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 ## 3. Global constraints and engineering principles
 
-1. **Scope discipline:** Implement exactly POI-01 through POI-10. Do not add new missions, interiors, traffic populations, skins, voice acting or Machine surveillance mechanics beyond the requested roaming camera.
+1. **Scope discipline:** Implement exactly AOB-01 through AOB-10. Do not add new missions, interiors, traffic populations, skins, voice acting or Machine surveillance mechanics beyond the requested roaming camera.
 2. **Compatibility:** Retain PWA/offline behaviour, app-shell versioning, existing `/world` and preview routes, device-local settings keys, game-save schemas, mission progress, existing 3-column action layout, map markers and vehicle control semantics unless a reviewed migration is required.
 3. **Ownership:** Runtime owns positions, collision decisions, flight/camera controls and audio events; React displays low-frequency snapshots and sends discrete commands. A camera target must never masquerade as a game-player movement command.
 4. **Performance:** Preserve traffic/pedestrian visibility gating and budgeted Web Audio voices; pool or instance facade assets, avoid repeated texture creation, per-frame React state and 125 simultaneous horns/engines.
-5. **Determinism:** Keep simulation behavior stable. Sound and visual gestures may be cosmetic, but must not mutate traffic paths or mission state unless specified by POI-07 pedestrian avoidance response.
-6. **No assumed IP permission:** P.O.I and Person of Interest are the owner's chosen development-facing name. Before any external commercial/public release, complete an independent title/trademark/third-party-character and likeness rights review; do not imply official association or license.
+5. **Determinism:** Keep simulation behavior stable. Sound and visual gestures may be cosmetic, but must not mutate traffic paths or mission state unless specified by AOB-07 pedestrian avoidance response.
+6. **No assumed IP permission:** The game title is A.O.B — Age of Abundance; third-party reference properties remain subject to separate rights review. Before any external commercial/public release, complete an independent title/trademark/third-party-character and likeness rights review; do not imply official association or license.
 
 ## 4. Detailed work packages
 
-### WP-01 — P.O.I identity and metadata (POI-01)
+### WP-01 — A.O.B identity and metadata (AOB-01)
 
-**Goal:** Present the game to users as `P.O.I` / `Person of Interest`, replacing visible `G.T.D` and `Grand Theft Division` branding. Keep the game mechanics, geographic names and assets intact.
+**Goal:** Present the game to users as `A.O.B` / `Age of Abundance`, replacing visible `G.T.D` and `Grand Theft Division` branding. Keep the game mechanics, geographic names and assets intact.
 
 **Implementation steps after approval:**
 1. Inventory user-visible strings in `src/routes/index.tsx`, `src/ui/menus/shell.tsx`, `src/routes/*.tsx`, `src/lib/page-head.ts`, `src/ui/menus/bootstrap.tsx`, settings/help/paused overlays, the about/build page and `public/manifest.webmanifest`. Separate brand copy from technical event IDs, historic documentation, diagnostics fields, data keys and paths.
@@ -66,7 +68,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Acceptance:** No visible old title in user-facing launcher/loading/metadata surfaces; all navigation works; persisted preferences and existing installs still open.
 
-### WP-02 — Machine-themed **words only** within the *identical* loader (POI-02)
+### WP-02 — Machine-themed **words only** within the *identical* loader (AOB-02)
 
 **Immutable visual/functional baseline:** `bootstrap.tsx`, `live-loading-inspector.tsx` and `real-loading.css` define the accepted loading screen. Preserve exactly its positioning, spacing, typography, colour palette, borders, opacity, animations, iconography, progress UI, timers, budget calculation, real operation ledger, filtering, error states, buttons, retry options, report downloads, accessibility semantics and persistence logic. No synthetic progress, fabricated completion, new transitions, graphic overlays, background animations or layout refactors.
 
@@ -74,8 +76,8 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 | Existing text/context | Proposed Machine-oriented visible copy |
 | --- | --- |
-| `GTD.` brand mark | `P.O.I.` in the same existing text element |
-| `GRAND THEFT DIVISION` | `PERSON OF INTEREST` in the same existing heading |
+| `GTD.` brand mark | `A.O.B.` in the same existing text element |
+| `GRAND THEFT DIVISION` | `AGE OF ABUNDANCE` in the same existing heading |
 | `GAME LOADING TIME` | `MACHINE LOADING TIME` |
 | Loading/status heading or accessibility description | `THE MACHINE IS LOADING` / `Initializing The Machine`, fitted within the existing text slot |
 | `Startup operations` | `Machine initialization` |
@@ -87,7 +89,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Tests:** Side-by-side screenshots at identical viewport sizes should be visually identical except glyphs/text lengths. DOM/CSS structure unchanged; diagnostics row count and failure/retry outcomes unchanged; no performance or load-resume regression.
 
-### WP-03 — Engine audio loudness and natural rise/fall loop (POI-03)
+### WP-03 — Engine audio loudness and natural rise/fall loop (AOB-03)
 
 **Goal:** A perceptible but controlled louder vehicle sound whose perceived intensity/pitch continuously cycles **low → moderate → high → moderate → low → repeat** during ongoing driving. No abrupt step transitions or single unvarying buzz.
 
@@ -99,7 +101,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Validation:** Audio captures demonstrate rising/falling repeated phrases over a 20–30 s drive; a listener distinguishes idle, moving, accelerating, decelerating and braking; no sudden loudness discontinuities on loop or gear boundaries; radio and mute still work. Frame-rate drops do not change modulation timing.
 
-### WP-04 — Reese walking and running footstep sound (POI-04)
+### WP-04 — Reese walking and running footstep sound (AOB-04)
 
 **Goal:** Audible ground-contact steps distinct in rate for walking versus running; silence when stationary, airborne, seated/driving or camera-only roaming.
 
@@ -109,7 +111,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Validation:** Walk/run recordings show distinct contact spacing and correct stop/start timing; slow walking does not produce sprint-rate steps; zero footsteps while Reese is standing still, jumping, in a car or while Machine POV flies. No duplicate triggers after pause/resume or scene re-entry.
 
-### WP-05 — Receptionist continuous lifelike activity (POI-05)
+### WP-05 — Receptionist continuous lifelike activity (AOB-05)
 
 **Goal:** The woman at Finch HQ reception has ongoing believable micro-movement and periodically talks/gestures/waves, without appearing to be a repeating mechanical loop.
 
@@ -119,7 +121,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Validation:** Observe her continuously for at least 60 s from multiple angles. No frozen pose across long intervals, no visible cuts between actions, no body sinking, floating, desk penetration or unexpectedly looping wave. Existing Finch elevator/reception interactions unaffected.
 
-### WP-06 — Finer, denser road/sidewalk texture (POI-06)
+### WP-06 — Finer, denser road/sidewalk texture (AOB-06)
 
 **Goal:** Fix **spatial frequency** of visible road and sidewalk imperfections. The observed “roughness” means small-scale aggregate/noise distribution, not merely altering the material's numeric PBR `roughness`/specular value.
 
@@ -129,7 +131,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Validation:** Matched near/mid/far screenshots before/after: many fine imperfections visible per unit area, no conspicuous repetition, no noisy shimmer during movement and no grass/texture spilling onto road surfaces.
 
-### WP-07 — Pedestrian-aware automatic horn and response (POI-07)
+### WP-07 — Pedestrian-aware automatic horn and response (AOB-07)
 
 **Goal:** A traffic or player-driven vehicle sounds an audible hooter when Reese or an NPC genuinely obstructs its forward motion, encouraging a safe pedestrian detour.
 
@@ -141,7 +143,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Validation:** NPC stopped in lane → car brakes/hoots → NPC safely moves aside if possible → car resumes. Reese in lane → horn but no auto-moving Reese. No horn for non-obstruction, no rapid repeat, no horn when an agent is behind the car and no endless traffic deadlock. Works during manual driving and autonomous traffic without spikes.
 
-### WP-08 — Larger bottom-right controls and removal of Reese flight (POI-08)
+### WP-08 — Larger bottom-right controls and removal of Reese flight (AOB-08)
 
 **Goal:** Enlarge gameplay action hit areas without breaking the established equal-size three-column grid, device safe areas, driving control overlays or layout order. Remove the airplane icon and user-accessible Reese `fly` action entirely.
 
@@ -151,7 +153,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 
 **Validation:** Reese never becomes airborne via former flight control; previously working walk/jump/drive controls still work; larger targets are reliably clickable in desktop and touch tests; no layout collision with arrows, HUD, minimap or pinch gestures.
 
-### WP-09 — Detached Machine first-person camera and map-directed travel (POI-09)
+### WP-09 — Detached Machine first-person camera and map-directed travel (AOB-09)
 
 **Goal:** The Machine can roam the city in first-person aerial view independently of the ground-bound Reese. **Reese remains at his exact actor position when entering camera mode**; exiting returns to his position and ordinary third-person view.
 
@@ -175,7 +177,7 @@ The existing G.T.D browser game is becoming **P.O.I — Person of Interest**. Pr
 4. No missing/stuck Reese, uncontrolled first-person flight through walls, double cameras, broken input ownership, unbounded altitude, sound-listener lag or persistent flight state after a refresh.
 5. Existing map, lift and interior camera behaviours remain unaffected.
 
-### WP-10 — Correct metal-frame and entrance glass connections (POI-10)
+### WP-10 — Correct metal-frame and entrance glass connections (AOB-10)
 
 **Goal:** Physically credible continuous architectural joints at North Heights glass building facades and ground-floor doorways. No isolated floating panes, especially the observed group of roughly four panels around entrances.
 
@@ -192,12 +194,12 @@ The following order reduces coupling and lets owner acceptance isolate failures.
 | Stage | Content | Dependencies | Owner-facing evidence |
 | --- | --- | --- | --- |
 | S0 | Baseline audit, instrument current performance, screenshots and audio clips | None | Version/commit fingerprint and baseline |
-| S1 | POI-01 identity + POI-02 loader **copy only** | S0 | Home, loading, title/metadata and PWA screenshots; loading visual diff |
-| S2 | POI-03 audio dynamics/loudness + POI-04 footsteps | S0 | Recorded idle/cruise/run/walk tests, sound settings checks |
-| S3 | POI-05 receptionist animation | S0 | Seated reception 60 s capture |
-| S4 | POI-06 fine road/sidewalk texture + POI-10 facade geometry | S0 | Identical-camera comparative before/after captures |
-| S5 | POI-07 horn and safe NPC obstruction response | S2, existing pedestrian avoidance | Lane block/clear scenario and sound capture |
-| S6 | POI-08 larger controls + POI-09 Machine POV and map selection | S0; reuse existing flight machinery | Mobile control comparison, flight/map/return demonstration |
+| S1 | AOB-01 identity + AOB-02 loader **copy only** | S0 | Home, loading, title/metadata and PWA screenshots; loading visual diff |
+| S2 | AOB-03 audio dynamics/loudness + AOB-04 footsteps | S0 | Recorded idle/cruise/run/walk tests, sound settings checks |
+| S3 | AOB-05 receptionist animation | S0 | Seated reception 60 s capture |
+| S4 | AOB-06 fine road/sidewalk texture + AOB-10 facade geometry | S0 | Identical-camera comparative before/after captures |
+| S5 | AOB-07 horn and safe NPC obstruction response | S2, existing pedestrian avoidance | Lane block/clear scenario and sound capture |
+| S6 | AOB-08 larger controls + AOB-09 Machine POV and map selection | S0; reuse existing flight machinery | Mobile control comparison, flight/map/return demonstration |
 | S7 | Cross-system QA and regression gate; owner preview review | S1–S6 | Test report, preview link only if authorized; no automatic deploy |
 
 **Release discipline:** Do not substitute “merged” for “accepted.” Document each stage's failures and corrective actions. No production deployment without explicit owner approval. If a build link is generated, return the link and let the owner report any build failure; do not continue monitoring logs after providing a generated deployment link unless asked.
@@ -242,8 +244,8 @@ The following order reduces coupling and lets owner acceptance isolate failures.
 
 ## 8. Definition of done and explicit approval boundary
 
-Each requirement POI-01 through POI-10 must demonstrate the corresponding owner's observable outcome in Section 1. Overall completion requires: (a) all ten accepted in a preview, (b) no regressions in missions, NPC avoidance, car steering/collisions, elevators, world visual standard, loading diagnostics, controls, save/offline, (c) performance and audio lifecycle checks, and (d) explicit authorization for merge/deployment.
+Each requirement AOB-01 through AOB-10 must demonstrate the corresponding owner's observable outcome in Section 1. Overall completion requires: (a) all ten accepted in a preview, (b) no regressions in missions, NPC avoidance, car steering/collisions, elevators, world visual standard, loading diagnostics, controls, save/offline, (c) performance and audio lifecycle checks, and (d) explicit authorization for merge/deployment.
 
 **Current decision:** **PLAN WRITTEN; IMPLEMENTATION AWAITING APPROVAL.** No source code changes, sound generation, geometry updates, branding changes, branches, merges or deployments are authorized by this document.
 
-**Approval request:** Approve `GTD-POI-008` as a comprehensive technical implementation plan, or provide corrections. Execution begins only after a separate explicit owner instruction.
+**Approval request:** Approve `GTD-AOB-008` as a comprehensive technical implementation plan, or provide corrections. Execution begins only after a separate explicit owner instruction.

@@ -12,7 +12,7 @@ const lot={id:NORTH_HEIGHTS_FINCH_HEADQUARTERS_001.buildingId,
   position:{x:46.002,y:11.27,z:-94.18},overrides:{width:22.669,depth:33.889,floors:53,floorHeight:3.1},
   yawRadians:0,archetype:"podium-tower",seed:"NH-04-06-L2"} as BuildingSpec;
 const ground=()=>11.27;
-describe("POI-004 full-height Finch HQ elevator",()=>{
+describe("AOB-004 full-height Finch HQ elevator",()=>{
  it("centers the shaft on its wall and cuts all 52 intervening levels",()=>{
   const shaft=finchShaft004(lot)!;
   expect(shaft.x).toBe(lot.position.x);
@@ -87,14 +87,14 @@ describe("POI-004 full-height Finch HQ elevator",()=>{
   expect(code).toContain("requestTravel");
   const touch=readFileSync(resolve(process.cwd(),"src/ui/hud/touch-controls.tsx"),"utf8");
   const desktop=readFileSync(resolve(process.cwd(),"src/ui/hud/desktop-controls.tsx"),"utf8");
-  expect(route).toContain('data-testid="poi005-lift-independent"');
+  expect(route).toContain('data-testid="aob005-lift-independent"');
   const css=readFileSync(resolve(process.cwd(),"src/styles.css"),"utf8");
-  expect(route).toContain("poi010-context-actions");
+  expect(route).toContain("aob010-context-actions");
   expect(css).toContain("top:40%");
   expect(route).not.toContain("elevator={dialogueIndex===null?elevatorAction:undefined}");
   // The keypad trigger lives in the independent center-right host,
   // not as an additional cell in either three-action grid.
-  expect(touch).not.toContain('data-testid="poi005-lift-touch"');
-  expect(desktop).not.toContain('data-testid="poi005-lift-desktop"');
+  expect(touch).not.toContain('data-testid="aob005-lift-touch"');
+  expect(desktop).not.toContain('data-testid="aob005-lift-desktop"');
  });
 });

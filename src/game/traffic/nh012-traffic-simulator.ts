@@ -73,7 +73,7 @@ export class NH012TrafficSimulator {
  readonly population:number;
  private readonly rng:()=>number;
  private readonly reservations=new Map<string,string>();
- /** POI-010: transparent deadlock witnesses, not teleport/recovery cheats. */
+ /** AOB-010: transparent deadlock witnesses, not teleport/recovery cheats. */
  private readonly blockedConnectorSince=new Map<string,number>();
  private readonly blockedExitSince=new Map<string,number>();
  private recoveredOrphans=0;
@@ -662,7 +662,7 @@ export class NH012TrafficSimulator {
    const nextId=targeted.route.edges[targeted.index+1];
    if(nextId){
     const choice=(this.graph.turns.get(edge.id)??[]).find(c=>c.outgoing===nextId);
-    if(!choice)throw Error("POI-003 selected route turn no longer legal");
+    if(!choice)throw Error("AOB-003 selected route turn no longer legal");
     agent.plannedConnectorId=choice.id;
     return choice;
    }
@@ -814,7 +814,7 @@ export class NH012TrafficSimulator {
      }
      this.keepSolidMove(agent,before);
    }
-   // POI-010: record blocked connectors without ever releasing occupied space.
+   // AOB-010: record blocked connectors without ever releasing occupied space.
    for(const car of this.agents){
     if(!car.connectorId||this.freeParkedAgents.has(car.id)||this.manual?.agentId===car.id){
       this.blockedConnectorSince.delete(car.id);continue;
