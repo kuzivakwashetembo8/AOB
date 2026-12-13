@@ -129,7 +129,7 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
     const dt=1/60;
     const turn=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)));
     let heading=0,camera=0,actorTravel=0,cameraTravel=0;
-    for(const [x,z] of [[0,1],[1,0],[-1,0],[0,-1]]){
+    for(const [x,z] of [[0,1],[1,0],[-1,0],[0,-1]] as const){
       let gesture=resolveNorthHeightsTravelInput(x,z,heading,null)!;
       for(let i=0;i<6;i++){
         gesture=resolveNorthHeightsTravelInput(x,z,heading,gesture)!;
