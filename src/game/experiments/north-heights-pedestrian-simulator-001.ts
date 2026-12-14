@@ -1,10 +1,13 @@
 /** PED-001 Stage 3: deterministic building-to-building journey lifecycle.
  * Logical simulation only: no Babylon, GLB, Rapier, or vehicle coupling.
  * Walking-distance distribution is intentionally NOT decided here. */
-import {buildPedestrianGraph001,pedestrianRoute001,type PedGraph001,type PedEdgeKind001} from "./north-heights-pedestrian-graph-001";
+import {buildPedestrianGraph001,pedestrianRoute001,type PedGraph001,type PedEdgeKind001,type PedPoint001} from "./north-heights-pedestrian-graph-001";
 import type {BuildingSpec} from "@/game/world-generation/schema";
 import type {TreeLocation} from "./north-heights-trees-004";
 import {pedestrianObstacleStep020} from "./north-heights-pedestrian-avoidance-020";
+import {pedestrianBlockZone,PED_BLOCK_ACTIVE,PED_BLOCK_TRANSITION,PED_BLOCK_TOTAL,
+ type PedBlockZone} from "./north-heights-pedestrian-block-traffic";
+import {PED002_NPC_COUNT} from "./north-heights-pedestrian-asset-manifest-002";
 
 export type PedState001="depart"|"walk"|"park"|"wait"|"cross"|"arrive"|"inside";
 export type PedAgent001={
@@ -43,7 +46,19 @@ function connectedComponents(graph:PedGraph001){
 export class NorthHeightsPedestrianSimulator001{
  readonly graph:PedGraph001;
  readonly agents:PedAgent001[]=[];
- readonly population=PED001_POPULATION;
+ get population():number{return this.agents.length;}
+ private blockZone:PedBlockZone|null=null;
+ private blockPlayer:PedPoint001|null=null;
+ private readonly retiring=new Map<string,number>();
+ private blockSeed=2801001;
+ private blockSerial=0;
+ private nextSpawnTick=0;
+ private appearanceDeck:number[]=[];
+ private readonly recentAppearances:number[]=[];
+ private readonly unavailableAppearances=new Set<number>();
+ private pendingAppearance:number|null=null;
+ private crossingAdmission:((from:PedPoint001,to:PedPoint001)=>boolean)|null=null;
+ private presentationAdmission:((id:string)=>boolean)|null=null;
  readonly connectedComponents:number;
  readonly unreachableBuildings:readonly string[];
  tick=0;
@@ -94,10 +109,20 @@ export class NorthHeightsPedestrianSimulator001{
    this.playerOccupancy=player;this.groundAt=ground;
    this.peopleAvoidanceEnabled=true;
  }
- constructor(buildings:readonly BuildingSpec[],trees:readonly TreeLocation[]=[]){
+ /** Local runtime injects only genuinely presented rigs into solid traffic. */
+ setPresentationAdmission(presented:(id:string)=>boolean):void{this.presentationAdmission=presented;}
+ setCrossingAdmission(clear:(from:PedPoint001,to:PedPoint001)=>boolean):void{this.crossingAdmission=clear;}
+ constructor(buildings:readonly BuildingSpec[],trees:readonly TreeLocation[]=[],readonly blockLocal=false){
    this.graph=buildPedestrianGraph001(buildings,trees);
    const {component,count}=connectedComponents(this.graph);
    this.connectedComponents=count;
+   // The city-wide graph is static geometry; local mode never constructs all
+   // building-to-building destination lists or any city-wide pedestrian agents.
+   if(blockLocal){
+     this.eligibleBuildings=[];
+     this.unreachableBuildings=this.graph.unreachable;
+     return;
+   }
    const buildingIds=[...this.graph.entrances.keys()];
    const groups=new Map<number,string[]>();
    for(const id of buildingIds){
@@ -126,6 +151,152 @@ export class NorthHeightsPedestrianSimulator001{
        distanceTraveled:0,reroutes:0,lastArrival:null,stranded:false,avoidOffset:0,avoidTarget:0,
      };
      this.agents.push(agent);
+   }
+ }
+ private blockRandom():number{
+   this.blockSeed=(Math.imul(this.blockSeed,1664525)+1013904223)>>>0;
+   return this.blockSeed/4294967296;
+ }
+ private shuffle<T>(items:T[]):T[]{
+   for(let i=items.length-1;i>0;i--){
+     const j=Math.floor(this.blockRandom()*(i+1));
+     [items[i],items[j]]=[items[j]!,items[i]!];
+   }
+   return items;
+ }
+ private chooseAppearance():number|null{
+   const used=new Set([...this.agents.map(a=>a.appearanceId),...this.recentAppearances]);
+   const allowed=(id:number)=>!used.has(id)&&!this.unavailableAppearances.has(id);
+   let index=this.appearanceDeck.findIndex(allowed);
+   if(index<0){
+     this.appearanceDeck=this.shuffle(Array.from({length:PED002_NPC_COUNT},(_,i)=>i+1));
+     index=this.appearanceDeck.findIndex(allowed);
+   }
+   return index>=0?this.appearanceDeck.splice(index,1)[0]!:null;
+ }
+ private localRoute(from:string,zone:PedBlockZone):string[]{
+   const graph=zone.graph,origin=graph.nodes.get(from);
+   if(!origin)return [];
+   // Traverse only the small induced local graph, not the city-wide network.
+   const seen=new Set([from]),pending=[from];
+   while(pending.length){
+     const id=pending.pop()!;
+     for(const e of graph.links.get(id)??[]){
+       if(!seen.has(e.to)){seen.add(e.to);pending.push(e.to);}
+     }
+   }
+   const usable=(id:string)=>{
+     if(id===from||!seen.has(id))return false;
+     const n=graph.nodes.get(id)!;
+     const d=Math.hypot(n.x-origin.x,n.z-origin.z);
+     return d>=16&&d<=128;
+   };
+   const primary=this.shuffle(zone.goals.filter(usable));
+   const fallback=this.shuffle([...seen].filter(usable));
+   const candidates=[...new Set([...primary,...fallback])];
+   for(const target of candidates.slice(0,16)){
+     const route=pedestrianRoute001(graph,from,target);
+     if(route.length>=2)return route;
+   }
+   return [];
+ }
+ private routeInZone(a:PedAgent001,zone:PedBlockZone):boolean{
+   const rest=a.route.slice(a.segment);
+   if(rest.length<2)return false;
+   return rest.every((id,i)=>zone.graph.nodes.has(id)&&(i===0||
+     !!zone.graph.links.get(rest[i-1]!)?.some(e=>e.to===id)));
+ }
+ private repairLocalRoute(a:PedAgent001,zone:PedBlockZone):boolean{
+   const from=a.route[a.segment],next=a.route[a.segment+1];
+   if(!from||!next||!zone.graph.links.get(from)?.some(e=>e.to===next))return false;
+   if(this.routeInZone(a,zone))return true;
+   // A shared active edge is retained with its exact progress and offset.
+   // Replan only the untravelled suffix from its next waypoint.
+   const route=this.localRoute(next,zone);
+   if(route.length<2)return false;
+   a.route=[from,...route];a.segment=0;a.destination=route[route.length-1]!;
+   a.reroutes++;this.reroutes++;
+   return true;
+ }
+ private removeLocalAgent(a:PedAgent001):void{
+   const i=this.agents.indexOf(a);
+   if(i>=0)this.agents.splice(i,1);
+   this.retiring.delete(a.id);
+   this.hornAlertUntil.delete(a.id);
+   this.missionReserved001.delete(a.id);
+ }
+ private spawnLocalAgent(zone:PedBlockZone,player:PedPoint001,appearanceId:number):boolean{
+   const graph=zone.graph;
+   const d=(id:string)=>{
+     const n=graph.nodes.get(id)!;return Math.hypot(n.x-player.x,n.z-player.z);
+   };
+   // Prefer nearby sidewalks/doorways on the active block, never spawn at
+   // the player's feet or in the middle of a zebra crossing.
+   const starts=this.shuffle(zone.starts.filter(id=>d(id)>=13&&d(id)<=88));
+   starts.sort((a,b)=>Number(d(a)>55)-Number(d(b)>55));
+   for(const from of starts.slice(0,32)){
+     const route=this.localRoute(from,zone);
+     if(route.length<2)continue;
+     const p=graph.nodes.get(from)!,q=graph.nodes.get(route[1]!)!;
+     const link=graph.links.get(from)?.find(e=>e.to===q.id);
+     if(!link||link.length<=EPS)continue;
+     // Start part-way along safe sidewalk segments to stagger traffic;
+     // doors depart at the actual doorway and crossings begin at the kerb.
+     const progress=link.kind==="sidewalk"?Math.min(link.length*.45,3+this.blockRandom()*7):0;
+     const t=progress/link.length;
+     const x=p.x+(q.x-p.x)*t,z=p.z+(q.z-p.z)*t;
+     if(Math.hypot(x-player.x,z-player.z)<12)continue;
+     if(this.canOccupyVehicleFreeSpace&&!this.canOccupyVehicleFreeSpace(x,z))continue;
+     if(this.agents.some(a=>a.state!=="inside"&&Math.hypot(a.x-x,a.z-z)<2.2))continue;
+     const serial=++this.blockSerial;
+     this.agents.push({
+       id:"PED-BLOCK-"+serial,appearanceId,origin:from,destination:route[route.length-1]!,
+       route,segment:0,progress,x,z,speed:1.05+this.blockRandom()*.65,
+       heading:Math.atan2(q.x-p.x,q.z-p.z),state:link.kind==="entrance"?"depart":"walk",
+       stateAge:0,insideSeconds:0,seed:(2801001+Math.imul(serial,747796405))>>>0,
+       journeysCompleted:0,departures:1,parkVisits:0,crossingsTraversed:0,
+       distanceTraveled:0,reroutes:0,lastArrival:null,stranded:false,avoidOffset:0,avoidTarget:0,
+     });
+     return true;
+   }
+   return false;
+ }
+ /** Fixed-cadence local lifecycle. A model/rig must be prepared before the
+  * logical actor is created; only one new arrival is attempted per 0.4 s. */
+ updateBlockTraffic(player:PedPoint001,prepare:(appearance:number)=>"pending"|"ready"|"failed"=()=>"ready"):void{
+   if(!this.blockLocal||!Number.isFinite(player.x)||!Number.isFinite(player.z))return;
+   const oldZone=this.blockZone,zone=pedestrianBlockZone(this.graph,player,oldZone);
+   this.blockZone=zone;this.blockPlayer={...player};
+   const distance=(a:PedAgent001)=>Math.hypot(a.x-player.x,a.z-player.z);
+   for(const a of [...this.agents]){
+     if(a.state==="inside"){this.removeLocalAgent(a);continue;}
+     if(zone!==oldZone){
+       if(this.repairLocalRoute(a,zone))this.retiring.delete(a.id);
+       else if(!this.retiring.has(a.id))this.retiring.set(a.id,this.tick+30+Math.round(this.blockRandom()*50));
+     }
+     if(this.retiring.has(a.id)&&this.tick>=this.retiring.get(a.id)!)this.removeLocalAgent(a);
+   }
+   const active=this.agents.filter(a=>!this.retiring.has(a.id)).sort((a,b)=>distance(b)-distance(a));
+   for(const a of active.slice(0,Math.max(0,active.length-PED_BLOCK_ACTIVE)))
+     this.retiring.set(a.id,this.tick+30+Math.round(this.blockRandom()*30));
+   const old=this.agents.filter(a=>this.retiring.has(a.id)).sort((a,b)=>distance(b)-distance(a));
+   for(const a of old.slice(0,Math.max(0,old.length-PED_BLOCK_TRANSITION)))this.removeLocalAgent(a);
+   const activeCount=this.agents.length-this.retiring.size;
+   if(activeCount>=PED_BLOCK_ACTIVE||this.population>=PED_BLOCK_TOTAL||this.tick<this.nextSpawnTick)return;
+   if(this.pendingAppearance===null)this.pendingAppearance=this.chooseAppearance();
+   const appearance=this.pendingAppearance;
+   if(appearance===null)return;
+   const readiness=prepare(appearance);
+   if(readiness==="failed"){
+     this.unavailableAppearances.add(appearance);this.pendingAppearance=null;
+     this.nextSpawnTick=this.tick+8;return;
+   }
+   if(readiness!=="ready")return;
+   this.nextSpawnTick=this.tick+8;
+   if(this.spawnLocalAgent(zone,player,appearance)){
+     this.pendingAppearance=null;
+     this.recentAppearances.push(appearance);
+     if(this.recentAppearances.length>16)this.recentAppearances.shift();
    }
  }
  /** Cache successful graph routes, bounded independently of agent count. */
@@ -188,6 +359,25 @@ export class NorthHeightsPedestrianSimulator001{
    a.insideSeconds=0;this.setState(a,"depart");
  }
  private arrive(a:PedAgent001){
+   if(this.blockLocal){
+     const end=a.route[a.route.length-1],zone=this.blockZone;
+     const node=end?this.graph.nodes.get(end):null;
+     if(!node)return;
+     a.journeysCompleted++;this.completed++;
+     const distant=!this.blockPlayer||Math.hypot(node.x-this.blockPlayer.x,node.z-this.blockPlayer.z)>18;
+     // A door is a natural disappearance point. Continue walking at a
+     // non-exit waypoint (or a nearby exit) instead of blinking out in view.
+     if(!this.retiring.has(a.id)&&zone&&node.kind!=="entrance"&&
+        (!zone.exits.has(node.id)||!distant)){
+       const route=this.localRoute(node.id,zone);
+       if(route.length>=2){
+         a.route=route;a.segment=0;a.progress=0;a.avoidOffset=0;a.avoidTarget=0;
+         a.origin=node.id;a.destination=route[route.length-1]!;
+         this.setState(a,"walk");return;
+       }
+     }
+     this.setState(a,"inside");return;
+   }
    const entranceId=this.graph.entrances.get(a.destination);
    const target=entranceId?this.graph.nodes.get(entranceId):undefined;
    if(!target||Math.hypot(a.x-target.x,a.z-target.z)>.001){
@@ -205,6 +395,7 @@ export class NorthHeightsPedestrianSimulator001{
   * world position. If already mid-edge, finish that edge before replanning. */
  reroute(a:PedAgent001):boolean{
    if(a.state==="inside")return false;
+   if(this.blockLocal)return !!this.blockZone&&this.repairLocalRoute(a,this.blockZone);
    const from=a.route[a.segment];
    const next=a.route[a.segment+1];
    if(!from||!next)return false;
@@ -234,7 +425,7 @@ export class NorthHeightsPedestrianSimulator001{
    const cellSize=2.5,hash=(x:number,z:number)=>Math.floor(x/cellSize)+":"+Math.floor(z/cellSize);
    const cells=new Map<string,PedAgent001[]>();
    if(this.peopleAvoidanceEnabled)for(const a of this.agents){
-    if(a.state==="inside")continue;
+    if(a.state==="inside"||(this.blockLocal&&this.presentationAdmission&&!this.presentationAdmission(a.id)))continue;
     const key=hash(a.x,a.z),list=cells.get(key)??[];
     list.push(a);cells.set(key,list);
    }
@@ -263,7 +454,9 @@ export class NorthHeightsPedestrianSimulator001{
    for(const a of this.agents){
      if(this.missionReserved001.has(a.id))continue;
      a.stateAge+=delta;
+     if(this.blockLocal&&this.presentationAdmission&&!this.presentationAdmission(a.id))continue;
      if(a.state==="inside"){
+       if(this.blockLocal)continue;
        a.insideSeconds-=delta;
        if(a.insideSeconds<=0)this.beginJourney(a);
        continue;
@@ -281,6 +474,10 @@ export class NorthHeightsPedestrianSimulator001{
        if(!link){
          if(!this.reroute(a))break;
          continue;
+       }
+       if(this.blockLocal&&link.kind==="crossing"&&a.progress<=EPS&&
+          this.crossingAdmission&&!this.crossingAdmission(p,q)){
+         this.setState(a,"wait");this.yields++;break;
        }
        const length=link.length;
        if(length<EPS){a.segment++;a.progress=0;continue;}

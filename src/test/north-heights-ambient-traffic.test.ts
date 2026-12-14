@@ -3,9 +3,9 @@ import {readFileSync} from "node:fs";
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 
 describe("North Heights ambient traffic",()=>{
-  it("defaults to local vehicles, without pedestrian actors, Finch or Diane mission",()=>{
+  it("defaults to local vehicles and pedestrians, without Finch or Diane mission",()=>{
     expect(northHeightsTrafficFeatures()).toEqual({
-      vehicles:true,pedestrians:false,finch:false,dianeMission:false,
+      vehicles:true,pedestrians:true,finch:false,dianeMission:false,
     });
   });
 
@@ -13,6 +13,9 @@ describe("North Heights ambient traffic",()=>{
     "restores vehicles (%s) and pedestrians (%s) independently",
     (vehicles,pedestrians)=>{
       expect(northHeightsTrafficFeatures({vehicles,pedestrians})).toEqual({
+        vehicles,pedestrians,finch:false,dianeMission:false,
+      });
+      expect(northHeightsTrafficFeatures({vehicles,pedestrians},true)).toEqual({
         vehicles,pedestrians,finch:pedestrians,dianeMission:vehicles&&pedestrians,
       });
     },
@@ -21,7 +24,7 @@ describe("North Heights ambient traffic",()=>{
   it("gates vehicle creation, pedestrian rendering and scripted human asset loads at startup",()=>{
     const city=readFileSync("src/game/experiments/north-heights-city-8.ts","utf8");
     expect(city).toMatch(/if\(trafficFeatures\.vehicles\)\{[\s\S]*?new NH012TrafficSimulator\(0,120125,undefined,true\)/);
-    expect(city).toMatch(/if\(trafficFeatures\.pedestrians\)\{[\s\S]*?new NorthHeightsPedestrianSimulator001/);
+    expect(city).toMatch(/if\(trafficFeatures\.pedestrians\)\{[\s\S]*?new NorthHeightsPedestrianSimulator001\(world\.lotSpecs,world\.treeLocations,true\)/);
     expect(city).toContain("if(!trafficFeatures.pedestrians||pedestrianLoading||pedestrianCharacters)return");
     expect(city).toContain("if(trafficFeatures.finch)void finchSuite?.loadFinch()");
     expect(city).toContain("if(trafficFeatures.dianeMission&&traffic&&pedestrians)");
