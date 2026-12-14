@@ -190,6 +190,7 @@ export async function createNorthHeightsCity8(
   let finchArrivedAnnounced=false;
   let traffic3D:NH009SedanTraffic|null=null;
   let trafficAccumulator=0,visibleTrafficCars=0,visibleAuthenticCars=0;
+  let syncBlockTraffic:(()=>void)|null=null;
   const pinnedTrafficAgents=new Set<string>();
   let trafficRenderStats={resident:0,culled:0,full:0,medium:0,distant:0,renderMs:0};
   const solidVehicleHandles=new Map<string,{
@@ -522,11 +523,12 @@ export async function createNorthHeightsCity8(
       trafficAccumulator=Math.min(.15,trafficAccumulator+dt);
       let steps=0;
       while(trafficAccumulator>=NH012_SIMULATION_DT-1e-7&&steps<3){
+        syncBlockTraffic?.();
         traffic.step();
         trafficAccumulator-=NH012_SIMULATION_DT;
         steps++;
       }
-      if(steps&&solidVehicleHandles.size){
+      if(steps){
         // Physics blockers follow the SAME simulation pose as the LOD meshes.
         for(const agent of traffic.agents){
           const hull=solidVehicleHandles.get(agent.id);
@@ -1167,7 +1169,7 @@ export async function createNorthHeightsCity8(
       traffic3D?.dispose();traffic3D=null;
       for(const hull of solidVehicleHandles.values())hull.dispose();
       solidVehicleHandles.clear();
-      traffic=null;
+      traffic=null;syncBlockTraffic=null;
       lampHandle?.dispose();lampHandle=null;
       treeHandle?.dispose();
       actor?.dispose();
@@ -1217,10 +1219,12 @@ export async function createNorthHeightsCity8(
     console.info("[NH-LIFT-019] generic lift shafts",buildingLifts.count);
     let vehicleObstacles:ReturnType<typeof createNorthHeightsSolidField017>|undefined;
     if(trafficFeatures.vehicles){
-      // GEN-VEH-009: instantiate exactly 62 live NH-012 traffic agents.
-      // The other 63 vehicles are not created, simulated, collided or rendered.
-      // Every live agent uses the accepted source-native Sedan renderer.
-      traffic=new NH012TrafficSimulator(62,120125);
+      // Ambient play uses block-local agents only. Preserve the disabled
+      // authored Diane mission's legacy population contract if explicitly
+      // enabled together with pedestrians in a future district configuration.
+      traffic=trafficFeatures.dianeMission
+        ?new NH012TrafficSimulator(62,120125)
+        :new NH012TrafficSimulator(0,120125,undefined,true);
       // NH-SOLID-017: the same hull for every accepted source Sedan, regardless
       // of original fleet tags, proximity, camera LOD or driver ownership.
       const measuredSedanHull=sedanNativeContactHull007();
@@ -1240,22 +1244,36 @@ export async function createNorthHeightsCity8(
         solidField.isCarClear(pose,agent.length,agent.width,agent.id));
       traffic.configureContactImpulses((agent,pose)=>
         solidField.carImpactAt(pose,agent.id));
-      const pilotIds=assignNH013SedanPilot(traffic,8);
-      const hatchIds=assignNH013HatchbackPilot(traffic,12);
-      const taxiIds=assignNH014TaxiPilot(traffic,NH014_TAXI_COUNT);
-      const kangoIds=assignNH015KangoPilot(traffic,NH015_KANGO_COUNT);
-      // Historical model identity overlay pilots replace agent IDs and geometry
-      // tags. Register physical hulls only AFTER identity assignment completes.
-      for(let i=0;i<traffic.agents.length;i++){
-        const original=traffic.agents[i]!;
-        // Dimensions are immutable on each traffic agent: replace its record
-        // after visual-ID pilot assignments, retaining its final stable ID.
-        const agent={...original,length:solidLength,width:solidWidth};
-        traffic.agents[i]=agent;
-        const p=sedanRoadPosition(agent);
-        solidVehicleHandles.set(agent.id,walk.physics.addSolidTrafficVehicle(
-          {x:p.x,y:p.y,z:p.z,heading:agent.heading},
-          solidLength,solidWidth));
+      const registerTrafficHulls=()=>{
+        if(!traffic||!walk)return;
+        const live=new Set(traffic.agents.map(a=>a.id));
+        for(const [id,hull] of solidVehicleHandles){
+          if(!live.has(id)){hull.dispose();solidVehicleHandles.delete(id);}
+        }
+        for(const agent of traffic.agents){
+          if(solidVehicleHandles.has(agent.id))continue;
+          const p=sedanRoadPosition(agent);
+          solidVehicleHandles.set(agent.id,walk.physics.addSolidTrafficVehicle(
+            {...p,heading:agent.heading},solidLength,solidWidth));
+        }
+      };
+      if(traffic.blockLocal){
+        syncBlockTraffic=()=>{
+          if(!traffic||!walk)return;
+          const player=ridingAgent()??walk.physics.playerPosition();
+          traffic.updateBlockTraffic(player,ridingSedanId,solidLength,solidWidth);
+          registerTrafficHulls();
+        };
+        syncBlockTraffic();
+      }else{
+        // Authored mission compatibility only; not used by ambient play.
+        assignNH013SedanPilot(traffic,8);
+        assignNH013HatchbackPilot(traffic,12);
+        assignNH014TaxiPilot(traffic,NH014_TAXI_COUNT);
+        assignNH015KangoPilot(traffic,NH015_KANGO_COUNT);
+        for(let i=0;i<traffic.agents.length;i++)
+          traffic.agents[i]={...traffic.agents[i]!,length:solidLength,width:solidWidth};
+        registerTrafficHulls();
       }
       walk.physics.commitSolidTrafficPositions();
       console.info("[NH-SOLID-017] solid fleet created",{
@@ -1270,10 +1288,8 @@ export async function createNorthHeightsCity8(
       const other=sourceWheelFit007("sedan","frontRight");
       trafficWheelbase=Math.abs((front.center[2]??0)-(rear.center[2]??0));
       trafficTrack=Math.abs((front.center[0]??0)-(other.center[0]??0));
-      console.info("[GEN-VEH-009] Accepted sedan-only 62-agent native traffic",{
-         liveSedans:traffic.population,
-         legacyIdentityTags:pilotIds.size+hatchIds.size+taxiIds.size+kangoIds.size,
-         remainingDefaultAgents:traffic.population-pilotIds.size-hatchIds.size-taxiIds.size-kangoIds.size,
+      console.info("[GEN-VEH-009] Accepted source-native sedan traffic",{
+         liveSedans:traffic.population,blockLocal:traffic.blockLocal,
          vehicleViews:traffic.population,renderModel:"sedan",dots:0,movingGLBs:0,
       });
       traffic3D.update(traffic.snapshot(),new Set());
@@ -1350,7 +1366,7 @@ export async function createNorthHeightsCity8(
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+
       (world.instanceCount+treeInstances).toLocaleString()+" geometry instances · "+
-      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / 62 accepted source-native sedans, deterministic paint variation, zero dots, no traffic GLB swapping · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
+      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / accepted source-native sedans, deterministic paint variation, zero dots, no traffic GLB swapping · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
       " · "+Math.round(performance.now()-started)+" ms");
     // Loading completes only after the initialized world actually draws.
     scene.onAfterRenderObservable.addOnce(()=>{

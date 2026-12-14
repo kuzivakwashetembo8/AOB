@@ -5,6 +5,8 @@ import {
  nh012HeadingBetween, NH012_SIMULATION_DT,
  type TrafficGraph012,type TrafficConnector012,
 } from "./nh012-lane-network";
+import {nh012BlockZone,NH012_BLOCK_CARS,NH012_TRANSITION_CARS,NH012_BLOCK_TOTAL,
+ type NH012BlockZone} from "./nh012-block-traffic";
 import {NH017_SEDAN_LENGTH,NH017_SEDAN_WIDTH} from "@/game/vehicles/nh-solid-vehicle-collision-017";
 import {
  stage6SteerStep,stage6SweepSedan,STAGE6_WHEELBASE_METERS,
@@ -66,11 +68,17 @@ export interface NH012TrafficSnapshot {
  readonly tick:number;readonly count:number;readonly moving:number;
  readonly braking:number;readonly stopped:number;readonly turning:number;
  readonly agents:readonly NH012Agent[];
+ readonly blockLocal?:true;
 }
 export class NH012TrafficSimulator {
  readonly graph:TrafficGraph012;
  readonly agents:NH012Agent[]=[];
- readonly population:number;
+ get population():number{return this.agents.length;}
+ private blockZone:NH012BlockZone|null=null;
+ private blockPinned:string|null=null;
+ private readonly retiring=new Map<string,number>();
+ private nextBlockSpawn=0;
+ private blockSerial=0;
  private readonly rng:()=>number;
  private readonly reservations=new Map<string,string>();
  /** AOB-010: transparent deadlock witnesses, not teleport/recovery cheats. */
@@ -634,10 +642,13 @@ export class NH012TrafficSimulator {
 
  private readonly destinationNodes:readonly string[];
  tick=0;
- constructor(population=125,seed=120125,graph=buildNorthHeightsTrafficGraph012()){
-   if(!Number.isInteger(population)||population<1||population>125)throw Error("NH012 population outside 1..125");
-   this.population=population;this.graph=graph;this.rng=randomSeeded(seed);
+ constructor(population=125,seed=120125,graph=buildNorthHeightsTrafficGraph012(),
+   readonly blockLocal=false){
+   if(!Number.isInteger(population)||population<(blockLocal?0:1)||population>125||
+     (blockLocal&&population!==0))throw Error("NH012 invalid initial population");
+   this.graph=graph;this.rng=randomSeeded(seed);
    this.destinationNodes=[...graph.nodes.keys()];
+   if(blockLocal)return;
    const available=[...graph.edges.values()];
    for(let i=available.length-1;i>0;i--){
      const j=Math.floor(this.rng()*(i+1));[available[i],available[j]]=[available[j]!,available[i]!];
@@ -655,7 +666,122 @@ export class NH012TrafficSimulator {
        destination,arrivalTick:-1,waitTicks:0});
    }
  }
- private chooseConnector(agent:NH012Agent):TrafficConnector012{
+ /** Local traffic uses the same solver, but owns only currently live agents.
+  * Update at the fixed simulation cadence, using the controlled actor's pose. */
+ updateBlockTraffic(player:{x:number;z:number},pinned:string|null=null,
+   length=NH017_SEDAN_LENGTH,width=NH017_SEDAN_WIDTH):void{
+   if(!this.blockLocal||!Number.isFinite(player.x)||!Number.isFinite(player.z))return;
+   const initial=this.blockZone===null;
+   const previous=this.blockZone;
+   const zone=nh012BlockZone(this.graph,player,previous);
+   this.blockZone=zone;
+   this.blockPinned=pinned;
+   const distance=(a:NH012Agent)=>Math.hypot(a.x-player.x,a.z-player.z);
+   const active=(a:NH012Agent)=>{
+     if(this.freeParkedAgents.has(a.id)){
+       // A parked car is retained while its actual pose is in this block.
+       const x=this.graph.nodes.get("NH012:N:"+zone.ix+":"+zone.iz)!;
+       return a.x>=x.x-3&&a.x<=x.x+67&&a.z>=x.z-3&&a.z<=x.z+67;
+     }
+     const c=a.connectorId?this.graph.connectors.get(a.connectorId):null;
+     return zone.edges.has(a.edgeId)&&(!c||zone.edges.has(c.outgoing));
+   };
+   const isPinned=(a:NH012Agent)=>a.id===pinned||a.id===this.manual?.agentId;
+   // Preserve every shared lane/turn. Retire exclusive agents progressively,
+   // with a hard deadline so stopped or crashed cars cannot accumulate.
+   for(const a of this.agents){
+     if(isPinned(a)||active(a)){
+       if(isPinned(a)||zone!==previous)this.retiring.delete(a.id);
+       if(zone!==previous&&!a.connectorId&&a.plannedConnectorId&&!isPinned(a)){
+         const c=this.graph.connectors.get(a.plannedConnectorId);
+         if(!c||!zone.edges.has(c.outgoing))a.plannedConnectorId=null;
+       }
+     }else if(!this.retiring.has(a.id)){
+       this.retiring.set(a.id,this.tick+Math.round(30+this.rng()*50));
+     }
+   }
+   // Disembarkation can add the previously pinned car to the ambient budget.
+   const local=this.agents.filter(a=>!isPinned(a)&&!this.retiring.has(a.id));
+   if(local.length>NH012_BLOCK_CARS){
+     local.sort((a,b)=>distance(b)-distance(a));
+     for(const a of local.slice(0,local.length-NH012_BLOCK_CARS))
+       this.retiring.set(a.id,this.tick+30+Math.round(this.rng()*30));
+   }
+   const old=this.agents.filter(a=>this.retiring.has(a.id))
+     .sort((a,b)=>this.retiring.get(a.id)!-this.retiring.get(b.id)!||distance(b)-distance(a));
+   // Fast travel or another boundary crossing cannot stack old populations.
+   // Prefer reclaiming already retiring, far-away cars first.
+   if(old.length>NH012_TRANSITION_CARS){
+     old.sort((a,b)=>distance(b)-distance(a));
+     for(const a of old.slice(0,old.length-NH012_TRANSITION_CARS))this.removeBlockAgent(a);
+   }
+   for(const a of [...this.agents]){
+     if(isPinned(a))continue;
+     const deadline=this.retiring.get(a.id);
+     if(deadline!==undefined&&this.tick>=deadline){
+       this.removeBlockAgent(a);continue;
+     }
+     // Outbound approaches terminate at their distant stop line. Do not
+     // reserve the next (out-of-zone) intersection or simulate farther away.
+     const edge=this.graph.edges.get(a.edgeId)!;
+     if(!a.connectorId&&!this.freeParkedAgents.has(a.id)&&zone.exits.has(edge.id)&&
+       a.s>=edge.length-0.1&&!this.impactMotion.has(a.id)&&!this.impactRecovery.has(a.id)&&
+       distance(a)>18)this.removeBlockAgent(a);
+   }
+   if(!initial&&this.tick<this.nextBlockSpawn)return;
+   const target=NH012_BLOCK_CARS-this.agents.filter(a=>!isPinned(a)&&!this.retiring.has(a.id)).length;
+   const slots=Math.min(target,NH012_BLOCK_TOTAL-this.agents.length,initial?NH012_BLOCK_CARS:1);
+   if(slots<=0)return;
+   // Initial population is distributed throughout the block; subsequent
+   // vehicles enter at approach edges, well away from the controlled actor.
+   const ids=initial?[...zone.edges]:[...zone.entries];
+   for(let i=ids.length-1;i>0;i--){
+     const j=Math.floor(this.rng()*(i+1));[ids[i],ids[j]]=[ids[j]!,ids[i]!];
+   }
+   let spawned=0;
+   for(const id of ids){
+     if(spawned>=slots)break;
+     const edge=this.graph.edges.get(id)!;
+     const s=initial?12+this.rng()*20:3+this.rng()*2;
+     const pose=nh012PointOnEdge(edge,s);
+     if(Math.hypot(pose.x-player.x,pose.z-player.z)<18)continue;
+     if(this.agents.some(a=>Math.hypot(a.x-pose.x,a.z-pose.z)<length+MIN_GAP+2||
+       (!a.connectorId&&a.edgeId===id&&Math.abs(a.s-s)<(length+a.length)/2+MIN_GAP+3)))continue;
+     const agent:NH012Agent={
+       id:"NH012:BLOCK:"+this.blockSerial++,modelId:"sedan",paintId:"LOCAL",
+       length,width,edgeId:id,connectorId:null,plannedConnectorId:null,s,
+       speed:2+this.rng()*2,x:pose.x,z:pose.z,
+       heading:nh012HeadingBetween(edge.start,edge.end),state:"moving",
+       destination:edge.to,arrivalTick:-1,waitTicks:0,
+     };
+     if(this.solidAdmission&&!this.solidAdmission(agent,agent))continue;
+     this.agents.push(agent);spawned++;
+   }
+   this.nextBlockSpawn=this.tick+8;
+ }
+ private removeBlockAgent(a:NH012Agent):void{
+   const i=this.agents.indexOf(a);if(i<0)return;
+   this.agents.splice(i,1);
+   this.retiring.delete(a.id);
+   this.freeParkedAgents.delete(a.id);
+   this.impactMotion.delete(a.id);this.impactRecovery.delete(a.id);
+   this.blockedConnectorSince.delete(a.id);this.blockedExitSince.delete(a.id);
+   for(const [key,id] of this.reservations)if(id===a.id)this.reservations.delete(key);
+   for(const key of this.impactCooldown.keys())
+     if(key.split("|").includes(a.id))this.impactCooldown.delete(key);
+   this.clearTargetDrive003(a.id);this.clearDriverTurn(a.id);
+   if(this.driverBrakeId===a.id)this.setDriverBrake(null,false);
+   if(this.driverThrottleId===a.id)this.setDriverThrottle(null,0);
+ }
+ private blockRestricted(a:NH012Agent):boolean{
+   return this.blockLocal&&this.blockZone!==null&&a.id!==this.blockPinned&&
+     a.id!==this.manual?.agentId&&!this.retiring.has(a.id);
+ }
+ private legalAmbientTurns(a:NH012Agent):readonly TrafficConnector012[]{
+   const options=this.graph.turns.get(a.edgeId)??[];
+   return this.blockRestricted(a)?options.filter(c=>this.blockZone!.edges.has(c.outgoing)):options;
+ }
+ private chooseConnector(agent:NH012Agent):TrafficConnector012|null{
    const edge=this.graph.edges.get(agent.edgeId)!;
   const targeted=this.targeted;
   if(targeted?.agentId===agent.id&&!targeted.arrived){
@@ -667,10 +793,23 @@ export class NH012TrafficSimulator {
     return choice;
    }
   }
-   const cached=agent.plannedConnectorId?this.graph.connectors.get(agent.plannedConnectorId):undefined;
+   const options=this.legalAmbientTurns(agent);
+   const cached=agent.plannedConnectorId?options.find(c=>c.id===agent.plannedConnectorId):undefined;
    if(cached)return cached;
-   const options=this.graph.turns.get(edge.id)??[];
-   if(!options.length)throw Error("NH012 no legal turn at "+edge.to);
+   if(!options.length){
+     if(this.blockRestricted(agent))return null;
+     throw Error("NH012 no legal turn at "+edge.to);
+   }
+   if(this.blockRestricted(agent)){
+     // Mix straight and turning movements without any city-wide destination.
+     const choices=options.flatMap(c=>{
+       const next=this.graph.edges.get(c.outgoing)!;
+       return next.dx===edge.dx&&next.dz===edge.dz?[c,c]:[c];
+     });
+     const chosen=choices[Math.floor(this.rng()*choices.length)]!;
+     agent.plannedConnectorId=chosen.id;
+     return chosen;
+   }
    if(edge.to===agent.destination)
      agent.destination=this.destinationNodes[Math.floor(this.rng()*this.destinationNodes.length)]!;
    const target=this.graph.nodes.get(agent.destination)!;
@@ -896,6 +1035,7 @@ export class NH012TrafficSimulator {
      for(const agent of queue){
        if(this.targeted?.agentId===agent.id&&this.targeted.arrived)continue;
        let connector=this.chooseConnector(agent);
+       if(!connector)continue;
        // A permanently blocked preferred turn can starve a whole junction.
        // Before acquiring a reservation, ordinary AI may take another legal
        // free outgoing edge. Never override authored routes or driver turns.
@@ -904,8 +1044,9 @@ export class NH012TrafficSimulator {
          const waiting=this.tick-(this.blockedExitSince.get(agent.id)??this.tick);
          if(waiting>=20&&this.targeted?.agentId!==agent.id&&
            this.driverTurn?.agentId!==agent.id){
-           const alternates=(this.graph.turns.get(agent.edgeId)??[])
-             .filter(c=>c.id!==connector.id&&this.hasExitSpace(c.outgoing,agent))
+           const selectedId=connector.id;
+           const alternates=this.legalAmbientTurns(agent)
+             .filter(c=>c.id!==selectedId&&this.hasExitSpace(c.outgoing,agent))
              .sort((a,b)=>a.id.localeCompare(b.id));
            const alternative=alternates[0];
            if(alternative){connector=alternative;agent.plannedConnectorId=alternative.id;}
@@ -929,7 +1070,7 @@ export class NH012TrafficSimulator {
  snapshot():NH012TrafficSnapshot{
    const counts={moving:0,braking:0,stopped:0,turning:0};
    for(const a of this.agents)counts[a.state]++;
-   return {tick:this.tick,count:this.agents.length,...counts,agents:this.agents};
+   return {tick:this.tick,count:this.agents.length,...counts,agents:this.agents,...(this.blockLocal?{blockLocal:true as const}:{})};
  }
  /** Stable identity and conservative per-lane longitudinal safety witnesses. */
  validate():string[]{

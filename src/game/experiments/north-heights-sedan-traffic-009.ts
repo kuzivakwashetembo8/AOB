@@ -156,6 +156,12 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
     if(snapshot.tick===tick && (!camera||moved<.45) && (!activityCentre||centreMoved<.45))return last;
     const renderStarted=performance.now();
     sedanFleetAudit009(snapshot);
+    // Departed block agents must not leave per-ID wheel or residency state.
+    if(snapshot.blockLocal){
+      const live=new Set(snapshot.agents.map(a=>a.id));
+      for(const id of positions.keys())if(!live.has(id))positions.delete(id);
+      for(const id of residentAgents)if(!live.has(id))residentAgents.delete(id);
+    }
     tick=snapshot.tick;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
     for(const b of buckets.values())b.count=0;
