@@ -3,7 +3,7 @@ export const NORTH_HEIGHTS_AMBIENT_TRAFFIC: Readonly<{
   vehicles: boolean;
   pedestrians: boolean;
 }> = {
-  vehicles: false,
+  vehicles: true,
   pedestrians: false,
 };
 

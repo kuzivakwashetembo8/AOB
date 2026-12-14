@@ -3,6 +3,7 @@
  * Color is immutable per identity and independent of simulation frame/position.
  */
 import type {NH012TrafficSnapshot} from "./nh012-traffic-simulator";
+import {NH012_BLOCK_TOTAL} from "./nh012-block-traffic";
 export const NH009_SEDAN_COUNT=62;
 export const NH009_SEDAN_MODEL="sedan" as const;
 export const NH009_SEDAN_PAINTS=[
@@ -28,13 +29,15 @@ export function sedanPaint009(agentId:string):string{
  return NH009_SEDAN_PAINTS[(h>>>0)%NH009_SEDAN_PAINTS.length]!;
 }
 export function sedanFleetAudit009(snapshot:NH012TrafficSnapshot){
- if(snapshot.count!==NH009_SEDAN_COUNT||snapshot.agents.length!==NH009_SEDAN_COUNT)
-   throw Error("GEN-VEH-009 sedan fleet must contain exactly 62 live NH-012 agents");
+ const expected=snapshot.blockLocal?snapshot.count:NH009_SEDAN_COUNT;
+ if(snapshot.count!==expected||snapshot.agents.length!==expected||
+   (snapshot.blockLocal&&(expected<0||expected>NH012_BLOCK_TOTAL)))
+   throw Error("GEN-VEH-009 invalid live NH-012 fleet population");
  const uniqueIds=new Set(snapshot.agents.map(a=>a.id));
- if(uniqueIds.size!==NH009_SEDAN_COUNT)
+ if(uniqueIds.size!==expected)
    throw Error("GEN-VEH-009 duplicate/missing traffic identities");
  const paints=new Set(snapshot.agents.map(a=>sedanPaint009(a.id)));
- if(paints.size<8)throw Error("GEN-VEH-009 insufficient sedan paint variation");
- return {vehicles:NH009_SEDAN_COUNT,model:NH009_SEDAN_MODEL,
+ if(!snapshot.blockLocal&&paints.size<8)throw Error("GEN-VEH-009 insufficient sedan paint variation");
+ return {vehicles:expected,model:NH009_SEDAN_MODEL,
    colors:paints.size,missing:0} as const;
 }
