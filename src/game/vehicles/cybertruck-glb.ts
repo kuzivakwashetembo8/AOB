@@ -1,6 +1,6 @@
 /** Direct source GLB fleet: shared geometry and paint-only material variants. */
 import {
- AssetContainer,Color3,DynamicTexture,PBRMaterial,Quaternion,Scene,Texture,
+ AssetContainer,Color3,DynamicTexture,Matrix,PBRMaterial,Quaternion,Scene,Texture,
  TransformNode,Vector3,loadAssetContainerAsync,
 } from "@babylonjs/core";
 
@@ -9,7 +9,6 @@ export const CYBERTRUCK_GLB="/GLBs/Cars/AOB_Cybertruck.glb";
 export const CYBERTRUCK_WHEEL_NODES=[
  "Front_Left_Wheel","Front_Right_Wheel","Back_Left_Wheel","Back_Right_Wheel",
 ] as const;
-const UP=Vector3.Up(),RIGHT=Vector3.Right();
 
 export async function loadFleetGlb(scene:Scene,model:FleetVehicle):Promise<AssetContainer>{
  await import("@babylonjs/loaders/glTF");
@@ -83,74 +82,78 @@ function bounds(root:TransformNode){
  return {min,max,meshes};
 }
 
-/** Fit to the supplied contact length. Reparent each complete source wheel to
- * world-aligned rig pivots before applying yaw and roll, so the glTF-to-
- * Babylon handedness conversion cannot reverse front steering or separate
- * treads from rims. No vertex geometry or PBR material is regenerated. */
+/** Fit the unmodified source GLB with measured scale, yaw and contact offset.
+ * Preserve every authored mesh, hierarchy, local material and UV. Original
+ * independently authored wheels rotate within their existing hierarchy:
+ * conjugate the hub-space motion through the original parent transform,
+ * instead of flattening or reparenting a mirrored glTF subtree.
+ * Combined wheel geometry intentionally stays static during visual acceptance. */
 export function instantiateFleetVehicle(
  scene:Scene,source:AssetContainer,name:string,model:FleetVehicle,paint:string,
 ):CybertruckView{
- const length=model.length;
- if(!Number.isFinite(length)||length<=0)throw Error("Invalid Cybertruck contact length");
+ if(!Number.isFinite(model.sourceScale)||model.sourceScale<=0)throw Error("Invalid source fit: "+model.id);
  const entries=source.instantiateModelsToScene(n=>name+":"+n,false,{doNotInstantiate:true});
  const anchor=new TransformNode(name,scene);
  const visual=new TransformNode(name+":fit",scene);
  visual.parent=anchor;
  try{
   for(const root of entries.rootNodes)root.parent=visual;
-  const raw=bounds(visual);
-  const sourceLength=raw.max.z-raw.min.z;
-  if(Math.abs(sourceLength-length)>.12)throw Error("Unexpected fleet source length: "+model.id+" "+sourceLength);
-  visual.scaling.setAll(length/sourceLength);
-  const fitted=bounds(visual);
-  visual.position.set(-(fitted.min.x+fitted.max.x)/2,-fitted.min.y,
-   -(fitted.min.z+fitted.max.z)/2);
+  visual.scaling.setAll(model.sourceScale);
+  visual.rotation.y=model.sourceYaw;
+  visual.position.set(model.sourceOffset[0]!,model.sourceOffset[1]!,model.sourceOffset[2]!);
   visual.computeWorldMatrix(true);
+  const fitted=bounds(visual);
   for(const mesh of fitted.meshes){
    mesh.isPickable=false;mesh.receiveShadows=false;
    const material=mesh.material;
-   if(model.id!=="cybertruck"&&material instanceof PBRMaterial&&material.name.startsWith("Fleet_Paint_")){
+   // Preserve the original default, and never tint texture-atlas materials.
+   if(paint!=="source"&&material instanceof PBRMaterial&&
+     !material.albedoTexture&&model.paintMaterials.includes(material.name)){
     let variants=paintVariants.get(source);if(!variants){variants=new Map();paintVariants.set(source,variants);}
     const key=material.uniqueId+":"+paint;let variant=variants.get(key);
     if(!variant){
-      variant=material.clone(model.id+":paint:"+paint);variant.albedoColor=Color3.FromHexString(paint).toLinearSpace();
+      variant=material.clone(model.id+":paint:"+paint);
+      variant.albedoColor=Color3.FromHexString(paint).toLinearSpace();
       variants.set(key,variant);
     }
     mesh.material=variant;
    }
   }
   const descendants=visual.getDescendants(false);
-  const wheelNodes=CYBERTRUCK_WHEEL_NODES.map(corner=>{
-   const node=descendants.find(n=>n.name===name+":"+corner);
-   if(!(node instanceof TransformNode))throw Error("Cybertruck source pivot missing: "+corner);
+  const rigs=model.sourceWheelNodes.map((sourceName,i)=>{
+   const node=descendants.find(n=>n.name===name+":"+sourceName);
+   if(!(node instanceof TransformNode)||!node.parent)
+    throw Error("Source wheel pivot missing: "+model.id+" "+sourceName);
    node.computeWorldMatrix(true);
-   return node;
-  });
-  const centers=wheelNodes.map(w=>w.getAbsolutePosition().clone());
-  const wheelbase=Math.abs((centers[0]!.z+centers[1]!.z-centers[2]!.z-centers[3]!.z)/2);
-  const track=Math.abs(centers[0]!.x-centers[1]!.x);
-  const frontWheelBounds=bounds(wheelNodes[0]!);
-  const radius=(frontWheelBounds.max.y-frontWheelBounds.min.y)/2;
-  if(centers[0]!.z<=centers[2]!.z||Math.abs(wheelbase-model.wheelbase)>.2||Math.abs(track-model.track)>.2||radius<.2)
-   throw Error("Fleet source axle geometry or forward axis is invalid: "+model.id);
-  const rigs=wheelNodes.map((node,i)=>{
-   const steering=new TransformNode(name+":steer:"+CYBERTRUCK_WHEEL_NODES[i],scene);
-   steering.parent=anchor;steering.position.copyFrom(centers[i]!);
-   steering.rotationQuaternion=Quaternion.Identity();
-   const rolling=new TransformNode(name+":roll:"+CYBERTRUCK_WHEEL_NODES[i],scene);
-   rolling.parent=steering;rolling.rotationQuaternion=Quaternion.Identity();
-   steering.computeWorldMatrix(true);rolling.computeWorldMatrix(true);
-   // Keep the complete source wheel (tyre, rim, tread and hub) at this hub.
-   node.setParent(rolling);
-   return {steering,rolling};
+   const center=model.wheelCenters[i]!;
+   const cx=center[0]!,cy=center[1]!,cz=center[2]!;
+   const parentWorld=node.parent.getWorldMatrix().clone();
+   const before=node.getWorldMatrix().multiply(Matrix.Translation(-cx,-cy,-cz));
+   const after=Matrix.Translation(cx,cy,cz).multiply(parentWorld.invert());
+   const rotation=node.rotationQuaternion?.clone()??Quaternion.FromEulerAngles(
+     node.rotation.x,node.rotation.y,node.rotation.z);
+   node.rotationQuaternion=rotation.clone();
+   return {node,before,after,restPosition:node.position.clone(),
+    restScale:node.scaling.clone(),restRotation:rotation,
+    roll:Matrix.Identity(),yaw:Matrix.Identity(),a:Matrix.Identity(),b:Matrix.Identity()};
   });
   let disposed=false;
-  return {anchor,wheelbase,track,radius,
+  return {anchor,wheelbase:model.wheelbase,track:model.track,radius:model.radii[0]!,
    setWheelPose(spin,steer){
     for(const [i,rig] of rigs.entries()){
-     const wheelRoll=Quaternion.RotationAxis(RIGHT,spin*radius/model.radii[i]!);
-     rig.steering.rotationQuaternion=Quaternion.RotationAxis(UP,i<2?steer:0);
-     rig.rolling.rotationQuaternion=wheelRoll;
+     const frontSteer=i<2?steer:0;
+     // The zero pose is exactly the authored local transform, not a matrix
+     // decomposition. Preserve the source bind pose and negative scale.
+     if(spin===0&&frontSteer===0){
+      rig.node.position.copyFrom(rig.restPosition);rig.node.scaling.copyFrom(rig.restScale);
+      rig.node.rotationQuaternion!.copyFrom(rig.restRotation);continue;
+     }
+     Matrix.RotationXToRef(spin*model.radii[0]!/model.radii[i]!,rig.roll);
+     Matrix.RotationYToRef(frontSteer,rig.yaw);
+     rig.before.multiplyToRef(rig.roll,rig.a);
+     rig.a.multiplyToRef(rig.yaw,rig.b);
+     rig.b.multiplyToRef(rig.after,rig.a);
+     rig.a.decompose(rig.node.scaling,rig.node.rotationQuaternion!,rig.node.position);
     }
    },
    dispose(){

@@ -3,6 +3,7 @@ import {ArcRotateCamera,Color3,Color4,Engine,HemisphericLight,MeshBuilder,
  Scene,StandardMaterial,TransformNode,Vector3} from "@babylonjs/core";
 import type {AssetContainer} from "@babylonjs/core";
 import {loadFleetGlb,instantiateFleetVehicle,disposeFleetSource,type CybertruckView} from "./cybertruck-glb";
+import {configureLocalGameDecoders} from "@/game/core/local-decoders";
 import type {GalleryVehicle008} from "./vehicle-inspection-registry-008";
 type Perspective008="front"|"rear"|"left"|"right"|"top"|"threeQuarter";
 export interface VehicleInspectionScene008 {
@@ -11,6 +12,7 @@ export interface VehicleInspectionScene008 {
  dispose():void;
 }
 export function createVehicleInspectionScene008(canvas:HTMLCanvasElement):VehicleInspectionScene008{
+ configureLocalGameDecoders();
  const engine=new Engine(canvas,true,{stencil:false,preserveDrawingBuffer:false},true);
  engine.setHardwareScalingLevel(Math.max(1,(typeof window==="undefined"?1:window.devicePixelRatio)/1.6));
  const scene=new Scene(engine);
@@ -56,7 +58,7 @@ export function createVehicleInspectionScene008(canvas:HTMLCanvasElement):Vehicl
     if(closed||currentVersion!==version){disposeFleetSource(loaded);return "REVIEW SWITCHED";}
     source=loaded;fleetView=instantiateFleetVehicle(scene,loaded,"gallery:"+model.id,model,model.paint);
     fleetView.anchor.parent=root;
-    return "SOURCE GLB // "+model.triangles.toLocaleString()+" triangles // "+Math.round(model.bytes/1024)+" KB // 4 independent wheel assemblies";
+    return "SOURCE GLB // "+model.triangles.toLocaleString()+" triangles // "+Math.round(model.bytes/1024)+" KB // "+(model.sourceWheelNodes.length?"4 mapped source wheel assemblies":"TEMPORARY STATIC WHEELS");
    }catch(error){if(!closed&&currentVersion===version)teardown();throw error;}
   },
   view,
