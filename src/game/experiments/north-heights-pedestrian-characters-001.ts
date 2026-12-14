@@ -41,12 +41,14 @@ export interface PedestrianCharacterRenderer001{
  readonly skeletons:number;readonly loadedAppearances:number;
  readonly failedAppearances:number;readonly pendingAppearances:number;
  readonly evictedAppearances:number;readonly lastUpdateMs:number;
+ prepareAppearance:(id:number)=>"pending"|"ready"|"failed";
+ isPresented:(id:string)=>boolean;
  update:(sim:NorthHeightsPedestrianSimulator001,playerPosition:PlayerPoint|null)=>void;
  dispose:()=>void;
 }
 export async function loadNorthHeightsPedestrianCharacters001(
  scene:Scene,ground:(x:number,z:number)=>number,mobile:boolean,
- report?:(message:string)=>void,isClosed?:()=>boolean,
+ report?:(message:string)=>void,isClosed?:()=>boolean,blockLocal=false,
 ):Promise<PedestrianCharacterRenderer001>{
  const containers=new Map<number,AssetContainer>();
  const pool:Slot[]=[];
@@ -54,7 +56,7 @@ export async function loadNorthHeightsPedestrianCharacters001(
  const pending=new Set<number>();
  const failed=new Set<number>();
  const lastUsed=new Map<number,number>();
- const maxInactiveAssets=mobile?12:24;
+ const maxInactiveAssets=blockLocal?(mobile?4:8):(mobile?12:24);
  const maxConcurrentLoads=mobile?1:2;
  const maxActivationsPerFrame=mobile?1:2;
  const maxReleasesPerFrame=mobile?2:4;
@@ -137,6 +139,7 @@ export async function loadNorthHeightsPedestrianCharacters001(
        throw Error("PED-001 optimized GLB missing Idle/Walk or skeleton: "+appearance);
      const slot:Slot={appearance,anchor,model,entries,groups,clip:null,
        assigned:null,phase:((pool.length*47)%97)/97};
+     groups.forEach(g=>g.stop());
      anchor.setEnabled(false);
      pool.push(slot);
      createdSkeletons+=entries.skeletons.length;
@@ -180,6 +183,22 @@ export async function loadNorthHeightsPedestrianCharacters001(
        console.warn("[PED-002] NPC appearance failed to load",appearance,error);
      });
  };
+ /** Validate both asset and pooled rig before a local logical actor may spawn.
+  * The caller requests at most one pending appearance at a time. */
+ const prepareAppearance=(appearance:number):"pending"|"ready"|"failed"=>{
+   if(cancelled()||failed.has(appearance))return "failed";
+   if(!containers.has(appearance)){requestAsset(appearance);return "pending";}
+   lastUsed.set(appearance,frame);
+   if(pool.some(slot=>slot.appearance===appearance&&slot.assigned===null))return "ready";
+   // A live duplicate is not an eligible new character.
+   if(pool.some(slot=>slot.appearance===appearance&&slot.assigned!==null))return "pending";
+   try{createSlot(appearance);return "ready";}
+   catch(error){
+     failed.add(appearance);
+     console.warn("[PED-002] GLB lacks valid rig/geometry; NPC remains absent",appearance,error);
+     discardAsset(appearance);return "failed";
+   }
+ };
  const groundSupport=(sim:NorthHeightsPedestrianSimulator001,a:PedAgent001)=>{
    const start=sim.graph.nodes.get(a.route[0]??"");
    const end=sim.graph.nodes.get(a.route[a.route.length-1]??"");
@@ -198,6 +217,8 @@ export async function loadNorthHeightsPedestrianCharacters001(
    get pendingAppearances(){return pending.size;},
    get evictedAppearances(){return evicted;},
    get lastUpdateMs(){return lastUpdateMs;},
+   prepareAppearance,
+   isPresented:(id)=>assigned.has(id),
    update(sim,playerPosition){
      if(cancelled())return;
      const started=performance.now();
@@ -222,17 +243,21 @@ export async function loadNorthHeightsPedestrianCharacters001(
        return;
      }
      const supportY=(a:PedAgent001)=>groundSupport(sim,a);
+     // Local mode is already spatially bounded to the current block (plus
+     // its handoff). No second radial cull can create a nearby invisible body.
+     const eligible=(a:PedAgent001,active:boolean)=>blockLocal?a.state!=="inside":
+       pedestrianCharacterEligible001(a,point,active,mobile);
      const byId=new Map(sim.agents.map(a=>[a.id,a]));
      let releasedThisFrame=0;
      for(const [id,slot] of [...assigned]){
        const agent=byId.get(id);
-       if((!agent||!pedestrianCharacterEligible001(agent,point,true,mobile))&&
-          releasedThisFrame<maxReleasesPerFrame){
+       if((!agent||!eligible(agent,true))&&
+          (blockLocal||releasedThisFrame<maxReleasesPerFrame)){
          release(slot);releasedThisFrame++;
        }
      }
      const candidates=sim.agents.filter(a=>
-       !assigned.has(a.id)&&pedestrianCharacterEligible001(a,point,false,mobile));
+       !assigned.has(a.id)&&eligible(a,false));
      candidates.sort((a,b)=>{
        const priority=pedestrianCharacterPriority001(a.state)-pedestrianCharacterPriority001(b.state);
        if(priority)return priority;
@@ -271,7 +296,7 @@ export async function loadNorthHeightsPedestrianCharacters001(
        slot.anchor.rotation.y+=angleDelta(slot.anchor.rotation.y,a.heading)*.25;
        play(slot,pedestrianCharacterClip001(a.state));
      }
-     if(frame%90===0)prune();
+     if(frame%90===0||(blockLocal&&releasedThisFrame>0))prune();
      lastUpdateMs=performance.now()-started;
    },
    dispose,

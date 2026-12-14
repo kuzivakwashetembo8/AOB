@@ -41,6 +41,7 @@ import {createNorthHeightsSolidField017}
   from "@/game/vehicles/nh-solid-vehicle-collision-017";
 import {NH012TrafficSimulator} from "@/game/traffic/nh012-traffic-simulator";
 import {NorthHeightsPedestrianSimulator001} from "./north-heights-pedestrian-simulator-001";
+import {pedestrianCrossingClear} from "./north-heights-pedestrian-block-traffic";
 import {loadNorthHeightsPedestrianCharacters001,type PedestrianCharacterRenderer001} from "./north-heights-pedestrian-characters-001";
 import {PED002_NPC_TOTAL_BYTES} from "./north-heights-pedestrian-asset-manifest-002";
 import {NH012_SIMULATION_DT} from "@/game/traffic/nh012-lane-network";
@@ -564,12 +565,16 @@ export async function createNorthHeightsCity8(
       pedestrianAccumulator=Math.min(.15,pedestrianAccumulator+dt);
       let pedSteps=0;
       while(pedestrianAccumulator>=.05-1e-7&&pedSteps++<3){
+        if(pedestrians.blockLocal&&pedestrianCharacters&&walk){
+          const player=ridingAgent()??walk.physics.playerPosition();
+          pedestrians.updateBlockTraffic(player,pedestrianCharacters.prepareAppearance);
+        }
         pedestrians.step(.05);pedestrianAccumulator-=.05;
       }
       // Before Reese's next Rapier movement, register nearby NPC capsules.
       if(walk){
         walk.physics.syncNearbyPedestrians(pedestrians.agents
-          .filter(a=>a.state!=="inside")
+          .filter(a=>a.state!=="inside"&&(!pedestrians?.blockLocal||pedestrianCharacters?.isPresented(a.id)))
           .map(a=>({id:a.id,x:a.x,y:northHeightsGround(a.x,a.z)+.92,z:a.z})));
       }
       const driven=ridingAgent();
@@ -586,7 +591,8 @@ export async function createNorthHeightsCity8(
     hornCheck+=dt;
     if(hornCheck>=.30&&traffic&&pedestrians&&vehicleAudio.isUnlocked){
       hornCheck=0;
-      const visiblePeople=pedestrians.agents.filter(p=>p.state!=="inside");
+      const visiblePeople=pedestrians.agents.filter(p=>p.state!=="inside"&&
+        (!pedestrians?.blockLocal||pedestrianCharacters?.isPresented(p.id)));
       const reese=!ridingSedanId&&walk?walk.physics.playerPosition():null;
       let hornCount=0;
       for(const car of traffic.agents){
@@ -1235,7 +1241,8 @@ export async function createNorthHeightsCity8(
         buildings:world.lotSpecs,trees:treeHandle?world.treeLocations:[],
         lamps:planNorthHeightsStreetLamps012(world.treeLocations),
         cars:()=>traffic?.agents??[],
-        people:()=>pedestrians?.agents??[],
+        people:()=>pedestrians?.agents.filter(a=>!pedestrians?.blockLocal||
+          pedestrianCharacters?.isPresented(a.id))??[],
         player:()=>!ridingSedanId&&mode==="walk"&&walk?walk.physics.playerPosition():null,
       });
       traffic.configureStage6FreeDriving((pose,length,width,id)=>
@@ -1301,15 +1308,22 @@ export async function createNorthHeightsCity8(
     }
     const solidField=vehicleObstacles;
     if(trafficFeatures.pedestrians){
-      // PED-002: preserve 60 logical agents and their original routes.
-      // No colored proxies; GLBs appear only when their unique asset is ready.
-      // Crossings remain geometric-only until the dedicated yielding stage.
-      pedestrians=new NorthHeightsPedestrianSimulator001(world.lotSpecs,world.treeLocations);
+      // Ambient play owns only local pedestrians. Keep the disabled authored
+      // mission's legacy actor identities available via its explicit opt-in.
+      pedestrians=trafficFeatures.finch
+        ?new NorthHeightsPedestrianSimulator001(world.lotSpecs,world.treeLocations)
+        :new NorthHeightsPedestrianSimulator001(world.lotSpecs,world.treeLocations,true);
       if(solidField)pedestrians.setVehicleOccupancy((x,z)=>solidField.personClear({x,z}));
+      if(pedestrians.blockLocal){
+        pedestrians.setPresentationAdmission(id=>pedestrianCharacters?.isPresented(id)??false);
+        pedestrians.setCrossingAdmission((from,to)=>pedestrianCrossingClear(from,to,
+          traffic?.agents.map(a=>({x:a.x,z:a.z,heading:a.heading,length:a.length,
+            speed:traffic!.isManualDriving(a.id)?traffic!.manualSignedSpeed(a.id):a.speed}))??[]));
+      }
       pedestrians.setPlayerOccupancy(()=>ridingSedanId||machineView||!walk
         ?null:walk.physics.playerPosition(),northHeightsGround);
       console.info("[PED-002] pedestrian graph and independent simulator initialized",{
-        agents:pedestrians.population,nodes:pedestrians.graph.nodes.size,
+        agents:pedestrians.population,blockLocal:pedestrians.blockLocal,nodes:pedestrians.graph.nodes.size,
         doorways:pedestrians.graph.entrances.size,parks:pedestrians.graph.parks.length,
         crossings:pedestrians.graph.crossings,unreachable:pedestrians.graph.unreachable,
         characterGLBs:0,
@@ -1395,11 +1409,11 @@ export async function createNorthHeightsCity8(
       if(!trafficFeatures.pedestrians||pedestrianLoading||pedestrianCharacters)return;
       pedestrianLoading=true;
       void loadNorthHeightsPedestrianCharacters001(scene,northHeightsGround,mobile,
-        message=>console.info("[PED-001 optimized]",message),()=>closed)
+        message=>console.info("[PED-001 optimized]",message),()=>closed,!trafficFeatures.finch)
         .then(renderer=>{
           if(closed){renderer.dispose();return;}
           pedestrianCharacters=renderer;
-          console.info("[PED-002] 60 logical agents each have a unique NPC appearance",{
+          console.info("[PED-002] distinct NPC appearances available for bounded streaming",{
             available:60,resident:renderer.loadedAppearances,pool:renderer.pooled,
             sourceBytes:PED002_NPC_TOTAL_BYTES,vehicleAgents:traffic?.population,
           });
