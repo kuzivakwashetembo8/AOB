@@ -384,17 +384,21 @@ export async function createNorthHeightsCity8(
       onLocationChange?.(location.text);
     }
   };
-  const combatCameraEligible=()=>Boolean(settings.enableCharacter&&actor?.handItem==="gun"&&
+  const equippedP19=()=>actor?.equippedWeapon==="p19";
+  // An unarmed P-19 exit must be allowed to finish the existing rear blend.
+  // Other weapons still clear immediately on holster as before.
+  const combatCameraEligible=()=>Boolean(settings.enableCharacter&&actor&&
       mode==="walk"&&!ridingSedanId&&!machineView&&!paused&&!uiBlocked&&!document.hidden&&
       !liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin&&
       !liftFrame?.traveling&&!genericLiftFrame?.traveling);
-  const wantsFirstPerson=()=>combatCameraEligible()&&combatCameraEngaged(combatCamera,performance.now());
-  const setCameraAt=(player:{x:number;y:number;z:number},dt=0)=>{
+  const wantsFirstPerson=()=>combatCameraEligible()&&combatCameraEngaged(combatCamera,performance.now(),equippedP19());
+  const setCameraAt=(player:{x:number;y:number;z:number},dt=0,allowCombat=true)=>{
     const now=performance.now();
-    const eligible=combatCameraEligible();
-    combatCamera=advanceCombatCamera(combatCamera,now,dt,eligible);
+    const eligible=allowCombat&&combatCameraEligible();
+    const pistolEquipped=equippedP19();
+    combatCamera=advanceCombatCamera(combatCamera,now,dt,eligible,pistolEquipped);
     const blend=combatCameraBlend(combatCamera);
-    const firstPerson=eligible&&combatCameraEngaged(combatCamera,now);
+    const firstPerson=eligible&&combatCameraEngaged(combatCamera,now,pistolEquipped);
     // Keep the actual current aim yaw and pitch in both directions. On the
     // last return frame the rear pose and the character share that bearing.
     if(!firstPerson&&firstPersonCameraActive&&mode==="walk"&&!ridingSedanId&&!machineView)
@@ -1094,7 +1098,7 @@ export async function createNorthHeightsCity8(
         // the combat viewmodel. Preserve its existing independent orbit.
         const wasCombat=firstPersonCameraActive||wantsFirstPerson();
         clearCombatCamera();
-        if(wasCombat)setCameraAt(walk.physics.playerPosition());
+        if(wasCombat)setCameraAt(walk.physics.playerPosition(),0,false);
       }
       machineView=!machineView;
       if(machineView){
@@ -1120,8 +1124,18 @@ export async function createNorthHeightsCity8(
     driveToFinchHQ,
     startDianeMission(){return dianeLevel?.assign()??false;},
     reportDianeMission(){return dianeLevel?.report()??false;},
-    setReeseHandItem(item){if(item==="hand")clearCombatCamera();actor?.setHandItem(item);},
-    setReeseWeapon(id){if(id==="hand")clearCombatCamera();actor?.setWeapon(id);},
+    setReeseHandItem(item){
+      const wasP19=equippedP19();
+      if(item==="hand"&&!wasP19)clearCombatCamera();
+      actor?.setHandItem(item);
+      if(wasP19||equippedP19())combatCamera={...combatCamera,shotUntilMs:0};
+    },
+    setReeseWeapon(id){
+      const wasP19=equippedP19();
+      if(id==="hand"&&!wasP19)clearCombatCamera();
+      actor?.setWeapon(id);
+      if(wasP19||equippedP19())combatCamera={...combatCamera,shotUntilMs:0};
+    },
     setReeseAiming(active){
       const wasAiming=reeseAiming;
       reeseAiming=Boolean(active)&&Boolean(actor?.handItem==="gun")&&
@@ -1388,7 +1402,7 @@ export async function createNorthHeightsCity8(
       // The actor reports only successful firearm shots, including every
       // automatic-fire round. Punches, dry fire and rejected attacks never
       // enter or renew first person.
-      if(combatCameraEligible())combatCamera=recordCombatCameraShot(combatCamera,performance.now());
+      if(weapon!=="p19"&&combatCameraEligible())combatCamera=recordCombatCameraShot(combatCamera,performance.now());
       if(weapon==="m4a1"||weapon==="mpx9")vehicleAudio.startAutomaticFire(weapon,100);
       else vehicleAudio.playCombatCue("shoot");
     },()=>vehicleAudio.stopAutomaticFire());
@@ -1398,7 +1412,9 @@ export async function createNorthHeightsCity8(
     // The existing GTD humanoid is an actual playable alternative, not a
     // spectator. The same physical capsule and world coordinates drive either model.
     status("Loading the accepted GTD UAL humanoid and locomotion clips");
+    const pistolReady=actor.preloadP19Viewmodel();
     humanoid=await loadMeridiaCharacterTrial(scene);
+    await pistolReady;
     if(closed)return controller;
     const actorCount=actor.poseReport.meshCount+humanoid.report().meshCount;
     setActiveCharacter(settings.enableCharacter);

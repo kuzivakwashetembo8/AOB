@@ -77,14 +77,71 @@ describe("automatic combat camera",()=>{
   expect(advanceCombatCamera(s,1000,Number.NaN,true)).toEqual(s);
   expect(advanceCombatCamera(s,1000,-.2,true)).toEqual(s);
  });
- it("uses the successful-shot callback and clears on holstering and input interruption",()=>{
+ it("enters on P-19 equip alone and stays first person across trigger releases and reloads",()=>{
+  let s=resetCombatCamera();
+  expect(combatCameraEngaged(s,1000,true)).toBe(true);
+  s=advanceCombatCamera(s,1050,.05,true,true);
+  expect(combatCameraBlend(s)).toBeCloseTo(.5);
+  s=advanceCombatCamera(s,1100,.05,true,true);
+  expect(combatCameraBlend(s)).toBe(1);
+  // No shot callbacks at all, including the time needed for the full reload.
+  s=advanceCombatCamera(s,6000,4.9,true,true);
+  expect(combatCameraBlend(s)).toBe(1);
+  expect(combatCameraEngaged(s,6000,true)).toBe(true);
+  expect(s.shotUntilMs).toBe(0);
+ });
+ it("returns immediately into the 150 ms blend on P-19 holster or weapon switch",()=>{
+  let s=recordCombatCameraShot(resetCombatCamera(),1000);
+  s=advanceCombatCamera(s,1100,.1,true,true);
+  expect(s.shotUntilMs).toBe(0);
+  s=advanceCombatCamera(s,1175,.075,true,false);
+  expect(combatCameraBlend(s)).toBeCloseTo(.5);
+  expect(combatCameraEngaged(s,1175,false)).toBe(true);
+  s=advanceCombatCamera(s,1250,.075,true,false);
+  expect(s).toEqual(resetCombatCamera());
+  expect(combatCameraEngaged(s,1250,false)).toBe(false);
+ });
+ it("reverses a partial P-19 return on re-equipping without jumping the camera",()=>{
+  let s=advanceCombatCamera(resetCombatCamera(),1100,.1,true,true);
+  s=advanceCombatCamera(s,1175,.075,true,false);
+  expect(s.progress).toBeCloseTo(.5);
+  s=advanceCombatCamera(s,1200,.025,true,true);
+  expect(s.progress).toBeCloseTo(.75);
+  s=advanceCombatCamera(s,1225,.025,true,true);
+  expect(s.progress).toBe(1);
+ });
+ it("respects context exclusions even when the P-19 remains equipped",()=>{
+  let s=advanceCombatCamera(resetCombatCamera(),1100,.1,true,true);
+  s=advanceCombatCamera(s,1116,.016,false,true);
+  expect(s).toEqual(resetCombatCamera());
+  s=advanceCombatCamera(s,1216,.1,true,true);
+  expect(s.progress).toBe(1);
+ });
+ it("uses rifle shot callbacks, P-19 equipment and existing input interruption hooks",()=>{
   const runtime=readFileSync("src/game/experiments/north-heights-city-8.ts","utf8");
   expect(runtime).toContain("actor.setCombatShotHandlers(weapon=>{");
+  expect(runtime).toContain('if(weapon!=="p19"&&combatCameraEligible())combatCamera=recordCombatCameraShot');
+  expect(runtime).toContain('actor?.equippedWeapon==="p19"');
+  expect(runtime).toContain("if(wasP19||equippedP19())combatCamera={...combatCamera,shotUntilMs:0}");
+  expect(runtime).toContain("if(wasCombat)setCameraAt(walk.physics.playerPosition(),0,false)");
   expect(runtime.match(/recordCombatCameraShot\(combatCamera,performance\.now\(\)\)/g)).toHaveLength(1);
-  expect(runtime).toContain('if(id==="hand")clearCombatCamera();actor?.setWeapon(id)');
+  expect(runtime).toContain('if(id==="hand"&&!wasP19)clearCombatCamera();');
   expect(runtime).toContain("actor?.setCombatHeld(false);\n    clearCombatCamera();");
   expect(runtime).toContain("setUiBlocked(blocked){uiBlocked=blocked;if(blocked)clearKeys();}");
   expect(runtime).toContain("!liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin");
   expect(runtime).toContain("!ridingSedanId&&!machineView&&!paused&&!uiBlocked&&!document.hidden");
+ });
+ it("preloads the single P-19 animated viewmodel before gameplay and samples before revealing it",()=>{
+  const runtime=readFileSync("src/game/experiments/north-heights-city-8.ts","utf8");
+  const actor=readFileSync("src/game/character/reese-player-001.ts","utf8");
+  const model=readFileSync("src/game/character/p19-first-person-viewmodel.ts","utf8");
+  expect(runtime).toContain("const pistolReady=actor.preloadP19Viewmodel()");
+  expect(runtime.indexOf("await pistolReady;")).toBeLessThan(runtime.indexOf('status("North Heights WALK physics ready'));
+  expect(actor.match(/loadP19FirstPersonViewmodel\(scene\)/g)).toHaveLength(1);
+  expect(actor).toContain("if(!p19LoadPromise)");
+  expect(actor).toContain('!(id==="p19"&&firstPersonActive)');
+  expect(actor).toContain("weaponRoots.p19?.setEnabled(false);\n  if(!p19Viewmodel)return;");
+  expect(actor).toContain("p19Viewmodel.sample(p19Magazine.phase,p19Magazine.elapsed);\n   p19Viewmodel.attach(mount);");
+  expect(model).toContain("clip.goToFrame(READY * fps)");
  });
 });

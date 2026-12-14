@@ -40,6 +40,8 @@ export async function loadP19FirstPersonViewmodel(scene: Scene, tone: P19SkinTon
   clip.stop();
   clip.start(true);
   clip.pause();
+  // Establish the authored joint pose while the complete viewmodel is hidden.
+  clip.goToFrame(READY * fps);
 
   return {
     attach(parent: TransformNode) {
