@@ -72,7 +72,8 @@ describe("NH-OPT2-SDN-001 Stage 1: existing Sedan passenger session",()=>{
     const city=readFileSync("src/game/experiments/north-heights-city-8.ts","utf8");
     const renderer=readFileSync("src/game/experiments/north-heights-sedan-traffic-009.ts","utf8");
     expect(city).toContain("ridingSedanId=agent.id");
-    expect(city).toContain('onVehicleChange?.("Sedan · Autopilot",agent.speed)');
+    expect(city).toContain('onVehicleChange?.(vehicleLabel(agent)+" · Autopilot",agent.speed)');
+    expect(city).toContain('fleetVehicle(agent?.modelId??"")?.name??"Sedan"');
     expect(city).toContain("traffic3D.update(traffic.snapshot(),new Set(),camera,");
     expect(city).toContain("playerPosition?{x:playerPosition.x,z:playerPosition.z}:undefined");
     expect(city).toContain("pinnedTrafficAgents");
