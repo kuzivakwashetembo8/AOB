@@ -5,9 +5,8 @@
 import {
  Camera,Color3,Matrix,Mesh,MeshBuilder,Quaternion,Scene,StandardMaterial,Vector3
 } from "@babylonjs/core";
-import type {AssetContainer} from "@babylonjs/core";
-import {instantiateCybertruck,type CybertruckView} from "@/game/vehicles/cybertruck-glb";
-import {NH012_CYBERTRUCK_MODEL} from "@/game/traffic/nh012-block-traffic";
+import {instantiateFleetVehicle,disposeFleetSource,type CybertruckView,type FleetSources} from "@/game/vehicles/cybertruck-glb";
+import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
 import type {NH012TrafficSnapshot} from "@/game/traffic/nh012-traffic-simulator";
 import type {TrafficGraph012} from "@/game/traffic/nh012-lane-network";
 import {
@@ -51,7 +50,7 @@ export interface NH009SedanTraffic{
  dispose():void;
 }
 export function createNorthHeightsSedanTraffic009(
- scene:Scene,graph:TrafficGraph012,cybertruckSource?:AssetContainer,
+ scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,
 ):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
@@ -110,8 +109,7 @@ export function createNorthHeightsSedanTraffic009(
  const positions=new Map<string,{x:number;z:number;spin:number;tick:number}>();
  // A single source container is preloaded by the live block-local city.
  // Instances share its geometry/materials and survive temporary camera culls.
- const cybertruckViews=new Map<string,CybertruckView>();
- const cybertruckFailures=new Set<string>();
+ const fleetViews=new Map<string,CybertruckView>();
  // Render residency is independent of logical existence, route progression,
  // reservations and Rapier collision ownership. Policy radii are provisional
  // tuning hypotheses; benchmark before treating them as final platform values.
@@ -169,10 +167,9 @@ export function createNorthHeightsSedanTraffic009(
       const live=new Set(snapshot.agents.map(a=>a.id));
       for(const id of positions.keys())if(!live.has(id))positions.delete(id);
       for(const id of residentAgents)if(!live.has(id))residentAgents.delete(id);
-      for(const [id,view] of cybertruckViews)if(!live.has(id)){
-       view.dispose();cybertruckViews.delete(id);
+      for(const [id,view] of fleetViews)if(!live.has(id)){
+       view.dispose();fleetViews.delete(id);
       }
-      for(const id of cybertruckFailures)if(!live.has(id))cybertruckFailures.delete(id);
     }
     tick=snapshot.tick;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
@@ -188,7 +185,7 @@ export function createNorthHeightsSedanTraffic009(
         if(eligible)residentAgents.add(a.id);else residentAgents.delete(a.id);
       }
       if(!eligible){
-        cybertruckViews.get(a.id)?.anchor.setEnabled(false);
+        fleetViews.get(a.id)?.anchor.setEnabled(false);
         // Refresh logical position without accumulating wheel rotation while
         // absent. Re-entry resumes from the current pose without a spin jump.
         positions.set(a.id,{x:a.x,z:a.z,spin:previous?.spin??0,tick:snapshot.tick});
@@ -196,19 +193,12 @@ export function createNorthHeightsSedanTraffic009(
         continue;
       }
       lastCounts.resident++;
-      let truck=cybertruckViews.get(a.id);
-      if(!truck&&cybertruckSource&&snapshot.blockLocal&&
-        a.modelId===NH012_CYBERTRUCK_MODEL&&!cybertruckFailures.has(a.id)){
-       try{
-        // Fit the authored normalized model to the existing accepted contact
-        // length; no new chassis or change to the traffic collision solver.
-        truck=instantiateCybertruck(scene,cybertruckSource,"nh-cybertruck:"+a.id,a.length);
-        cybertruckViews.set(a.id,truck);
-       }catch(error){
-        cybertruckFailures.add(a.id);
-        console.error("[NH-CYBERTRUCK] source wheel/geometry qualification failed",a.id,error);
-        // A failed source never leaves an invisible solid traffic agent.
-       }
+      let truck=fleetViews.get(a.id);
+      if(snapshot.blockLocal&&!truck){
+        const model=fleetVehicle(a.modelId),source=fleetSources?.get(a.modelId);
+        if(!model||!source)throw Error("Missing final traffic GLB: "+a.modelId);
+        truck=instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId);
+        fleetViews.set(a.id,truck);
       }
       const longitudinalTravel=previous
         ?sedanSignedWheelTravel009(previous,{x:a.x,z:a.z,heading:a.heading}):0;
@@ -288,7 +278,7 @@ export function createNorthHeightsSedanTraffic009(
     lastCounts.renderMs=performance.now()-renderStarted;
     last={vehicles3D:lastCounts.full+lastCounts.medium+lastCounts.distant,
       sourceGLBs,lowDetail:lastCounts.medium+lastCounts.distant,
-      defaultFleet:snapshot.count-(snapshot.blockLocal?snapshot.agents.filter(a=>a.modelId===NH012_CYBERTRUCK_MODEL).length:0),
+      defaultFleet:snapshot.blockLocal?0:snapshot.count,
       dots:0,resident:lastCounts.resident,
       culled:lastCounts.culled,full:lastCounts.full,medium:lastCounts.medium,
       distant:lastCounts.distant,renderMs:lastCounts.renderMs};
@@ -297,9 +287,10 @@ export function createNorthHeightsSedanTraffic009(
   dispose(){
      for(const bucket of buckets.values())bucket.mesh.dispose(false,false);
      for(const material of materials)material.dispose();
-     for(const view of cybertruckViews.values())view.dispose();
-     cybertruckViews.clear();cybertruckFailures.clear();
-     cybertruckSource?.dispose();
+     for(const view of fleetViews.values())view.dispose();
+     fleetViews.clear();
+     for(const source of fleetSources?.values()??[])disposeFleetSource(source);
+     fleetSources?.clear();
      buckets.clear();positions.clear();residentAgents.clear();
    }
  };

@@ -59,14 +59,14 @@ export function stage6SolidBuildingCheck(blockers:readonly SedanStage6Blocker[])
  * Reversing naturally reverses yaw direction. The steering angle's speed
  * falloff limits high-speed oversteer without preventing off-road departure. */
 export function stage6SteerStep(
-  current:number,request:number,velocity:number,dt:number,
+  current:number,request:number,velocity:number,dt:number,wheelbase=STAGE6_WHEELBASE_METERS,
 ):{angle:number;yawDelta:number}{
   const response=STAGE6_STEER_RESPONSE_PER_SECOND*dt;
   const requested=clamp(request,-1,1);
   const angle=clamp(current+clamp(requested-current,-response,response),-1,1);
   const speedFactor=1/(1+Math.abs(velocity)*.095);
   const wheelAngle=angle*STAGE6_STEER_RADIANS*speedFactor;
-  const yawDelta=velocity/STAGE6_WHEELBASE_METERS*Math.tan(wheelAngle)*dt;
+  const yawDelta=velocity/wheelbase*Math.tan(wheelAngle)*dt;
   return {angle,yawDelta};
 }
 /** Resolve a movement in 10cm maximum substeps. If a car hull contacts a

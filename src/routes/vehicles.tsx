@@ -13,7 +13,7 @@ export const Route=createFileRoute("/vehicles")({
  component:VehicleGalleryPage
 });
 type Perspective="front"|"rear"|"left"|"right"|"top"|"threeQuarter";
-function VehicleGalleryPage(){
+export function VehicleGalleryPage(){
  const canvas=useRef<HTMLCanvasElement>(null);
  const showroom=useRef<VehicleInspectionScene008|null>(null);
  const currentIndex=useRef(0);
@@ -104,7 +104,7 @@ function VehicleGalleryPage(){
              <RotateCcw size={14}/> RESET
            </button>
          </div>
-         <p className="vehicle-gallery-hint">Drag to orbit · pinch or scroll to zoom · swipe horizontally to change vehicles. Inspection only; changes are not promoted into traffic.</p>
+         <p className="vehicle-gallery-hint">Drag to orbit · pinch or scroll to zoom · swipe horizontally to change vehicles. Inspect the eight North Heights traffic models; traffic paint varies deterministically.</p>
        </aside>
      </div>
    </section>

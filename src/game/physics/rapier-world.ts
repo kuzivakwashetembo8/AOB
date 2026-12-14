@@ -179,12 +179,12 @@ export class MeridianPhysics {
    * simulations; NH012 remains the only source of car position and velocity.
    * Use the same hull for pedestrians regardless of graphics LOD. */
   addSolidTrafficVehicle(pose:{x:number;y:number;z:number;heading:number},
-    length:number,width:number):{
+    length:number,width:number,height=1.6):{
     update:(next:{x:number;y:number;z:number;heading:number})=>void;
     dispose:()=>void;
   }{
     const yaw=(angle:number)=>({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)});
-    const chassisY=(p:typeof pose)=>p.y+.86;
+    const chassisY=(p:typeof pose)=>p.y+height/2+.06;
     const body=this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased()
         .setTranslation(pose.x,chassisY(pose),pose.z)
@@ -192,7 +192,7 @@ export class MeridianPhysics {
     );
     try{
       this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(width/2,.80,length/2).setFriction(.5),
+        RAPIER.ColliderDesc.cuboid(width/2,height/2,length/2).setFriction(.5),
         body,
       );
     }catch(error){

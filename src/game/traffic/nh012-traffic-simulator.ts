@@ -6,7 +6,8 @@ import {
  type TrafficGraph012,type TrafficConnector012,
 } from "./nh012-lane-network";
 import {nh012BlockZone,NH012_BLOCK_CARS,NH012_TRANSITION_CARS,NH012_BLOCK_TOTAL,
- NH012_CYBERTRUCK_MODEL,type NH012BlockZone} from "./nh012-block-traffic";
+ type NH012BlockZone} from "./nh012-block-traffic";
+import {FLEET_VEHICLES,fleetVehicle,fleetPaint} from "@/game/vehicles/nh-fleet-vehicles";
 import {NH017_SEDAN_LENGTH,NH017_SEDAN_WIDTH} from "@/game/vehicles/nh-solid-vehicle-collision-017";
 import {
  stage6SteerStep,stage6SweepSedan,STAGE6_WHEELBASE_METERS,
@@ -477,7 +478,7 @@ export class NH012TrafficSimulator {
    }
    if(m.free&&this.freeDrivingAdmission){
      const steering=stage6SteerStep(
-       m.steering,m.steeringRequest,m.velocity,dt);
+       m.steering,m.steeringRequest,m.velocity,dt,fleetVehicle(agent.modelId)?.wheelbase??STAGE6_WHEELBASE_METERS);
      m.steering=steering.angle;
      agent.manualSteer=m.steering;
      const nextHeading=agent.heading+steering.yawDelta;
@@ -669,7 +670,7 @@ export class NH012TrafficSimulator {
  /** Local traffic uses the same solver, but owns only currently live agents.
   * Update at the fixed simulation cadence, using the controlled actor's pose. */
  updateBlockTraffic(player:{x:number;z:number},pinned:string|null=null,
-   length=NH017_SEDAN_LENGTH,width=NH017_SEDAN_WIDTH):void{
+   _length=NH017_SEDAN_LENGTH,_width=NH017_SEDAN_WIDTH):void{
    if(!this.blockLocal||!Number.isFinite(player.x)||!Number.isFinite(player.z))return;
    const initial=this.blockZone===null;
    const previous=this.blockZone;
@@ -708,22 +709,14 @@ export class NH012TrafficSimulator {
        this.retiring.set(a.id,this.tick+30+Math.round(this.rng()*30));
    }
 
-   // One Cybertruck belongs to the eight live ambient slots, not the
-   // transitional or occupied slots. Keep the nearest retained truck;
-   // if a handoff reactivates more than one, retire the excess by the
-   // existing deadline instead of changing any car's visible identity.
+   // Exactly one live ambient agent per fleet model; never change an
+   // existing car's identity at a block handoff.
    const activeFleet=()=>this.agents.filter(a=>!isPinned(a)&&!this.retiring.has(a.id));
-   const localTrucks=activeFleet().filter(a=>a.modelId===NH012_CYBERTRUCK_MODEL)
-     .sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id));
-   for(const a of localTrucks.slice(1))
-     this.retiring.set(a.id,this.tick+30+Math.round(this.rng()*30));
-   // A fast boundary handoff can retain eight ordinary cars with no truck.
-   // Free one slot through the same retirement path; never replace a moving
-   // model in place and never raise the active block budget.
-   const fleet=activeFleet();
-   if(fleet.length>=NH012_BLOCK_CARS&&!fleet.some(a=>a.modelId===NH012_CYBERTRUCK_MODEL)){
-     const farthest=[...fleet].sort((a,b)=>distance(b)-distance(a)||a.id.localeCompare(b.id))[0]!;
-     this.retiring.set(farthest.id,this.tick+30+Math.round(this.rng()*30));
+   for(const model of FLEET_VEHICLES){
+     const duplicates=activeFleet().filter(a=>a.modelId===model.id)
+       .sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id));
+     for(const a of duplicates.slice(1))
+       this.retiring.set(a.id,this.tick+30+Math.round(this.rng()*30));
    }
    const old=this.agents.filter(a=>this.retiring.has(a.id))
      .sort((a,b)=>this.retiring.get(a.id)!-this.retiring.get(b.id)!||distance(b)-distance(a));
@@ -757,18 +750,22 @@ export class NH012TrafficSimulator {
      const j=Math.floor(this.rng()*(i+1));[ids[i],ids[j]]=[ids[j]!,ids[i]!];
    }
    let spawned=0;
-   let hasCybertruck=activeFleet().some(a=>a.modelId===NH012_CYBERTRUCK_MODEL);
+   const occupied=new Set(activeFleet().map(a=>a.modelId));
    for(const id of ids){
      if(spawned>=slots)break;
+     const model=FLEET_VEHICLES.find(m=>!occupied.has(m.id));
+     if(!model)break;
+     const {length,width}=model;
      const edge=this.graph.edges.get(id)!;
      const s=initial?12+this.rng()*20:3+this.rng()*2;
      const pose=nh012PointOnEdge(edge,s);
      if(Math.hypot(pose.x-player.x,pose.z-player.z)<18)continue;
-     if(this.agents.some(a=>Math.hypot(a.x-pose.x,a.z-pose.z)<length+MIN_GAP+2||
+     if(this.agents.some(a=>Math.hypot(a.x-pose.x,a.z-pose.z)<(length+a.length)/2+MIN_GAP+2||
        (!a.connectorId&&a.edgeId===id&&Math.abs(a.s-s)<(length+a.length)/2+MIN_GAP+3)))continue;
+     const agentId="NH012:BLOCK:"+this.blockSerial++;
      const agent:NH012Agent={
-       id:"NH012:BLOCK:"+this.blockSerial++,
-       modelId:hasCybertruck?"sedan":NH012_CYBERTRUCK_MODEL,paintId:"LOCAL",
+       id:agentId,
+       modelId:model.id,paintId:fleetPaint(model,agentId),
        length,width,edgeId:id,connectorId:null,plannedConnectorId:null,s,
        speed:2+this.rng()*2,x:pose.x,z:pose.z,
        heading:nh012HeadingBetween(edge.start,edge.end),state:"moving",
@@ -776,7 +773,7 @@ export class NH012TrafficSimulator {
      };
      if(this.solidAdmission&&!this.solidAdmission(agent,agent))continue;
      this.agents.push(agent);spawned++;
-     if(agent.modelId===NH012_CYBERTRUCK_MODEL)hasCybertruck=true;
+     occupied.add(model.id);
    }
    this.nextBlockSpawn=this.tick+8;
  }

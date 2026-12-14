@@ -1,7 +1,8 @@
 import {describe,expect,it} from "vitest";
 import {NH012TrafficSimulator} from "./nh012-traffic-simulator";
 import {buildNorthHeightsTrafficGraph012} from "./nh012-lane-network";
-import {nh012BlockZone,NH012_BLOCK_CARS,NH012_BLOCK_TOTAL,NH012_TRANSITION_CARS,NH012_CYBERTRUCK_MODEL} from "./nh012-block-traffic";
+import {nh012BlockZone,NH012_BLOCK_CARS,NH012_BLOCK_TOTAL,NH012_TRANSITION_CARS} from "./nh012-block-traffic";
+import {FLEET_VEHICLES,fleetPaint,fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
 import {sedanFleetAudit009} from "./nh009-sedan-only-policy";
 
 const start={x:32,z:32};
@@ -59,20 +60,25 @@ describe("NH012 block-local ambient traffic",()=>{
     expect(differentIds).toBe(true);
     expect(sedanFleetAudit009(sim.snapshot()).vehicles).toBe(sim.population);
   });
-  it("allocates exactly one Cybertruck in every full stable eight-car block",()=>{
+  it("allocates each of the eight models exactly once in every full stable block",()=>{
     const sim=local(),repeat=local();
     sim.updateBlockTraffic(start);repeat.updateBlockTraffic(start);
     expect(sim.agents.map(a=>[a.id,a.modelId])).toEqual(repeat.agents.map(a=>[a.id,a.modelId]));
     expect(sim.agents).toHaveLength(NH012_BLOCK_CARS);
-    expect(sim.agents.filter(a=>a.modelId===NH012_CYBERTRUCK_MODEL)).toHaveLength(1);
+    expect(new Set(sim.agents.map(a=>a.modelId))).toEqual(new Set(FLEET_VEHICLES.map(v=>v.id)));
     const identities=new Map<string,string>();
+    for(const a of sim.agents){
+      const model=fleetVehicle(a.modelId)!;
+      expect([a.length,a.width,a.paintId]).toEqual([model.length,model.width,fleetPaint(model,a.id)]);
+    }
     for(const p of [start,next,{x:96,z:96}]){
       for(let i=0;i<240;i++){
         sim.updateBlockTraffic(p);sim.step();
         expect(sim.population).toBeLessThanOrEqual(NH012_BLOCK_TOTAL);
         for(const a of sim.agents){
-          if(identities.has(a.id))expect(a.modelId).toBe(identities.get(a.id));
-          identities.set(a.id,a.modelId);
+          const identity=a.modelId+":"+a.paintId;
+          if(identities.has(a.id))expect(identity).toBe(identities.get(a.id));
+          identities.set(a.id,identity);
         }
       }
       // Wait for the existing retiring-agent deadlines and normal replenishment.
@@ -80,7 +86,7 @@ describe("NH012 block-local ambient traffic",()=>{
         sim.updateBlockTraffic(p);sim.step();
       }
       expect(sim.population).toBe(NH012_BLOCK_CARS);
-      expect(sim.agents.filter(a=>a.modelId===NH012_CYBERTRUCK_MODEL)).toHaveLength(1);
+      expect(new Set(sim.agents.map(a=>a.modelId))).toEqual(new Set(FLEET_VEHICLES.map(v=>v.id)));
     }
   });
   it("retains overlapping traffic and removes old-zone agents within the handoff deadline",()=>{

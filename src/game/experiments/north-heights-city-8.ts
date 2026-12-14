@@ -46,7 +46,8 @@ import {loadNorthHeightsPedestrianCharacters001,type PedestrianCharacterRenderer
 import {PED002_NPC_TOTAL_BYTES} from "./north-heights-pedestrian-asset-manifest-002";
 import {NH012_SIMULATION_DT} from "@/game/traffic/nh012-lane-network";
 import {createNorthHeightsSedanTraffic009,type NH009SedanTraffic} from "./north-heights-sedan-traffic-009";
-import {loadCybertruckGlb} from "@/game/vehicles/cybertruck-glb";
+import {loadFleetSources,disposeFleetSource} from "@/game/vehicles/cybertruck-glb";
+import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
 import {assignNH013SedanPilot} from "@/game/traffic/nh013-sedan-pilot";
 import {assignNH013HatchbackPilot} from "@/game/traffic/nh013-hatchback-pilot";
 import {assignNH014TaxiPilot,NH014_TAXI_COUNT} from "@/game/traffic/nh014-taxi-pilot";
@@ -212,10 +213,12 @@ export async function createNorthHeightsCity8(
   let trafficWheelbase=2.8,trafficTrack=1.62;
   const ridingAgent=()=>ridingSedanId
     ?traffic?.agents.find(agent=>agent.id===ridingSedanId)??null:null;
+  const vehicleLabel=(agent:NH012Agent|null|undefined)=>fleetVehicle(agent?.modelId??"")?.name??"Sedan";
   const sedanRoadPosition=(agent:NH012Agent)=>{
+    const model=fleetVehicle(agent.modelId);
     const road=sampleTrafficVehicleRoadPose013({
       x:agent.x,z:agent.z,heading:agent.heading,
-      wheelbase:trafficWheelbase,track:trafficTrack,ground:northHeightsGround,
+      wheelbase:model?.wheelbase??trafficWheelbase,track:model?.track??trafficTrack,ground:northHeightsGround,
     });
     return {x:agent.x,y:road.y,z:agent.z};
   };
@@ -253,7 +256,7 @@ export async function createNorthHeightsCity8(
     const result=traffic.beginFinchTargetDrive003(ridingSedanId);
     if(!result.ok){onFeedback?.(result.reason);return false;}
     finchArrivedAnnounced=false;
-    onVehicleChange?.("Sedan · Finch route",ridingAgent()?.speed??0);
+    onVehicleChange?.(vehicleLabel(ridingAgent())+" · Finch route",ridingAgent()?.speed??0);
     onFeedback?.("Driving to Finch HQ · roadside destination selected");
     clearKeys();return true;
   };
@@ -275,7 +278,7 @@ export async function createNorthHeightsCity8(
     }
     const agent=ridingAgent();
     if(agent)onVehicleChange?.(traffic.isManualDriving(agent.id)
-      ?"Sedan · Manual":"Sedan · Autopilot",agent.speed);
+      ?vehicleLabel(agent)+" · Manual":vehicleLabel(agent)+" · Autopilot",agent.speed);
   };
   // Stage 6: directional input is continuous rather than junction-gated.
   // Steering is computed at 20Hz using actual signed velocity.
@@ -769,9 +772,9 @@ export async function createNorthHeightsCity8(
             finchArrivedAnnounced=true;
             onFeedback?.("Arrived at Finch HQ · exit and walk to the lobby");
           }
-          onVehicleChange?.(traffic?.isManualDriving(agent.id)?"Sedan · Manual":
-            target==="arrived"?"Sedan · Finch HQ":
-            target==="enroute"?"Sedan · Finch route":"Sedan · Autopilot",agent.speed);
+          onVehicleChange?.(vehicleLabel(agent)+" · "+(traffic?.isManualDriving(agent.id)?"Manual":
+            target==="arrived"?"Finch HQ":
+            target==="enroute"?"Finch route":"Autopilot"),agent.speed);
         }
       }
       const near=!ridingSedanId&&mode==="walk"&&walk
@@ -914,12 +917,12 @@ export async function createNorthHeightsCity8(
     if(ridingSedanId){
       const agent=ridingAgent();
       if(!agent||!trafficSedanCanExit(agent.speed)){
-        onFeedback?.("Wait until the Sedan stops before exiting");return;
+        onFeedback?.("Wait until the vehicle stops before exiting");return;
       }
       const footprints=walk.physics.vehicleNoStepFootprintsNear(
         {x:agent.x,y:sedanRoadPosition(agent).y,z:agent.z},7);
       let exit:{x:number;y:number;z:number}|null=null;
-      for(const candidate of sedanExitCandidates(agent)){
+      for(const candidate of sedanExitCandidates(agent,agent.width,agent.length)){
         if(overlapsAnotherTrafficSedan(candidate,agent.id,traffic?.agents??[]))continue;
         if(insideBuildingFootprint(candidate,footprints))continue;
         const support=walk.physics.probeGround({
@@ -930,7 +933,7 @@ export async function createNorthHeightsCity8(
         if(!walk.physics.isPlayerPositionClear(p))continue;
         exit=p;break;
       }
-      if(!exit){onFeedback?.("No safe exit beside this Sedan");return;}
+      if(!exit){onFeedback?.("No safe exit beside this vehicle");return;}
       // Restore the one accepted player capsule at the current Sedan's stop.
       walk.physics.setPlayerPosition(exit);
       walk.physics.setPlayerCollisionEnabled(true);
@@ -948,7 +951,7 @@ export async function createNorthHeightsCity8(
       onModeChange?.("walk");
       onVehicleChange?.(null,0);
       updateLocation(true);
-      onFeedback?.("Exited Sedan · walk to Finch HQ lobby");
+      onFeedback?.("Exited vehicle · walk to Finch HQ lobby");
       return;
     }
     if(mode!=="walk"){onFeedback?.("Land before entering a vehicle");return;}
@@ -971,10 +974,10 @@ export async function createNorthHeightsCity8(
       humanoid.root.setEnabled(false);
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");
-      onVehicleChange?.("Sedan · Autopilot",agent.speed);
+      onVehicleChange?.(vehicleLabel(agent)+" · Autopilot",agent.speed);
       onNearbyVehicleChange?.(false);
       updateLocation(true);
-      onFeedback?.("Sedan autopilot · ride along · exit when stopped");
+      onFeedback?.("Vehicle autopilot · ride along · exit when stopped");
       return;
     }
   };
@@ -1238,7 +1241,7 @@ export async function createNorthHeightsCity8(
       const solidWidth=Math.max(...measuredSedanHull.map(p=>p.x))-Math.min(...measuredSedanHull.map(p=>p.x));
       const solidLength=Math.max(...measuredSedanHull.map(p=>p.z))-Math.min(...measuredSedanHull.map(p=>p.z));
       const solidField=createNorthHeightsSolidField017({
-        sedanHull:measuredSedanHull,
+        sedanHull:measuredSedanHull,useVehicleDimensions:traffic.blockLocal,
         buildings:world.lotSpecs,trees:treeHandle?world.treeLocations:[],
         lamps:planNorthHeightsStreetLamps012(world.treeLocations),
         cars:()=>traffic?.agents??[],
@@ -1262,14 +1265,14 @@ export async function createNorthHeightsCity8(
           if(solidVehicleHandles.has(agent.id))continue;
           const p=sedanRoadPosition(agent);
           solidVehicleHandles.set(agent.id,walk.physics.addSolidTrafficVehicle(
-            {...p,heading:agent.heading},solidLength,solidWidth));
+            {...p,heading:agent.heading},agent.length,agent.width,fleetVehicle(agent.modelId)?.height));
         }
       };
       if(traffic.blockLocal){
         syncBlockTraffic=()=>{
           if(!traffic||!walk)return;
           const player=ridingAgent()??walk.physics.playerPosition();
-          traffic.updateBlockTraffic(player,ridingSedanId,solidLength,solidWidth);
+          traffic.updateBlockTraffic(player,ridingSedanId);
           registerTrafficHulls();
         };
         syncBlockTraffic();
@@ -1289,18 +1292,13 @@ export async function createNorthHeightsCity8(
         calibratedBody:{length:solidLength,width:solidWidth,hullVertices:measuredSedanHull.length},
         simulationOwner:"NH012",visualOwner:"GEN-VEH-009",
       });
-      // Only ambient block-local traffic owns the approved Cybertruck slot.
-      // One GLB import is shared for the district lifetime; never per-agent.
-      const cybertruckSource=traffic.blockLocal
-        ?await loadCybertruckGlb(scene).catch(error=>{
-           console.error("[NH-CYBERTRUCK] approved GLB load failed; Sedan fallback retained",error);
-           onFeedback?.("Cybertruck graphics unavailable");
-           return undefined;
-         })
-        :undefined;
-      if(closed){cybertruckSource?.dispose();return controller;}
-      traffic3D=cybertruckSource
-        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,cybertruckSource)
+      // Load the eight final ambient sources exactly once per district.
+      // The intentionally disabled legacy mission keeps its original renderer.
+      status("Loading final North Heights traffic fleet");
+      const fleetSources=traffic.blockLocal?await loadFleetSources(scene):undefined;
+      if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
+      traffic3D=fleetSources
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources)
         :createNorthHeightsSedanTraffic009(scene,traffic.graph);
       // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
       const front=sourceWheelFit007("sedan","frontLeft");
@@ -1312,7 +1310,7 @@ export async function createNorthHeightsCity8(
       console.info("[GEN-VEH-009] Accepted source-native traffic",{
          liveCars:traffic.population,blockLocal:traffic.blockLocal,
          vehicleViews:initialTrafficViews.vehicles3D,
-         renderModel:cybertruckSource?"sedan + cybertruck":"sedan",
+         renderModel:fleetSources?"final eight-car source fleet":"sedan",
          dots:0,movingGLBs:initialTrafficViews.sourceGLBs,
       });
       console.info("[NH-012] directed lane traffic initialized",{
@@ -1395,7 +1393,7 @@ export async function createNorthHeightsCity8(
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+
       (world.instanceCount+treeInstances).toLocaleString()+" geometry instances · "+
-      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / accepted source-native sedans and block-local Cybertruck, deterministic paint variation, zero dots · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
+      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / final block-local source fleet, deterministic paint variation, zero dots · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
       " · "+Math.round(performance.now()-started)+" ms");
     // Loading completes only after the initialized world actually draws.
     scene.onAfterRenderObservable.addOnce(()=>{

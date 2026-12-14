@@ -3,6 +3,7 @@
  * Color is immutable per identity and independent of simulation frame/position.
  */
 import type {NH012TrafficSnapshot} from "./nh012-traffic-simulator";
+import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
 import {NH012_BLOCK_TOTAL} from "./nh012-block-traffic";
 export const NH009_SEDAN_COUNT=62;
 export const NH009_SEDAN_MODEL="sedan" as const;
@@ -36,8 +37,10 @@ export function sedanFleetAudit009(snapshot:NH012TrafficSnapshot){
  const uniqueIds=new Set(snapshot.agents.map(a=>a.id));
  if(uniqueIds.size!==expected)
    throw Error("GEN-VEH-009 duplicate/missing traffic identities");
- const paints=new Set(snapshot.agents.map(a=>sedanPaint009(a.id)));
+ if(snapshot.blockLocal&&snapshot.agents.some(a=>!fleetVehicle(a.modelId)))
+   throw Error("Ambient fleet contains a development vehicle");
+ const paints=new Set(snapshot.agents.map(a=>snapshot.blockLocal?a.paintId:sedanPaint009(a.id)));
  if(!snapshot.blockLocal&&paints.size<8)throw Error("GEN-VEH-009 insufficient sedan paint variation");
- return {vehicles:expected,model:NH009_SEDAN_MODEL,
+ return {vehicles:expected,model:snapshot.blockLocal?"fleet":NH009_SEDAN_MODEL,
    colors:paints.size,missing:0} as const;
 }
