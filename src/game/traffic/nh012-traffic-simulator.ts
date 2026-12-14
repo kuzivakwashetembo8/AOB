@@ -6,7 +6,7 @@ import {
  type TrafficGraph012,type TrafficConnector012,
 } from "./nh012-lane-network";
 import {nh012BlockZone,NH012_BLOCK_CARS,NH012_TRANSITION_CARS,NH012_BLOCK_TOTAL,
- type NH012BlockZone} from "./nh012-block-traffic";
+ NH012_CYBERTRUCK_MODEL,type NH012BlockZone} from "./nh012-block-traffic";
 import {NH017_SEDAN_LENGTH,NH017_SEDAN_WIDTH} from "@/game/vehicles/nh-solid-vehicle-collision-017";
 import {
  stage6SteerStep,stage6SweepSedan,STAGE6_WHEELBASE_METERS,
@@ -707,6 +707,24 @@ export class NH012TrafficSimulator {
      for(const a of local.slice(0,local.length-NH012_BLOCK_CARS))
        this.retiring.set(a.id,this.tick+30+Math.round(this.rng()*30));
    }
+
+   // One Cybertruck belongs to the eight live ambient slots, not the
+   // transitional or occupied slots. Keep the nearest retained truck;
+   // if a handoff reactivates more than one, retire the excess by the
+   // existing deadline instead of changing any car's visible identity.
+   const activeFleet=()=>this.agents.filter(a=>!isPinned(a)&&!this.retiring.has(a.id));
+   const localTrucks=activeFleet().filter(a=>a.modelId===NH012_CYBERTRUCK_MODEL)
+     .sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id));
+   for(const a of localTrucks.slice(1))
+     this.retiring.set(a.id,this.tick+30+Math.round(this.rng()*30));
+   // A fast boundary handoff can retain eight ordinary cars with no truck.
+   // Free one slot through the same retirement path; never replace a moving
+   // model in place and never raise the active block budget.
+   const fleet=activeFleet();
+   if(fleet.length>=NH012_BLOCK_CARS&&!fleet.some(a=>a.modelId===NH012_CYBERTRUCK_MODEL)){
+     const farthest=[...fleet].sort((a,b)=>distance(b)-distance(a)||a.id.localeCompare(b.id))[0]!;
+     this.retiring.set(farthest.id,this.tick+30+Math.round(this.rng()*30));
+   }
    const old=this.agents.filter(a=>this.retiring.has(a.id))
      .sort((a,b)=>this.retiring.get(a.id)!-this.retiring.get(b.id)!||distance(b)-distance(a));
    // Fast travel or another boundary crossing cannot stack old populations.
@@ -739,6 +757,7 @@ export class NH012TrafficSimulator {
      const j=Math.floor(this.rng()*(i+1));[ids[i],ids[j]]=[ids[j]!,ids[i]!];
    }
    let spawned=0;
+   let hasCybertruck=activeFleet().some(a=>a.modelId===NH012_CYBERTRUCK_MODEL);
    for(const id of ids){
      if(spawned>=slots)break;
      const edge=this.graph.edges.get(id)!;
@@ -748,7 +767,8 @@ export class NH012TrafficSimulator {
      if(this.agents.some(a=>Math.hypot(a.x-pose.x,a.z-pose.z)<length+MIN_GAP+2||
        (!a.connectorId&&a.edgeId===id&&Math.abs(a.s-s)<(length+a.length)/2+MIN_GAP+3)))continue;
      const agent:NH012Agent={
-       id:"NH012:BLOCK:"+this.blockSerial++,modelId:"sedan",paintId:"LOCAL",
+       id:"NH012:BLOCK:"+this.blockSerial++,
+       modelId:hasCybertruck?"sedan":NH012_CYBERTRUCK_MODEL,paintId:"LOCAL",
        length,width,edgeId:id,connectorId:null,plannedConnectorId:null,s,
        speed:2+this.rng()*2,x:pose.x,z:pose.z,
        heading:nh012HeadingBetween(edge.start,edge.end),state:"moving",
@@ -756,6 +776,7 @@ export class NH012TrafficSimulator {
      };
      if(this.solidAdmission&&!this.solidAdmission(agent,agent))continue;
      this.agents.push(agent);spawned++;
+     if(agent.modelId===NH012_CYBERTRUCK_MODEL)hasCybertruck=true;
    }
    this.nextBlockSpawn=this.tick+8;
  }

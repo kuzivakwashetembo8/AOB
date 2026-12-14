@@ -2,7 +2,8 @@
  * QA states are owner evidence, not automatic claims made by the build.
  */
 export const GALLERY_VEHICLES_008 = [
-  {id:"sedan",name:"Four Door Sedan",status:"ACCEPTED",note:"Owner accepted 26 October 2026; deployed as the only moving traffic body on GEN-VEH-009",paint:"#B7353B"},
+  {id:"sedan",name:"Four Door Sedan",status:"ACCEPTED",note:"Owner accepted 26 October 2026; retained as the GEN-VEH-009 moving traffic baseline",paint:"#B7353B"},
+  {id:"cybertruck",name:"Cybertruck",status:"ACCEPTED",note:"Owner-approved brushed steel GLB; one of eight active North Heights traffic slots",paint:"#BFC3C7"},
   {id:"hatchback",name:"Fourd Confusion Hatchback",status:"REPAIR REQUIRED",note:"Manual source-informed exterior reconstruction pending",paint:"#F0F1EB"},
   {id:"dodge",name:"Dodge HP",status:"REPAIR REQUIRED",note:"Incomplete body shell in GEN-VEH-007 preview",paint:"#B63232"},
   {id:"rover",name:"Range Rover Sport 2018",status:"NEEDS WORK",note:"Previously accepted source extraction retained; overall vehicle not approved for this traffic batch",paint:"#BFC9D1"},

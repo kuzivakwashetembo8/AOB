@@ -1,11 +1,13 @@
-/** GEN-VEH-009 — Every moving NH-012 agent is ONE owner-accepted source
- * sedan. This renderer owns no additional model family, GLB import, fallback
- * silhouette, diagnostic dot, vehicle physics actor, or new route.
- * The original 4 rim/tire assemblies and 24 glazing primitives remain native.
+/** GEN-VEH-009 — the accepted source-native sedan batches remain unchanged.
+ * Block-local Cybertruck agents render the approved GLB on the same snapshot,
+ * residency and road-pose path, without any additional simulation or physics.
  */
 import {
  Camera,Color3,Matrix,Mesh,MeshBuilder,Quaternion,Scene,StandardMaterial,Vector3
 } from "@babylonjs/core";
+import type {AssetContainer} from "@babylonjs/core";
+import {instantiateCybertruck,type CybertruckView} from "@/game/vehicles/cybertruck-glb";
+import {NH012_CYBERTRUCK_MODEL} from "@/game/traffic/nh012-block-traffic";
 import type {NH012TrafficSnapshot} from "@/game/traffic/nh012-traffic-simulator";
 import type {TrafficGraph012} from "@/game/traffic/nh012-lane-network";
 import {
@@ -43,12 +45,14 @@ export function sedanSignedWheelTravel009(
 export interface NH009SedanTraffic{
  update(snapshot:NH012TrafficSnapshot,exclude:ReadonlySet<string>,camera?:Camera,
    activityCentre?:Readonly<{x:number;z:number}>,pinned?:ReadonlySet<string>):{
-   vehicles3D:number;sourceGLBs:0;lowDetail:number;defaultFleet:number;dots:0;
+   vehicles3D:number;sourceGLBs:number;lowDetail:number;defaultFleet:number;dots:0;
    resident:number;culled:number;full:number;medium:number;distant:number;renderMs:number;
  };
  dispose():void;
 }
-export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph012):NH009SedanTraffic{
+export function createNorthHeightsSedanTraffic009(
+ scene:Scene,graph:TrafficGraph012,cybertruckSource?:AssetContainer,
+):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
    !source?.body?.['glass']||!source?.body?.['paint']||
@@ -104,6 +108,10 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
    world.copyToArray(entry.matrix,entry.count*16);entry.count++;
  }
  const positions=new Map<string,{x:number;z:number;spin:number;tick:number}>();
+ // A single source container is preloaded by the live block-local city.
+ // Instances share its geometry/materials and survive temporary camera culls.
+ const cybertruckViews=new Map<string,CybertruckView>();
+ const cybertruckFailures=new Set<string>();
  // Render residency is independent of logical existence, route progression,
  // reservations and Rapier collision ownership. Policy radii are provisional
  // tuning hypotheses; benchmark before treating them as final platform values.
@@ -146,7 +154,7 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
     return apparent>(rapidDescent?14:42)?0:apparent>10?1:2;
   }
  let tick=-1;
- let last={vehicles3D:0,sourceGLBs:0 as const,lowDetail:0,defaultFleet:0,dots:0 as const,
+ let last={vehicles3D:0,sourceGLBs:0,lowDetail:0,defaultFleet:0,dots:0 as const,
    resident:0,culled:0,full:0,medium:0,distant:0,renderMs:0};
  return {
   update(snapshot,_exclude,camera,activityCentre,pinned=new Set<string>()){
@@ -161,10 +169,15 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
       const live=new Set(snapshot.agents.map(a=>a.id));
       for(const id of positions.keys())if(!live.has(id))positions.delete(id);
       for(const id of residentAgents)if(!live.has(id))residentAgents.delete(id);
+      for(const [id,view] of cybertruckViews)if(!live.has(id)){
+       view.dispose();cybertruckViews.delete(id);
+      }
+      for(const id of cybertruckFailures)if(!live.has(id))cybertruckFailures.delete(id);
     }
     tick=snapshot.tick;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
     for(const b of buckets.values())b.count=0;
+    let sourceGLBs=0;
     if(!activityCentre)residentAgents.clear();
     for(const a of snapshot.agents){
       const previous=positions.get(a.id);
@@ -175,6 +188,7 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
         if(eligible)residentAgents.add(a.id);else residentAgents.delete(a.id);
       }
       if(!eligible){
+        cybertruckViews.get(a.id)?.anchor.setEnabled(false);
         // Refresh logical position without accumulating wheel rotation while
         // absent. Re-entry resumes from the current pose without a spin jump.
         positions.set(a.id,{x:a.x,z:a.z,spin:previous?.spin??0,tick:snapshot.tick});
@@ -182,19 +196,48 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
         continue;
       }
       lastCounts.resident++;
+      let truck=cybertruckViews.get(a.id);
+      if(!truck&&cybertruckSource&&snapshot.blockLocal&&
+        a.modelId===NH012_CYBERTRUCK_MODEL&&!cybertruckFailures.has(a.id)){
+       try{
+        // Fit the authored normalized model to the existing accepted contact
+        // length; no new chassis or change to the traffic collision solver.
+        truck=instantiateCybertruck(scene,cybertruckSource,"nh-cybertruck:"+a.id,a.length);
+        cybertruckViews.set(a.id,truck);
+       }catch(error){
+        cybertruckFailures.add(a.id);
+        console.error("[NH-CYBERTRUCK] source wheel/geometry qualification failed",a.id,error);
+        // A failed source never leaves an invisible solid traffic agent.
+       }
+      }
       const longitudinalTravel=previous
         ?sedanSignedWheelTravel009(previous,{x:a.x,z:a.z,heading:a.heading}):0;
       const spin=(previous?.spin??0)+(previous?.tick===snapshot.tick
-        ?0:longitudinalTravel/front.radius);
+        ?0:longitudinalTravel/(truck?.radius??front.radius));
       positions.set(a.id,{x:a.x,z:a.z,spin,tick:snapshot.tick});
       const color=a.id==="NH012:gtd-veh006-mercer-range-rover:WHITE:0"
         ?"#D7A83E":sedanPaint009(a.id);
       const pose=sampleTrafficVehicleRoadPose013({
-        x:a.x,z:a.z,heading:a.heading,wheelbase,track,ground:northHeightsGround
+        x:a.x,z:a.z,heading:a.heading,wheelbase:truck?.wheelbase??wheelbase,
+        track:truck?.track??track,ground:northHeightsGround
       });
       const world=Matrix.Compose(Vector3.One(),pose.rotation,new Vector3(a.x,pose.y,a.z));
       const tier=visibilityTier(a,pose.y,camera);
-      if(tier<0){lastCounts.culled++;continue;}
+      if(tier<0){truck?.anchor.setEnabled(false);lastCounts.culled++;continue;}
+      if(truck){
+        const steer=typeof a.manualSteer==="number"
+          ?a.manualSteer*.52/(1+Math.abs(a.speed)*.095)
+          :a.connectorId
+            ?Math.max(-.8,Math.min(.8,trafficTurnSteering013(a,graph,truck.wheelbase)*1.6)):0;
+        truck.anchor.position.set(a.x,pose.y,a.z);
+        truck.anchor.rotationQuaternion=pose.rotation;
+        truck.setWheelPose(spin,steer);
+        truck.anchor.setEnabled(true);
+        // No substitute Sedan or box LOD: the approved GLB is displayed
+        // whenever this agent is resident and inside the view.
+        sourceGLBs++;lastCounts.full++;
+        continue;
+      }
       if(tier===2){
         write(distantPart("body",color),world);
         write(distantPart("cabin",color),world);
@@ -244,8 +287,9 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
     if(activityCentre)lastActivityCentre={x:activityCentre.x,z:activityCentre.z};
     lastCounts.renderMs=performance.now()-renderStarted;
     last={vehicles3D:lastCounts.full+lastCounts.medium+lastCounts.distant,
-      sourceGLBs:0,lowDetail:lastCounts.medium+lastCounts.distant,
-      defaultFleet:snapshot.count,dots:0,resident:lastCounts.resident,
+      sourceGLBs,lowDetail:lastCounts.medium+lastCounts.distant,
+      defaultFleet:snapshot.count-(snapshot.blockLocal?snapshot.agents.filter(a=>a.modelId===NH012_CYBERTRUCK_MODEL).length:0),
+      dots:0,resident:lastCounts.resident,
       culled:lastCounts.culled,full:lastCounts.full,medium:lastCounts.medium,
       distant:lastCounts.distant,renderMs:lastCounts.renderMs};
     return last;
@@ -253,6 +297,9 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
   dispose(){
      for(const bucket of buckets.values())bucket.mesh.dispose(false,false);
      for(const material of materials)material.dispose();
+     for(const view of cybertruckViews.values())view.dispose();
+     cybertruckViews.clear();cybertruckFailures.clear();
+     cybertruckSource?.dispose();
      buckets.clear();positions.clear();residentAgents.clear();
    }
  };

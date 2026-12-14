@@ -1,11 +1,14 @@
 /** GEN-VEH-008: independent light-weight Babylon showroom.
- * No city simulation, Rapier, character, traffic dots or browser-time GLB import.
- * The source-native artifacts are generated offline by the accepted extractors.
+ * No city simulation, Rapier, character or traffic dots.
+ * Accepted native artifacts remain unchanged; Cybertruck uses its approved
+ * direct GLB in this isolated review scene.
  */
 import {
  ArcRotateCamera,Color3,Color4,Engine,HemisphericLight,Mesh,MeshBuilder,
  Scene,StandardMaterial,TransformNode,Vector3,VertexData
 } from "@babylonjs/core";
+import type {AssetContainer} from "@babylonjs/core";
+import {loadCybertruckGlb,instantiateCybertruck,type CybertruckView} from "./cybertruck-glb";
 import type {GalleryVehicle008,GalleryVehicleId008} from "./vehicle-inspection-registry-008";
 
 type Encoded008={p:string;n:string;i:string;indexBits:number;vertices:number;triangles:number};
@@ -59,7 +62,10 @@ export function createVehicleInspectionScene008(canvas:HTMLCanvasElement):Vehicl
  engine.runRenderLoop(()=>{if(!scene.isDisposed)scene.render();});
  let closed=false,version=0,controller:AbortController|null=null;
  let current:TransformNode|null=null,materials:StandardMaterial[]=[];
+ let cybertruckSource:AssetContainer|null=null,cybertruckView:CybertruckView|null=null;
  const teardown=()=>{
+   cybertruckView?.dispose();cybertruckView=null;
+   cybertruckSource?.dispose();cybertruckSource=null;
    current?.dispose(false,false);current=null;
    for(const material of materials)material.dispose();
    materials=[];
@@ -150,6 +156,14 @@ export function createVehicleInspectionScene008(canvas:HTMLCanvasElement):Vehicl
      current=root;
      view("threeQuarter");
      try{
+       if(model.id==="cybertruck"){
+         const source=await loadCybertruckGlb(scene);
+         if(closed||currentVersion!==version){source.dispose();return "REVIEW SWITCHED";}
+         cybertruckSource=source;
+         cybertruckView=instantiateCybertruck(scene,source,"gallery:cybertruck",4.75);
+         cybertruckView.anchor.parent=root;
+         return "APPROVED SOURCE GLB // PBR materials // 4 independent source wheels";
+       }
        const info=model.id==="rover"||model.id==="temerario"
          ?await buildAccepted(model,root)
          :await buildSeven(model,root,controller.signal);

@@ -4,6 +4,8 @@ import {NORTH_HEIGHTS_COORDS} from "@/game/world-generation/north-heights-locati
 import type {TrafficGraph012} from "./nh012-lane-network";
 
 export const NH012_BLOCK_CARS=8;
+// One fixed source model slot in each full active ambient block.
+export const NH012_CYBERTRUCK_MODEL="cybertruck" as const;
 export const NH012_TRANSITION_CARS=8;
 export const NH012_BLOCK_TOTAL=NH012_BLOCK_CARS+NH012_TRANSITION_CARS;
 const BLOCK_HYSTERESIS=3;

@@ -46,6 +46,7 @@ import {loadNorthHeightsPedestrianCharacters001,type PedestrianCharacterRenderer
 import {PED002_NPC_TOTAL_BYTES} from "./north-heights-pedestrian-asset-manifest-002";
 import {NH012_SIMULATION_DT} from "@/game/traffic/nh012-lane-network";
 import {createNorthHeightsSedanTraffic009,type NH009SedanTraffic} from "./north-heights-sedan-traffic-009";
+import {loadCybertruckGlb} from "@/game/vehicles/cybertruck-glb";
 import {assignNH013SedanPilot} from "@/game/traffic/nh013-sedan-pilot";
 import {assignNH013HatchbackPilot} from "@/game/traffic/nh013-hatchback-pilot";
 import {assignNH014TaxiPilot,NH014_TAXI_COUNT} from "@/game/traffic/nh014-taxi-pilot";
@@ -796,7 +797,7 @@ export async function createNorthHeightsCity8(
       const views=traffic3D.update(traffic.snapshot(),new Set(),camera,
         playerPosition?{x:playerPosition.x,z:playerPosition.z}:undefined,
         pinnedTrafficAgents);
-      visibleAuthenticCars=0;
+      visibleAuthenticCars=views.sourceGLBs;
       visibleTrafficCars=views.vehicles3D;
       trafficRenderStats={resident:views.resident,culled:views.culled,
         full:views.full,medium:views.medium,distant:views.distant,
@@ -1288,18 +1289,32 @@ export async function createNorthHeightsCity8(
         calibratedBody:{length:solidLength,width:solidWidth,hullVertices:measuredSedanHull.length},
         simulationOwner:"NH012",visualOwner:"GEN-VEH-009",
       });
-      traffic3D=createNorthHeightsSedanTraffic009(scene,traffic.graph);
+      // Only ambient block-local traffic owns the approved Cybertruck slot.
+      // One GLB import is shared for the district lifetime; never per-agent.
+      const cybertruckSource=traffic.blockLocal
+        ?await loadCybertruckGlb(scene).catch(error=>{
+           console.error("[NH-CYBERTRUCK] approved GLB load failed; Sedan fallback retained",error);
+           onFeedback?.("Cybertruck graphics unavailable");
+           return undefined;
+         })
+        :undefined;
+      if(closed){cybertruckSource?.dispose();return controller;}
+      traffic3D=cybertruckSource
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,cybertruckSource)
+        :createNorthHeightsSedanTraffic009(scene,traffic.graph);
       // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
       const front=sourceWheelFit007("sedan","frontLeft");
       const rear=sourceWheelFit007("sedan","rearLeft");
       const other=sourceWheelFit007("sedan","frontRight");
       trafficWheelbase=Math.abs((front.center[2]??0)-(rear.center[2]??0));
       trafficTrack=Math.abs((front.center[0]??0)-(other.center[0]??0));
-      console.info("[GEN-VEH-009] Accepted source-native sedan traffic",{
-         liveSedans:traffic.population,blockLocal:traffic.blockLocal,
-         vehicleViews:traffic.population,renderModel:"sedan",dots:0,movingGLBs:0,
+      const initialTrafficViews=traffic3D.update(traffic.snapshot(),new Set());
+      console.info("[GEN-VEH-009] Accepted source-native traffic",{
+         liveCars:traffic.population,blockLocal:traffic.blockLocal,
+         vehicleViews:initialTrafficViews.vehicles3D,
+         renderModel:cybertruckSource?"sedan + cybertruck":"sedan",
+         dots:0,movingGLBs:initialTrafficViews.sourceGLBs,
       });
-      traffic3D.update(traffic.snapshot(),new Set());
       console.info("[NH-012] directed lane traffic initialized",{
         nodes:traffic.graph.nodes.size,directedLanes:traffic.graph.edges.size,
         turns:traffic.graph.connectors.size,agents:traffic.population,
@@ -1380,7 +1395,7 @@ export async function createNorthHeightsCity8(
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+
       (world.instanceCount+treeInstances).toLocaleString()+" geometry instances · "+
-      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / accepted source-native sedans, deterministic paint variation, zero dots, no traffic GLB swapping · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
+      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / accepted source-native sedans and block-local Cybertruck, deterministic paint variation, zero dots · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
       " · "+Math.round(performance.now()-started)+" ms");
     // Loading completes only after the initialized world actually draws.
     scene.onAfterRenderObservable.addOnce(()=>{

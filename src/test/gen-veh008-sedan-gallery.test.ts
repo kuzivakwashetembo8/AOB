@@ -6,7 +6,8 @@ describe("GEN-VEH-008 sedan repair and isolated review",()=>{
    expect(GALLERY_VEHICLES_008[0].id).toBe("sedan");
    expect(GALLERY_VEHICLES_008.find(x=>x.id==="rover")?.status).toBe("NEEDS WORK");
    expect(GALLERY_VEHICLES_008.find(x=>x.id==="sedan")?.status).toBe("ACCEPTED");
-   expect(GALLERY_VEHICLES_008.filter(x=>x.status==="ACCEPTED")).toHaveLength(1);
+   expect(GALLERY_VEHICLES_008.filter(x=>x.status==="ACCEPTED").map(x=>x.id))
+     .toEqual(["sedan","cybertruck"]);
    expect(GALLERY_VEHICLES_008.find(x=>x.id==="hatchback")?.status).toBe("REPAIR REQUIRED");
    expect(GALLERY_VEHICLES_008.find(x=>x.id==="dodge")?.status).toBe("REPAIR REQUIRED");
    expect(galleryVehicleAt008(-1).id).toBe("temerario");
@@ -29,6 +30,8 @@ describe("GEN-VEH-008 sedan repair and isolated review",()=>{
    expect(menu).toContain('to="/vehicles"');
    expect(scene).toContain('"/vehicle-gallery/"+model.id+".json"');
    expect(scene).not.toContain("NH012TrafficSimulator");
+   expect(scene).toContain('model.id==="cybertruck"');
+   expect(scene).toContain("loadCybertruckGlb(scene)");
    expect(scene).not.toContain("loadAssetContainerAsync");
  });
 });
