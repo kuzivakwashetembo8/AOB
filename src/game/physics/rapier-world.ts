@@ -246,13 +246,22 @@ export class MeridianPhysics {
       body.setNextKinematicTranslation(position);
       changed=true;
     }
-    if(changed)this.world.step();
+    if(changed)this.stepObserved();
   }
   /** Make newly installed/moved kinematic car hulls visible to Rapier scene
    * queries before the next character-controller sweep. The broad phase is
    * committed once per traffic tick, not once per each of the 125 cars. */
-  commitSolidTrafficPositions():void{
+  /** Optional preview instrumentation; default step path is unchanged. */
+  observeStep:((ms:number)=>void)|undefined;
+  private stepObserved():void{
+    const observe=this.observeStep;
+    if(!observe){this.world.step();return;}
+    const started=performance.now();
     this.world.step();
+    observe(performance.now()-started);
+  }
+  commitSolidTrafficPositions():void{
+    this.stepObserved();
   }
 
   movePlayer(desired: Vec3): { movement: Vec3; grounded: boolean } {
@@ -264,7 +273,7 @@ export class MeridianPhysics {
       y: current.y + corrected.y,
       z: current.z + corrected.z,
     });
-    this.world.step();
+    this.stepObserved();
     return {
       movement: { x: corrected.x, y: corrected.y, z: corrected.z },
       grounded: this.controller.computedGrounded(),

@@ -5,15 +5,22 @@ import {
 } from "@babylonjs/core";
 
 import {type FleetVehicle, FLEET_VEHICLES} from "./nh-fleet-vehicles";
+import type {RealLoadingLedger} from "@/lib/real-loading-ledger";
 export const CYBERTRUCK_GLB="/GLBs/Cars/AOB_Cybertruck.glb";
 export const CYBERTRUCK_WHEEL_NODES=[
  "Front_Left_Wheel","Front_Right_Wheel","Back_Left_Wheel","Back_Right_Wheel",
 ] as const;
 
-export async function loadFleetGlb(scene:Scene,model:FleetVehicle):Promise<AssetContainer>{
+export async function loadFleetGlb(scene:Scene,model:FleetVehicle,audit?:RealLoadingLedger):Promise<AssetContainer>{
  await import("@babylonjs/loaders/glTF");
- const container=await loadAssetContainerAsync(model.asset,scene);
+ const importId="fleet:import:"+model.id;
+ audit?.start(importId,model.name+" · GLB container import","asset","Includes resource transfer, parsing and loader decode; GPU completion not implied");
+ let container:AssetContainer;
+ try{container=await loadAssetContainerAsync(model.asset,scene);audit?.finish(importId,undefined,model.bytes);}
+ catch(error){audit?.fail(importId,error);throw error;}
  if(scene.isDisposed)return container;
+ const materialId="fleet:materials:"+model.id;
+ audit?.start(materialId,model.name+" · source material preparation","asset");
  try{
   // The existing North Heights scene has no PBR IBL. Give only these source
   // materials a small, local sky/ground reflection, not a scene-wide change.
@@ -37,8 +44,9 @@ export async function loadFleetGlb(scene:Scene,model:FleetVehicle):Promise<Asset
      material.reflectionTexture=reflection;
    }
   }
+  audit?.finish(materialId);
   return container;
- }catch(error){container.dispose();throw error;}
+ }catch(error){audit?.fail(materialId,error);container.dispose();throw error;}
 }
 
 export type FleetSources=Map<string,AssetContainer>;
@@ -47,13 +55,13 @@ export function disposeFleetSource(source:AssetContainer){
  for(const material of paintVariants.get(source)?.values()??[])material.dispose(false,false);
  paintVariants.delete(source);source.dispose();
 }
-export async function loadFleetSources(scene:Scene):Promise<FleetSources>{
+export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger):Promise<FleetSources>{
  const sources:FleetSources=new Map();
  try{
   // Sequential loads bound decoder/texture peak memory on mobile.
   for(const model of FLEET_VEHICLES){
    if(scene.isDisposed)throw Error("Fleet scene disposed");
-   const source=await loadFleetGlb(scene,model);
+   const source=await loadFleetGlb(scene,model,audit);
    if(scene.isDisposed){source.dispose();throw Error("Fleet scene disposed");}
    sources.set(model.id,source);
   }

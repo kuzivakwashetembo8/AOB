@@ -6,7 +6,7 @@ import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
  */
 import {
   Color3, Color4, DirectionalLight, Engine, FreeCamera,
-  HemisphericLight, Scene, Vector3,
+  HemisphericLight, Scene, SceneInstrumentation, Vector3,
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import { configureLocalGameDecoders } from "@/game/core/local-decoders";
@@ -48,6 +48,9 @@ import {NH012_SIMULATION_DT} from "@/game/traffic/nh012-lane-network";
 import {createNorthHeightsSedanTraffic009,type NH009SedanTraffic} from "./north-heights-sedan-traffic-009";
 import {loadFleetSources,disposeFleetSource} from "@/game/vehicles/cybertruck-glb";
 import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
+import type {RealLoadingLedger} from "@/lib/real-loading-ledger";
+import {PerformanceWindow} from "@/game/performance/performance-window";
+import type {RuntimeMetrics} from "@/game/performance/performance-telemetry";
 import {assignNH013SedanPilot} from "@/game/traffic/nh013-sedan-pilot";
 import {assignNH013HatchbackPilot} from "@/game/traffic/nh013-hatchback-pilot";
 import {assignNH014TaxiPilot,NH014_TAXI_COUNT} from "@/game/traffic/nh014-taxi-pilot";
@@ -102,6 +105,8 @@ export interface NorthHeightsInspection {
   setReeseAiming:(active:boolean)=>void;
   setFinchTalking:(active:boolean)=>void;
   getTrafficPopulation: () => {vehicles:number;pedestrians:number};
+  getPerformanceSample?:()=>RuntimeMetrics|null;
+  stopPerformanceSampling?:()=>void;
   dispose: () => void;
 }
 export async function createNorthHeightsCity8(
@@ -122,11 +127,15 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   configureLocalGameDecoders();
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false }, true);
   const scene = new Scene(engine);
+  const perf=diagnostics?.runtime?new PerformanceWindow():null;
+  let perfInstrumentation=perf?new SceneInstrumentation(scene):null;
+  let playableDrawn=false;
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
   // The engine is a lightweight controller until a real input gesture.
   // No AudioContext or audio asset is created during critical world loading.
@@ -485,6 +494,7 @@ export async function createNorthHeightsCity8(
   window.addEventListener("resize", resize);
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
+    if(document.hidden)perf?.pause();
     if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
   };
   document.addEventListener("visibilitychange",soundVisibility);
@@ -886,11 +896,15 @@ export async function createNorthHeightsCity8(
     }
   });
   engine.runRenderLoop(() => {
-    if(closed||paused)return;
+    if(closed||paused){perf?.pause();return;}
     const now=performance.now(),fps=northHeightsFrameLimit006(settings.fps);
     if(Number.isFinite(fps)&&now-renderLast<1000/fps-.5)return;
     renderLast=now;
+    if(!perf||!perfInstrumentation||!playableDrawn||document.hidden){
+      perf?.pause();scene.render();return;
+    }
     scene.render();
+    perf.record(now,performance.now()-now,Math.abs(ridingAgent()?.speed??lastTravelSpeed)>.05);
   });
   const setActiveCharacter=(enabled:boolean)=>{
     if(!actor||!humanoid||!walk)return;
@@ -983,6 +997,25 @@ export async function createNorthHeightsCity8(
   };
   const controller: NorthHeightsInspection = {
     getTrafficPopulation:()=>({vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0}),
+    stopPerformanceSampling:()=>{if(walk)walk.physics.observeStep=undefined;perfInstrumentation?.dispose();perfInstrumentation=null;},
+    getPerformanceSample:()=>{
+      if(!perf||!perfInstrumentation||!playableDrawn||paused||document.hidden)return null;
+      const sample=perf.take();if(!sample)return null;
+      const at=performance.now();
+      const heap=(performance as Performance&{memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize;
+      const fpsCap=northHeightsFrameLimit006(settings.fps);
+      const metrics:RuntimeMetrics={...sample,draw_calls:perfInstrumentation.drawCallsCounter.current,
+       active_meshes:scene.getActiveMeshes().length,active_indices:scene.getActiveIndices(),
+       scene_meshes:scene.meshes.length,materials:scene.materials.length,textures:scene.textures.length,
+       rigid_bodies:walk?.physics.world.bodies.len()??null,colliders:walk?.physics.world.colliders.len()??null,
+       traffic_population:traffic?.population??0,traffic_visible:visibleTrafficCars,
+       pedestrian_population:pedestrians?.population??0,heap_used_bytes:heap??null,
+       render_width:engine.getRenderWidth(),render_height:engine.getRenderHeight(),
+       render_scale:engine.getHardwareScalingLevel(),fps_cap:Number.isFinite(fpsCap)?fpsCap:null,
+       quality:["Low","Medium","High","Ultra"].includes(settings.quality)?settings.quality:"unknown",shadows:settings.shadows};
+      metrics["observer_cpu_ms"]=Number(metrics["observer_cpu_ms"]??0)+performance.now()-at;
+      return metrics;
+    },
     press(control,down){
       if(paused||uiBlocked)return;
       if(down){vehicleAudio.unlockFromGesture();held.add(control);}
@@ -1031,7 +1064,7 @@ export async function createNorthHeightsCity8(
       applyGraphics();
     },
     setPaused(value){
-      paused=value;
+      paused=value;if(value)perf?.pause();
       vehicleAudio.setPaused(value);
       if(value){
         reeseAiming=false;
@@ -1186,6 +1219,7 @@ export async function createNorthHeightsCity8(
       humanoid?.disposeDriverContact();
       humanoid?.root.dispose(false,true);
       walk?.dispose();
+      perfInstrumentation?.dispose();
       precipitation.dispose();clouds.dispose();sky.dispose(); scene.dispose(); engine.dispose();
     },
   };
@@ -1295,10 +1329,10 @@ export async function createNorthHeightsCity8(
       // Load the eight final ambient sources exactly once per district.
       // The intentionally disabled legacy mission keeps its original renderer.
       status("Loading final North Heights traffic fleet");
-      const fleetSources=traffic.blockLocal?await loadFleetSources(scene):undefined;
+      const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger):undefined;
       if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
       traffic3D=fleetSources
-        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources)
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger)
         :createNorthHeightsSedanTraffic009(scene,traffic.graph);
       // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
       const front=sourceWheelFit007("sedan","frontLeft");
@@ -1398,6 +1432,8 @@ export async function createNorthHeightsCity8(
     // Loading completes only after the initialized world actually draws.
     scene.onAfterRenderObservable.addOnce(()=>{
       if(closed)return;
+      playableDrawn=true;
+      if(perf&&perfInstrumentation&&walk)walk.physics.observeStep=ms=>{if(!document.hidden&&!paused)perf.physicsStep(ms);};
       onFirstPlayableFrame?.();
       if(trafficFeatures.finch)void finchSuite?.loadFinch();
       // Never hold the gameplay-ready signal for either GLB. The accepted

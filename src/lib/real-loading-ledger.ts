@@ -11,6 +11,7 @@ export interface AuditRow {
   startedMs:number;endedMs:number|null;durationMs:number;
   detail:string|null;bytes:number|null;transferBytes:number|null;
   error:string|null;
+  cacheEvidence?:"network-observed"|"cache-or-service-worker"|"unknown";
 }
 export type AuditSnapshot={schema:"gtd.obs105.live.v1";sessionId:string;
   observedAt:string;elapsedMs:number;
@@ -105,6 +106,7 @@ export class RealLoadingLedger{
      durationMs:duration,detail:"transfer completed ("+type+"); decode and GPU upload not implied",
      bytes:e.decodedBodySize>0?e.decodedBodySize:null,
      transferBytes:e.transferSize>0?e.transferSize:null,
+     cacheEvidence:e.transferSize>0?"network-observed":e.decodedBodySize>0&&resource.startsWith("/")?"cache-or-service-worker":"unknown",
      error:failed?"HTTP "+responseStatus:null,
    };
    this.rows.set(id,report);

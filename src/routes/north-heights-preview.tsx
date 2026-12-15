@@ -31,6 +31,7 @@ import {useInputMode} from "@/game/input/use-input-mode";
 import {BootstrapOverlay} from "@/ui/menus/bootstrap";
 import {initialStartupChecklist} from "@/game/core/loading-checklist";
 import {RealLoadingLedger} from "@/lib/real-loading-ledger";
+import {startPerformanceTelemetry,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
 import {startWorldOpt001BrowserSession,type WorldOpt001BrowserSession} from "@/game/performance/world-opt-001-browser";
 import type {WorldOpt001Snapshot} from "@/game/performance/world-opt-001-collector";
 
@@ -250,10 +251,13 @@ function NorthHeightsPreview(){
   },[ready]);
   useEffect(()=>{
     let closed=false;
+    let telemetry:PerformanceTelemetry|null=null;
     const start=async()=>{
       const ledger=loader.current!;
       ledger.startBrowserObservers();
       ledger.start("nh:bootstrap","North Heights world startup","stage");
+      telemetry=startPerformanceTelemetry(ledger,()=>controller.current?.getPerformanceSample?.()??null,
+        ()=>controller.current?.stopPerformanceSampling?.());
       let currentStage:string|null=null,sequence=0;
       try{
         if(!canvas.current)return;
@@ -267,6 +271,7 @@ function NorthHeightsPreview(){
             if(/failed|failure|error/i.test(message)){
               if(currentStage)ledger.fail(currentStage,message);
               ledger.fail("nh:bootstrap",message);
+              if(message.startsWith("North Heights reconstruction failed:"))telemetry?.finishStartup("failed");
             }else{
               if(currentStage)ledger.finish(currentStage);
               currentStage="nh:stage:"+(++sequence);
@@ -288,6 +293,7 @@ function NorthHeightsPreview(){
             if(currentStage)ledger.finish(currentStage,"First drawn playable North Heights frame");
             ledger.finish("nh:bootstrap","First playable scene frame rendered");
             setFirstPlayable(true);setLoadingSnapshot(ledger.snapshot());
+            telemetry?.finishStartup("playable");
           }},
           state=>{if(!closed)setElevator(state);},
           near=>{if(!closed)setNearFinch(near);},
@@ -303,11 +309,13 @@ function NorthHeightsPreview(){
           }},
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
-           active=>{if(!closed)setMachineView(active);});
+           active=>{if(!closed)setMachineView(active);},
+           {ledger,runtime:telemetry?.runtimeEnabled??false});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
           controller.current=instance;
+          if(telemetry&&!telemetry.runtimeEnabled)instance.stopPerformanceSampling?.();
           instance.applySettings(currentSettings.current);
           if(savedAtmosphere&&instance.restoreAtmosphere(savedAtmosphere)){
             setClockState({minute:savedAtmosphere.minuteOfDay,dayIndex:savedAtmosphere.dayIndex});
@@ -321,12 +329,13 @@ function NorthHeightsPreview(){
         }
       }catch(error){
         ledger.fail("nh:bootstrap",error);
+        telemetry?.finishStartup("failed");
         if(currentStage)ledger.fail(currentStage,error);
         if(!closed){setStatus("Viewport failure: "+(error instanceof Error?error.message:String(error)));setLoadingSnapshot(ledger.snapshot());}
       }
     };
     void start();
-    return()=>{closed=true;controller.current?.dispose();controller.current=null;};
+    return()=>{closed=true;telemetry?.stop();controller.current?.dispose();controller.current=null;};
   },[]);
   const close=()=>{setPanel("pause");setPaused(false);setMapOpen(false);setInformationOpen(false);};
   useEffect(()=>{

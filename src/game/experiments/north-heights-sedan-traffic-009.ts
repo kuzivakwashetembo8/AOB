@@ -7,6 +7,7 @@ import {
 } from "@babylonjs/core";
 import {instantiateFleetVehicle,disposeFleetSource,type CybertruckView,type FleetSources} from "@/game/vehicles/cybertruck-glb";
 import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
+import type {RealLoadingLedger} from "@/lib/real-loading-ledger";
 import type {NH012TrafficSnapshot} from "@/game/traffic/nh012-traffic-simulator";
 import type {TrafficGraph012} from "@/game/traffic/nh012-lane-network";
 import {
@@ -50,7 +51,7 @@ export interface NH009SedanTraffic{
  dispose():void;
 }
 export function createNorthHeightsSedanTraffic009(
- scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,
+ scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,startupAudit?:RealLoadingLedger,
 ):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
@@ -151,7 +152,7 @@ export function createNorthHeightsSedanTraffic009(
       (lastCamera.y-camera.position.y)/deltaSeconds>5;
     return apparent>(rapidDescent?14:42)?0:apparent>10?1:2;
   }
- let tick=-1;
+ let tick=-1,initialInstance=0;
  let last={vehicles3D:0,sourceGLBs:0,lowDetail:0,defaultFleet:0,dots:0 as const,
    resident:0,culled:0,full:0,medium:0,distant:0,renderMs:0};
  return {
@@ -197,7 +198,9 @@ export function createNorthHeightsSedanTraffic009(
       if(snapshot.blockLocal&&!truck){
         const model=fleetVehicle(a.modelId),source=fleetSources?.get(a.modelId);
         if(!model||!source)throw Error("Missing final traffic GLB: "+a.modelId);
-        truck=instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId);
+        const make=()=>instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId);
+        truck=startupAudit?startupAudit.measure("fleet:instance:"+model.id+":"+(initialInstance++),
+          model.name+" · initial vehicle instantiation","asset",make):make();
         fleetViews.set(a.id,truck);
       }
       const longitudinalTravel=previous
@@ -276,6 +279,7 @@ export function createNorthHeightsSedanTraffic009(
     }
     if(activityCentre)lastActivityCentre={x:activityCentre.x,z:activityCentre.z};
     lastCounts.renderMs=performance.now()-renderStarted;
+    startupAudit=undefined;
     last={vehicles3D:lastCounts.full+lastCounts.medium+lastCounts.distant,
       sourceGLBs,lowDetail:lastCounts.medium+lastCounts.distant,
       defaultFleet:snapshot.blockLocal?0:snapshot.count,
