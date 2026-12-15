@@ -1,5 +1,5 @@
-// A.O.B. preview telemetry. The public anon JWT only identifies the project,
-// NOT a player. All submissions are untrusted; enforce allowlists and quotas.
+// A.O.B. anonymous preview telemetry. All submissions are untrusted;
+// enforce allowlists and quotas.
 const MAX_BYTES=65536;
 const allowedOrigin=(origin:string|null)=>origin!==null&&
  /^https:\/\/age-of-abundance(?:-[a-z0-9-]+)?-kuzivakwashetembo8s-projects\.vercel\.app$/.test(origin);
@@ -57,6 +57,13 @@ Deno.serve(async req=>{
   body+=decoder.decode();input=JSON.parse(body);
  }catch{return response(400,"invalid_json");}
  if(!validate(input))return response(422,"invalid_payload");
+ // A browser timing entry may report an end before its start (e.g. an
+ // unavailable responseEnd). Preserve the observed duration and start;
+ // store the inconsistent end as unavailable rather than invent a time.
+ const batch=input as {operations:Array<{started_ms:number;ended_ms:number|null}>};
+ for(const op of batch.operations){
+  if(op.ended_ms!==null&&op.ended_ms<op.started_ms)op.ended_ms=null;
+ }
  const base=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
  if(!base||!secret)return response(503,"not_configured");
  try{

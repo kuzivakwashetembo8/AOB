@@ -10,6 +10,8 @@ The game does not await network delivery and continues offline. No new project d
 ## Ingestion authentication correction (2026-12-15)
 The first live test reached the function (OPTIONS 204), but POST returned 401 with no inserted rows. Removed the redundant exact comparison to the runtime legacy anon key and disabled gateway JWT verification for the anonymous preview ingestion endpoint only. The service credential remains server-side; table grants, RLS, RPC privileges, validation, quota and retention are unchanged. No game-client change was required.
 
+After authentication was removed, actual POSTs reached PostgREST but returned 400 because `startup_operations_check` rejected an operation whose end preceded its start. The endpoint now represents such inconsistent end timestamps as NULL while preserving the reported start, duration, state and other measurements. This is an ingestion compatibility correction, not a change to the original ledger or a fabricated completion time. Valid timestamps and all other SQL constraints remain unchanged.
+
 ## Capture
 Open the North Heights preview and let it load. Startup operations are sent every 15 seconds and on first playable frame or a terminal failure.
 Runtime windows are sent every 15 seconds after the first playable frame, up to 180 samples per session.
