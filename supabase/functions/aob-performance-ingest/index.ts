@@ -38,10 +38,12 @@ Deno.serve(async req=>{
  if(!allowedOrigin(origin))return response(403,"origin");
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return response(405,"method");
- // Gateway verify_jwt is enabled; insist on the project legacy anon JWT,
- // never accept a client-provided privileged token or user identity.
- const anon=Deno.env.get("SUPABASE_ANON_KEY");
- if(!anon||req.headers.get("authorization")!=="Bearer "+anon)return response(401,"project_key");
+ // Anonymous preview ingestion: no player authentication is required.
+ // Supabase's gateway JWT verification is disabled for this function only.
+ // The legacy public project JWT adds no caller identity; never compare it
+ // against runtime secrets or forward any caller-supplied Authorization.
+ // Origin, request validation, SQL quotas and service-only database access
+ // remain enforced. Treat every submitted measurement as untrusted.
  if(!req.headers.get("content-type")?.startsWith("application/json"))return response(415,"content_type");
  if(Number(req.headers.get("content-length")??"0")>MAX_BYTES)return response(413,"body_too_large");
  let input:unknown;
