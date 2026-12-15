@@ -33,25 +33,25 @@ describe("A.O.B. preview performance telemetry",()=>{
   window.record(116,4,true);window.physicsStep(4);
   window.record(180,5,true);
   const sample=window.take()!;
-  expect(sample.frames).toBe(3);expect(sample.interval_samples).toBe(2);
-  expect(sample.fps).toBe(25);expect(sample.frame_p95_ms).toBe(64);
-  expect(sample.over_50ms).toBe(1);expect(sample.render_mean_ms).toBe(4);
-  expect(sample.physics_steps).toBe(2);expect(sample.physics_mean_step_ms).toBe(3);
-  expect(sample.motion).toBe("mixed");expect(window.take()).toBeNull();
+  expect(sample["frames"]).toBe(3);expect(sample["interval_samples"]).toBe(2);
+  expect(sample["fps"]).toBe(25);expect(sample["frame_p95_ms"]).toBe(64);
+  expect(sample["over_50ms"]).toBe(1);expect(sample["render_mean_ms"]).toBe(4);
+  expect(sample["physics_steps"]).toBe(2);expect(sample["physics_mean_step_ms"]).toBe(3);
+  expect(sample["motion"]).toBe("mixed");expect(window.take()).toBeNull();
  });
  it("excludes intentional pause and visibility gaps, not slow visible frames",()=>{
   const window=new PerformanceWindow();
   window.record(0,3,false);window.pause();window.record(5000,4,false);
   window.record(6200,100,false);
   const sample=window.take()!;
-  expect(sample.interval_samples).toBe(1);expect(sample.frame_max_ms).toBe(1200);
-  expect(sample.motion).toBe("stationary");
+  expect(sample["interval_samples"]).toBe(1);expect(sample["frame_max_ms"]).toBe(1200);
+  expect(sample["motion"]).toBe("stationary");
  });
  it("bounds interval memory during a high-refresh sample",()=>{
   const window=new PerformanceWindow();
   for(let i=0;i<2500;i++)window.record(i*5,2,true);
   const sample=window.take()!;
-  expect(sample.frames).toBe(2500);expect(sample.interval_samples).toBe(1800);
-  expect(sample.fps).toBe(200);
+  expect(sample["frames"]).toBe(2500);expect(sample["interval_samples"]).toBe(1800);
+  expect(sample["fps"]).toBe(200);
  });
 });
