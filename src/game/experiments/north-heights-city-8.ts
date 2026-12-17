@@ -1335,7 +1335,9 @@ export async function createNorthHeightsCity8(
       if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
       traffic3D=fleetSources
         ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled)
-        :createNorthHeightsSedanTraffic009(scene,traffic.graph,undefined,undefined,trafficVisualsEnabled);
+        :trafficVisualsEnabled
+          ?createNorthHeightsSedanTraffic009(scene,traffic.graph)
+          :createNorthHeightsSedanTraffic009(scene,traffic.graph,undefined,undefined,false);
       // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
       const front=sourceWheelFit007("sedan","frontLeft");
       const rear=sourceWheelFit007("sedan","rearLeft");
