@@ -35,6 +35,11 @@ export class RealLoadingLedger{
  private readonly rows=new Map<string,AuditRow>();
  private readonly observers:PerformanceObserver[]=[];
  private totalLongTaskMs=0;
+ private longTaskCount=0;
+ private longTaskSupported=false;
+ getLongTaskTotals():{count:number;ms:number}|null{
+   return this.longTaskSupported?{count:this.longTaskCount,ms:this.totalLongTaskMs}:null;
+ }
  private longestLongTaskMs=0;
  private finished=false;
  private observing=false;
@@ -114,6 +119,7 @@ export class RealLoadingLedger{
  }
  private recordLongTask(e:PerformanceEntry):void{
    this.totalLongTaskMs+=e.duration;
+   this.longTaskCount++;
    this.mark("longtask","main-thread-longtask","observed",{duration_ms:Math.round(e.duration)});
    this.longestLongTaskMs=Math.max(this.longestLongTaskMs,e.duration);
    if(this.rows.size>=MAX_ROWS)return;
@@ -143,6 +149,7 @@ export class RealLoadingLedger{
        for(const entry of list.getEntries())this.recordLongTask(entry);
      });
      observer.observe({type:"longtask",buffered:true});
+     this.longTaskSupported=true;
      this.observers.push(observer);
    }catch{/* unsupported in the current browser */}
  }

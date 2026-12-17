@@ -52,6 +52,7 @@ export interface NH009SedanTraffic{
 }
 export function createNorthHeightsSedanTraffic009(
  scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,startupAudit?:RealLoadingLedger,
+ trafficVisualsEnabled=true,
 ):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
@@ -225,7 +226,9 @@ export function createNorthHeightsSedanTraffic009(
         truck.anchor.position.set(a.x,pose.y,a.z);
         truck.anchor.rotationQuaternion=pose.rotation;
         truck.setWheelPose(spin,steer);
-        truck.anchor.setEnabled(true);
+        // AB diagnostic: keep source admission and pose updates identical;
+        // only suppress mesh submission in the hidden-visuals cohort.
+        truck.anchor.setEnabled(trafficVisualsEnabled);
         // No substitute Sedan or box LOD: the approved GLB is displayed
         // whenever this agent is resident and inside the view.
         sourceGLBs++;lastCounts.full++;
@@ -268,7 +271,7 @@ export function createNorthHeightsSedanTraffic009(
     for(const b of buckets.values()){
       b.mesh.thinInstanceCount=b.count;
       if(b.count){
-        b.mesh.setEnabled(true);
+        b.mesh.setEnabled(trafficVisualsEnabled);
         b.mesh.thinInstanceBufferUpdated("matrix");
         b.mesh.thinInstanceRefreshBoundingInfo();
       }else b.mesh.setEnabled(false);

@@ -19,6 +19,22 @@ const clean=(s:string,max:number)=>s.replace(/[\x00-\x1f\x7f]/g," ").slice(0,max
 export function performanceTelemetryEnabled(search:string,environment:string):boolean{
  return environment==="preview"&&new URLSearchParams(search).get("performanceTelemetry")!=="0";
 }
+/** Diagnostic mode is preview-only and defaults to normal rendering. */
+export function trafficVisualCohort(search:string,environment:string=__GTD_RELEASE_ENV__):"on"|"off"{
+ return environment==="preview"&&new URLSearchParams(search).get("trafficVisuals")==="off"?"off":"on";
+}
+/** Only explicit preview cohorts use the experimental Vercel transport. */
+export function trafficABEnabled(search:string,environment:string):boolean{
+ const value=new URLSearchParams(search).get("trafficVisuals");
+ return performanceTelemetryEnabled(search,environment)&&(value==="on"||value==="off");
+}
+export function legacyRuntimeMetrics(metrics:RuntimeMetrics):RuntimeMetrics{
+ const legacy={...metrics};
+ delete legacy["traffic_render_candidates"];
+ delete legacy["main_thread_long_task_count"];
+ delete legacy["main_thread_long_task_ms"];
+ return legacy;
+}
 export function collectOperation(row:AuditRow,ordinal:number):Operation|null{
  if(ordinal<0||ordinal>=1800)return null;
  // Do not upload third-party URLs, navigations, secret-bearing query strings
@@ -45,6 +61,9 @@ function metadata():Record<string,Metric>{
 }
 export class PerformanceTelemetry{
  private readonly meta=metadata();
+ private readonly abEnabled=trafficABEnabled(location.search,__GTD_RELEASE_ENV__);
+ private readonly abCohort=trafficVisualCohort(location.search);
+ private playableAt=0;private abPending=false;
  private readonly ack=new Map<number,string>();
  private readonly samples:RuntimeRow[]=[];
  private readonly errors:ErrorRow[]=[];
@@ -52,6 +71,7 @@ export class PerformanceTelemetry{
  private busy=false;private ended=false;private final:AuditSnapshot|null=null;
  private outcome:Outcome="loading";private lastSentOutcome:Outcome|null=null;private failedDelivery=false;
  private readonly timer:number;
+ private lastLongTasks:ReturnType<RealLoadingLedger["getLongTaskTotals"]>=null;
  get runtimeEnabled():boolean{return !this.failedDelivery&&!this.ended;}
  constructor(private readonly ledger:RealLoadingLedger,private readonly metrics:()=>RuntimeMetrics|null,private readonly stopMetrics:()=>void){
   this.timer=window.setInterval(()=>{this.captureRuntime();void this.flush();},15000);
@@ -60,7 +80,7 @@ export class PerformanceTelemetry{
   window.addEventListener("unhandledrejection",this.onRejection);
  }
  private recordError(code:ErrorRow["code"]):void{
-  if(this.runtimeErrorNo>=MAX_ERRORS)return;
+  if(this.abEnabled||this.runtimeErrorNo>=MAX_ERRORS)return;
   this.errors.push({error_no:1800+this.runtimeErrorNo++,elapsed_ms:Math.round(performance.now()),code});
  }
  private onError=()=>this.recordError("runtime-error");
@@ -69,6 +89,7 @@ export class PerformanceTelemetry{
  finishStartup(outcome:"playable"|"failed"):void{
   if(this.outcome!=="loading")return;
   this.outcome=outcome;
+  if(this.abEnabled){this.playableAt=performance.now();this.lastLongTasks=this.ledger.getLongTaskTotals();return;}
   // Defer the snapshot to allow buffered resource observer callbacks and avoid
   // serialising the startup ledger inside the first playable render callback.
   window.setTimeout(()=>{if(this.ended)return;this.final=this.ledger.snapshot();void this.flush();},0);
@@ -76,11 +97,34 @@ export class PerformanceTelemetry{
  private captureRuntime():void{
   if(this.outcome!=="playable"||document.hidden||this.sampleNo>=MAX_SAMPLES)return;
   try{const metrics=this.metrics();if(!metrics)return;
-   this.samples.push({sample_no:this.sampleNo++,elapsed_ms:Math.round(performance.now()),metrics});
-   if(this.sampleNo>=MAX_SAMPLES)this.stopMetrics();
+   const elapsed_ms=Math.round(performance.now()),sample_no=this.sampleNo++;
+   if(this.abEnabled){
+    const longTasks=this.ledger.getLongTaskTotals(),before=this.lastLongTasks;
+    metrics["main_thread_long_task_count"]=longTasks&&before?Math.max(0,longTasks.count-before.count):null;
+    metrics["main_thread_long_task_ms"]=longTasks&&before?Math.max(0,longTasks.ms-before.ms):null;
+    this.lastLongTasks=longTasks;
+    void this.sendExperiment({sample_no,elapsed_ms,metrics});
+   }else this.samples.push({sample_no,elapsed_ms,metrics:legacyRuntimeMetrics(metrics)});
+   if(this.sampleNo>=MAX_SAMPLES){this.stopMetrics();if(this.abEnabled)window.clearInterval(this.timer);}
   }catch{/* diagnostic errors cannot interrupt play */}
  }
+ private async sendExperiment(sample:RuntimeRow):Promise<void>{
+  // No retry queue or cross-origin delivery. Missing samples remain missing.
+  if(this.abPending)return;
+  this.abPending=true;
+  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
+  try{
+   const body=JSON.stringify({session_id:this.ledger.sessionId,build_id:__GTD_RELEASE_ID__,
+    traffic_visuals:this.abCohort,playable_elapsed_ms:Math.max(0,Math.round(sample.elapsed_ms-this.playableAt)),
+    metadata:this.meta,...sample});
+   const r=await fetch("/api/performance-ab",{method:"POST",headers:{"Content-Type":"application/json"},
+    credentials:"same-origin",cache:"no-store",body,signal:controller.signal,keepalive:true});
+   if(!r.ok)console.warn("[AOB-PERF-AB] telemetry rejected",r.status);
+  }catch{/* best effort; never interrupt gameplay */}
+  finally{window.clearTimeout(timeout);this.abPending=false;}
+ }
  async flush(beacon=false):Promise<void>{
+  if(this.abEnabled)return;
   if(this.busy||this.failedDelivery||this.ended&& !beacon)return;
   this.busy=true;
   try{

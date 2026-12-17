@@ -127,9 +127,10 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
-  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean},
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
+  const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
   configureLocalGameDecoders();
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false }, true);
   const scene = new Scene(engine);
@@ -810,8 +811,8 @@ export async function createNorthHeightsCity8(
       const views=traffic3D.update(traffic.snapshot(),new Set(),camera,
         playerPosition?{x:playerPosition.x,z:playerPosition.z}:undefined,
         pinnedTrafficAgents);
-      visibleAuthenticCars=views.sourceGLBs;
-      visibleTrafficCars=views.vehicles3D;
+      visibleAuthenticCars=trafficVisualsEnabled?views.sourceGLBs:0;
+      visibleTrafficCars=trafficVisualsEnabled?views.vehicles3D:0;
       trafficRenderStats={resident:views.resident,culled:views.culled,
         full:views.full,medium:views.medium,distant:views.distant,
         renderMs:views.renderMs};
@@ -1009,6 +1010,7 @@ export async function createNorthHeightsCity8(
        scene_meshes:scene.meshes.length,materials:scene.materials.length,textures:scene.textures.length,
        rigid_bodies:walk?.physics.world.bodies.len()??null,colliders:walk?.physics.world.colliders.len()??null,
        traffic_population:traffic?.population??0,traffic_visible:visibleTrafficCars,
+       traffic_render_candidates:trafficRenderStats.full+trafficRenderStats.medium+trafficRenderStats.distant,
        pedestrian_population:pedestrians?.population??0,heap_used_bytes:heap??null,
        render_width:engine.getRenderWidth(),render_height:engine.getRenderHeight(),
        render_scale:engine.getHardwareScalingLevel(),fps_cap:Number.isFinite(fpsCap)?fpsCap:null,
@@ -1332,8 +1334,8 @@ export async function createNorthHeightsCity8(
       const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger):undefined;
       if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
       traffic3D=fleetSources
-        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger)
-        :createNorthHeightsSedanTraffic009(scene,traffic.graph);
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled)
+        :createNorthHeightsSedanTraffic009(scene,traffic.graph,undefined,undefined,trafficVisualsEnabled);
       // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
       const front=sourceWheelFit007("sedan","frontLeft");
       const rear=sourceWheelFit007("sedan","rearLeft");

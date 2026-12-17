@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {PerformanceWindow} from "@/game/performance/performance-window";
-import {collectOperation,performanceTelemetryEnabled} from "@/game/performance/performance-telemetry";
+import {collectOperation,performanceTelemetryEnabled,trafficVisualCohort,trafficABEnabled,legacyRuntimeMetrics} from "@/game/performance/performance-telemetry";
 import type {AuditRow} from "@/lib/real-loading-ledger";
 
 const row:AuditRow={id:"transfer:42:/GLBs/Cars/AOB_Cybertruck.glb",
@@ -14,6 +14,23 @@ describe("A.O.B. preview performance telemetry",()=>{
   expect(performanceTelemetryEnabled("?performanceTelemetry=0","preview")).toBe(false);
   expect(performanceTelemetryEnabled("","production")).toBe(false);
   expect(performanceTelemetryEnabled("","development")).toBe(false);
+ });
+ it("enables traffic rendering by default and gates the hidden cohort to preview only",()=>{
+  expect(trafficVisualCohort("","preview")).toBe("on");
+  expect(trafficVisualCohort("?trafficVisuals=on","preview")).toBe("on");
+  expect(trafficVisualCohort("?trafficVisuals=off&cacheCohort=warm","preview")).toBe("off");
+  expect(trafficVisualCohort("?trafficVisuals=off","production")).toBe("on");
+  expect(trafficVisualCohort("?trafficVisuals=off","development")).toBe("on");
+  expect(trafficVisualCohort("?trafficVisuals=unknown","preview")).toBe("on");
+ });
+ it("routes only explicit preview cohorts to the experimental transport",()=>{
+  expect(trafficABEnabled("?trafficVisuals=on","preview")).toBe(true);
+  expect(trafficABEnabled("?trafficVisuals=off","preview")).toBe(true);
+  expect(trafficABEnabled("","preview")).toBe(false);
+  expect(trafficABEnabled("?trafficVisuals=unknown","preview")).toBe(false);
+  expect(trafficABEnabled("?trafficVisuals=off","production")).toBe(false);
+  expect(trafficABEnabled("?trafficVisuals=on&performanceTelemetry=0","preview")).toBe(false);
+  expect(legacyRuntimeMetrics({fps:30,traffic_render_candidates:8,main_thread_long_task_count:1,main_thread_long_task_ms:100})).toEqual({fps:30});
  });
  it("preserves observed resource timings without inventing network bytes",()=>{
   const op=collectOperation(row,0)!;

@@ -31,7 +31,7 @@ import {useInputMode} from "@/game/input/use-input-mode";
 import {BootstrapOverlay} from "@/ui/menus/bootstrap";
 import {initialStartupChecklist} from "@/game/core/loading-checklist";
 import {RealLoadingLedger} from "@/lib/real-loading-ledger";
-import {startPerformanceTelemetry,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
+import {startPerformanceTelemetry,trafficVisualCohort,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
 import {startWorldOpt001BrowserSession,type WorldOpt001BrowserSession} from "@/game/performance/world-opt-001-browser";
 import type {WorldOpt001Snapshot} from "@/game/performance/world-opt-001-collector";
 
@@ -310,7 +310,8 @@ function NorthHeightsPreview(){
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
            active=>{if(!closed)setMachineView(active);},
-           {ledger,runtime:telemetry?.runtimeEnabled??false});
+           {ledger,runtime:telemetry?.runtimeEnabled??false,
+            trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on"});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
