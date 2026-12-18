@@ -173,7 +173,7 @@ export async function createNorthHeightsWalk005(
     if(floorResidency&&!floorResidency.prepare(initial))throw Error("NH-P1 initial collision preparation failed");
     reset(spawn.x,spawn.z);
     return {
-      physics,buildingCount,surfaceCount,staticCollisionCounts,upperFloorPlan,floorResidency,
+      physics,buildingCount,surfaceCount,staticCollisionCounts,upperFloorPlan,...(floorResidency?{floorResidency}:{}),
       reset,
       step(input){
         if(disposed)throw Error("NH-005: physics stepped after disposal");
