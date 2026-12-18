@@ -9,34 +9,35 @@ import {northHeightsPointerPitchDelta} from "../game/input/north-heights-pointer
 const read=(path:string)=>readFileSync(resolve(process.cwd(),path),"utf8");
 
 describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
- it("keeps third person as the default and normalizes absent saved preferences off",()=>{
-  expect(defaults.firstPersonShooting).toBe(false);
+ it("keeps third person as the relaxed default and discards the obsolete saved preference",()=>{
+  expect(defaults).not.toHaveProperty("firstPersonShooting");
   const settings=read("src/ui/menus/settings-state.ts");
-  expect(settings).toContain("firstPersonShooting: stored.firstPersonShooting === true");
+  expect(settings).toContain("delete stored.firstPersonShooting");
  });
- it("retains the existing camera preference and camera toggle",()=>{
+ it("removes the persistent manual camera toggle",()=>{
   const editor=read("src/ui/menus/settings-editor.tsx");
   const route=read("src/routes/north-heights-preview.tsx");
-  expect(editor).toContain('toggle("firstPersonShooting", "First-person shooting view")');
-  expect(route).toContain('data-testid="lms-first-person-toggle"');
-  expect(route).toContain("setAimGuideActive(false);const next={...settings,firstPersonShooting:!settings.firstPersonShooting}");
+  expect(editor).not.toContain('toggle("firstPersonShooting"');
+  expect(route).not.toContain('data-testid="lms-first-person-toggle"');
  });
- it("seeds first-person from character heading and restores a rear-aligned third-person view",()=>{
+ it("retains aim and returns to the existing constrained rear camera",()=>{
   const runtime=read("src/game/experiments/north-heights-city-8.ts");
-  expect(runtime).toContain("savedFirstPersonOrbit={yaw,pitch}");
-  expect(runtime).toContain("yaw=headingYaw");
+  expect(runtime).not.toContain("savedFirstPersonOrbit");
+  expect(runtime).not.toContain("settings.firstPersonShooting");
+  expect(runtime).toContain("recordCombatCameraShot(combatCamera,performance.now())");
+  expect(runtime).toContain("advanceCombatCamera(combatCamera,now,dt,eligible,pistolEquipped)");
   expect(runtime).toContain("headingYaw=yaw");
-  expect(runtime).toContain("if(ridingSedanId)yaw=savedFirstPersonOrbit.yaw");
-  expect(runtime).toContain("pitch=savedFirstPersonOrbit.pitch");
+  expect(runtime).toContain("Vector3.Lerp(rear,eye,blend)");
   expect(runtime).toContain("actor.updateControlled(last,headingYaw");
   expect(runtime).toContain("actor?.setAimDirection(yaw,pitch)");
+  expect(runtime).toContain("actor?.setFirstPersonPresentation(camera,firstPerson)");
  });
- it("keeps the Reese skeleton and hides the original pistol when its viewmodel is mounted",()=>{
+ it("keeps the Reese skeleton and hides the standalone pistol throughout first person",()=>{
   const player=read("src/game/character/reese-player-001.ts");
   const weapons=read("src/game/weapons/gun-runtime-001.ts");
   expect(player).toContain("firstPersonHiddenMeshes");
   expect(player).toContain("weaponMount.attachToBone(rightHand,referenceMesh)");
-  expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&p19Mounted))');
+  expect(player).toContain('root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&firstPersonActive))');
   expect(player).toContain("solveReeseWeaponGripOffset001");
   expect(player).not.toContain("MeshBuilder.CreateCapsule");
   expect(player).toContain("root.parent=firstPersonMount");

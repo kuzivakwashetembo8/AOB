@@ -257,7 +257,7 @@ export function createReesePlayer001(scene:Scene,
  let activeAuthoredWeapon:ReeseReadyWeapon|null=null;
  const p19Magazine=new P19Magazine(P19_SHOT_SECONDS,P19_RELOAD_SECONDS);
  let p19Viewmodel:Awaited<ReturnType<typeof loadP19FirstPersonViewmodel>>|null=null;
- let p19LoadStarted=false;
+ let p19LoadPromise:Promise<void>|null=null;
  let p19Mounted=false;
  let supportHandBone:Bone|null=null;
  let supportHandReferenceMesh:AbstractMesh|null=null;
@@ -323,7 +323,7 @@ export function createReesePlayer001(scene:Scene,
   syncAuthoredViewmodel();
   // Keep one weapon instance as it moves between presentation mounts.
   for(const [id,root] of Object.entries(weaponRoots))
-   root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&p19Mounted));
+   root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&firstPersonActive));
  }
  const groups:Record<"idle"|"walk"|"run"|"jumpStart"|"jump"|"fall"|"land"|"punch"|"pistolAim"|"pistolFire"|"rifleIdle"|"rifleAim"|"rifleFire"|"rifleWalk"|"rifleRun"|"rifleSprint"|"rifleCrouchAim"|"rifleCrouchWalk"|"rifleWalkAim"|"pistolWalkAim"|"pistolCrouchAim"|"pistolCrouchWalk"|"rifleCrouchFire"|"rifleCrouchWalkFire"|"pistolCrouchFire"|"pistolCrouchWalkFire"|"rifleReadyAim"|"pistolReadyAim"|"rifleFirstPersonReady"|"rifleFirstPersonWalkReady"|"rifleCrouchAimMinimal"|"rifleCrouchWalkMinimal"|"rifleCrouchFireMinimal"|"rifleCrouchWalkFireMinimal"|"pistolCrouchAimMinimal"|"pistolCrouchWalkMinimal"|"pistolCrouchFireMinimal"|"pistolCrouchWalkFireMinimal"|"rifleFireOverlay"|"pistolFireOverlay",AnimationGroup|null>={
   idle:null,walk:null,run:null,jumpStart:null,jump:null,fall:null,land:null,punch:null,
@@ -884,7 +884,19 @@ export function createReesePlayer001(scene:Scene,
   if(!p19Mounted)return;
   p19Mounted=false;
   p19Viewmodel?.hide();
-  weaponRoots.p19?.setEnabled(selectedWeapon==="p19"&&handItem==="gun"&&controlled&&!hiddenDriving);
+  weaponRoots.p19?.setEnabled(!firstPersonActive&&selectedWeapon==="p19"&&handItem==="gun"&&controlled&&!hiddenDriving);
+ }
+ // Warm the single authored hands-and-pistol asset during game initialization.
+ // A failed import must not reveal a disembodied camera-relative pistol.
+ function preloadP19Viewmodel():Promise<void>{
+  if(!p19LoadPromise){
+   p19LoadPromise=loadP19FirstPersonViewmodel(scene).then(viewmodel=>{
+    if(closed){viewmodel.dispose();return;}
+    p19Viewmodel=viewmodel;
+    syncP19Viewmodel();
+   }).catch(error=>console.warn("[P-19] Animated first-person presentation unavailable",error));
+  }
+  return p19LoadPromise;
  }
  function syncP19Viewmodel(){
   const mount=firstPersonMount;
@@ -892,22 +904,14 @@ export function createReesePlayer001(scene:Scene,
    hideP19Viewmodel();
    return;
   }
-  if(!p19Viewmodel){
-   if(!p19LoadStarted){
-    p19LoadStarted=true;
-    void loadP19FirstPersonViewmodel(scene).then(viewmodel=>{
-     if(closed){viewmodel.dispose();return;}
-     p19Viewmodel=viewmodel;
-     alignWeaponMountToCharacterForward();
-    }).catch(error=>console.warn("[P-19] Using existing pistol presentation",error));
-   }
-   return;
-  }
+  // Always suppress the procedural world pistol in first person, even
+  // before the authored hand animation is available.
+  weaponRoots.p19?.setEnabled(false);
+  if(!p19Viewmodel)return;
   if(!p19Mounted){
-   p19Viewmodel.attach(mount);
    p19Viewmodel.sample(p19Magazine.phase,p19Magazine.elapsed);
+   p19Viewmodel.attach(mount);
    p19Mounted=true;
-   weaponRoots.p19?.setEnabled(false);
   }
  }
  function alignWeaponMountToCharacterForward(){
@@ -967,6 +971,7 @@ export function createReesePlayer001(scene:Scene,
  }
  return {
   anchor,ready,
+  preloadP19Viewmodel,
   setFirstPersonPresentation,
   setAimDirection(yaw:number,pitch:number){
    if(closed||!Number.isFinite(yaw)||!Number.isFinite(pitch))return;
@@ -1123,6 +1128,7 @@ export function createReesePlayer001(scene:Scene,
    stopCombatFire(true);muzzleEffect.clear();
   },
   get handItem(){return handItem;},
+  get equippedWeapon(){return handItem==="gun"?selectedWeapon:null;},
   get lowCrouch(){return lowCrouch;},
   get poseReport(){
    return {meshCount,boneCount,animations:report.animations,

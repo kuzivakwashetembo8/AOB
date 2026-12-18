@@ -50,6 +50,8 @@ import {assignNH013SedanPilot} from "@/game/traffic/nh013-sedan-pilot";
 import {assignNH013HatchbackPilot} from "@/game/traffic/nh013-hatchback-pilot";
 import {assignNH014TaxiPilot,NH014_TAXI_COUNT} from "@/game/traffic/nh014-taxi-pilot";
 import {assignNH015KangoPilot,NH015_KANGO_COUNT} from "@/game/traffic/nh015-kango-pilot";
+import {resetCombatCamera,recordCombatCameraShot,advanceCombatCamera,combatCameraEngaged,combatCameraBlend}
+ from "@/game/camera/combat-camera-transition";
 import {normalizeThirdPersonCameraDistance} from "@/ui/menus/settings-state";
 import {northHeightsHardwareScale006,northHeightsFrameLimit006} from "./north-heights-presentation-006";
 import {touchCameraRadiansPerPixel} from "@/game/input/touch-camera-sensitivity";
@@ -174,7 +176,7 @@ export async function createNorthHeightsCity8(
   let yaw = 0, pitch = 0, closed = false;
   let firstPersonCameraActive=false;
   let reeseAiming=false;
-  let savedFirstPersonOrbit={yaw:Math.PI,pitch:0};
+  let combatCamera=resetCombatCamera();
   let treeHandle: {dispose:()=>void;update:(camera:Vector3,dt:number)=>void} | null = null;
   let lampHandle:NorthHeightsLampRenderer012|null=null;
   let lampTime:NorthHeightsTime="dusk";
@@ -306,8 +308,18 @@ export async function createNorthHeightsCity8(
     keys.delete(event.code);
     if(event.code==="KeyC")controller.action("combat",false);
   };
+  // Hard context changes cancel the shot latch and restore the world rig.
+  // Ordinary trigger release does not call this: it uses the last-shot grace.
+  const clearCombatCamera=()=>{
+    combatCamera=resetCombatCamera();
+    if(firstPersonCameraActive){
+      firstPersonCameraActive=false;
+      actor?.setFirstPersonPresentation(camera,false);
+    }
+  };
   const clearKeys = () => {
     actor?.setCombatHeld(false);
+    clearCombatCamera();
     keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;travelInput=null;keyboardTravelInput=null;
     // Lost focus, pause, and exit must clear ALL manual pedal requests.
     traffic?.setDriverBrake(null,false);
@@ -372,22 +384,25 @@ export async function createNorthHeightsCity8(
       onLocationChange?.(location.text);
     }
   };
-  const wantsFirstPerson=()=>Boolean(settings.firstPersonShooting&&settings.enableCharacter&&actor&&
-      mode==="walk"&&!ridingSedanId&&!machineView&&!paused&&
+  const equippedP19=()=>actor?.equippedWeapon==="p19";
+  // An unarmed P-19 exit must be allowed to finish the existing rear blend.
+  // Other weapons still clear immediately on holster as before.
+  const combatCameraEligible=()=>Boolean(settings.enableCharacter&&actor&&
+      mode==="walk"&&!ridingSedanId&&!machineView&&!paused&&!uiBlocked&&!document.hidden&&
       !liftFrame?.cameraCabin&&!genericLiftFrame?.cameraCabin&&
       !liftFrame?.traveling&&!genericLiftFrame?.traveling);
-  const setCameraAt=(player:{x:number;y:number;z:number},dt=0)=>{
-    const firstPerson=wantsFirstPerson();
-    if(firstPerson&&!firstPersonCameraActive){
-      // First-person starts along Reese's current heading.
-      savedFirstPersonOrbit={yaw,pitch};
-      yaw=headingYaw;
-    }else if(!firstPerson&&firstPersonCameraActive){
-      // Third person keeps the last aim bearing; retain the vehicle orbit policy.
+  const wantsFirstPerson=()=>combatCameraEligible()&&combatCameraEngaged(combatCamera,performance.now(),equippedP19());
+  const setCameraAt=(player:{x:number;y:number;z:number},dt=0,allowCombat=true)=>{
+    const now=performance.now();
+    const eligible=allowCombat&&combatCameraEligible();
+    const pistolEquipped=equippedP19();
+    combatCamera=advanceCombatCamera(combatCamera,now,dt,eligible,pistolEquipped);
+    const blend=combatCameraBlend(combatCamera);
+    const firstPerson=eligible&&combatCameraEngaged(combatCamera,now,pistolEquipped);
+    // Keep the actual current aim yaw and pitch in both directions. On the
+    // last return frame the rear pose and the character share that bearing.
+    if(!firstPerson&&firstPersonCameraActive&&mode==="walk"&&!ridingSedanId&&!machineView)
       headingYaw=yaw;
-      if(ridingSedanId)yaw=savedFirstPersonOrbit.yaw;
-      pitch=savedFirstPersonOrbit.pitch;
-    }
     firstPersonCameraActive=firstPerson;
     const lockRearView=mode==="walk"&&!ridingSedanId&&!machineView;
     if(lockRearView){
@@ -399,14 +414,14 @@ export async function createNorthHeightsCity8(
     }
     actor?.setFirstPersonPresentation(camera,firstPerson);
     actor?.setAimDirection(yaw,pitch);
-    if(firstPerson){
-      // Rapier's player position is the capsule centre (.92m above the feet).
-      // Reese is 1.78m tall; +.68m places the camera near the measured eye line.
-      const eye=new Vector3(player.x,player.y+.68,player.z);
+    // Rapier's player position is the capsule centre (.92m above the feet).
+    // Reese's measured eye line is the existing +.68m offset.
+    const eye=blend>0?new Vector3(player.x,player.y+.68,player.z):null;
+    const aim=blend>0?new Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),
+      Math.cos(yaw)*Math.cos(pitch)):null;
+    if(blend>=1&&eye&&aim){
       camera.position.copyFrom(eye);
-      const direction=new Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),
-        Math.cos(yaw)*Math.cos(pitch));
-      camera.setTarget(eye.add(direction));
+      camera.setTarget(eye.add(aim));
       return;
     }
     const computed=resolveNorthHeightsThirdPersonCamera(
@@ -454,10 +469,24 @@ export async function createNorthHeightsCity8(
     }
     // Interior and lift clamps may shorten the rear ray, but must not move it sideways.
     if(lockRearView)p=constrainNorthHeightsRearCameraXZ(player,p,yaw);
-    camera.position.set(p.x,p.y,p.z);
     // Look skyward while preserving the grounded camera position and cabin limits.
     const look=inside||interiorId?computed.target:northHeightsSkyLookTarget(p,computed.target,yaw,pitch);
-    camera.setTarget(new Vector3(look.x,look.y,look.z));
+    if(blend>0&&eye&&aim){
+      // Interpolate on the current constrained rear ray, not between stale
+      // world-space camera positions. The local rig remains hidden until the
+      // transition is completely back at the safe third-person endpoint.
+      const rear=new Vector3(p.x,p.y,p.z);
+      const rearLook=new Vector3(look.x-p.x,look.y-p.y,look.z-p.z).normalize();
+      const position=Vector3.Lerp(rear,eye,blend);
+      position.y=Math.max(position.y,northHeightsGround(position.x,position.z)+.85);
+      const direction=Vector3.Lerp(rearLook,aim,blend).normalize();
+      camera.position.copyFrom(position);
+      camera.setTarget(position.add(direction));
+    }else{
+      // Fully relaxed: the accepted rear-camera pose is untouched.
+      camera.position.set(p.x,p.y,p.z);
+      camera.setTarget(new Vector3(look.x,look.y,look.z));
+    }
   };
   const boundActor=()=>{
     if(!walk)return;
@@ -481,7 +510,7 @@ export async function createNorthHeightsCity8(
   window.addEventListener("resize", resize);
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
-    if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
+    if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();clearCombatCamera();}
   };
   document.addEventListener("visibilitychange",soundVisibility);
   soundVisibility();
@@ -677,8 +706,7 @@ export async function createNorthHeightsCity8(
       camera.setTarget(camera.position.add(direction));
     }else if(mode==="walk"&&walk&&actor&&humanoid){
       // A directional gesture stays stable while third-person camera yaw catches up.
-      const cameraFacing=firstPersonCameraActive||wantsFirstPerson()||reeseAiming;
-      if(!firstPersonCameraActive&&wantsFirstPerson())yaw=headingYaw;
+      const cameraFacing=wantsFirstPerson()||reeseAiming;
       // Only physical keyboard movement uses progressive digital turning.
       // Analog gestures and other camera modes retain their existing input path.
       const keyboardDirectional=key("ArrowRight")||key("ArrowLeft")||key("ArrowUp")||key("ArrowDown")||
@@ -961,6 +989,7 @@ export async function createNorthHeightsCity8(
       const agent=traffic?.agents.find(a=>a.id===near.id);
       if(!agent)return;
       traffic?.clearDriverTurn();
+      clearCombatCamera();
       ridingSedanId=agent.id;
       rideLastHeading=agent.heading;
       yaw=agent.heading;
@@ -1023,7 +1052,7 @@ export async function createNorthHeightsCity8(
       const characterChanged=settings.enableCharacter!==next.enableCharacter;
       settings=next;
       vehicleAudio.setSettings(next);
-      if(characterChanged)setActiveCharacter(next.enableCharacter);
+      if(characterChanged){clearCombatCamera();setActiveCharacter(next.enableCharacter);}
       applyGraphics();
     },
     setPaused(value){
@@ -1033,14 +1062,14 @@ export async function createNorthHeightsCity8(
         reeseAiming=false;
         actor?.setAiming(false);
         actor?.clearCombatFX();
-        actor?.setFirstPersonPresentation(camera,false);
+        clearCombatCamera();
         if(walk&&!ridingSedanId&&!machineView)setCameraAt(walk.physics.playerPosition());
       }
       if(value){clearKeys();trafficAccumulator=0;}
       else {renderLast=0;trafficAccumulator=0;engine.resize();}
     },
     reset() {
-      reeseAiming=false;actor?.setAiming(false);
+      reeseAiming=false;actor?.setAiming(false);clearCombatCamera();
       machineView=false;onMachineModeChange?.(false);
       if(ridingSedanId){
         if(traffic?.isManualDriving(ridingSedanId)){
@@ -1064,6 +1093,13 @@ export async function createNorthHeightsCity8(
     toggleMachineCamera(){
       if(paused||!walk||!actor||!humanoid||ridingSedanId)return machineView;
       if(!machineView&&(liftFrame?.traveling||genericLiftFrame?.traveling))return false;
+      if(!machineView){
+        // The detached camera starts from the normal rear pose, not inside
+        // the combat viewmodel. Preserve its existing independent orbit.
+        const wasCombat=firstPersonCameraActive||wantsFirstPerson();
+        clearCombatCamera();
+        if(wasCombat)setCameraAt(walk.physics.playerPosition(),0,false);
+      }
       machineView=!machineView;
       if(machineView){
         savedOrbit={yaw,pitch};
@@ -1088,8 +1124,18 @@ export async function createNorthHeightsCity8(
     driveToFinchHQ,
     startDianeMission(){return dianeLevel?.assign()??false;},
     reportDianeMission(){return dianeLevel?.report()??false;},
-    setReeseHandItem(item){actor?.setHandItem(item);},
-    setReeseWeapon(id){actor?.setWeapon(id);},
+    setReeseHandItem(item){
+      const wasP19=equippedP19();
+      if(item==="hand"&&!wasP19)clearCombatCamera();
+      actor?.setHandItem(item);
+      if(wasP19||equippedP19())combatCamera={...combatCamera,shotUntilMs:0};
+    },
+    setReeseWeapon(id){
+      const wasP19=equippedP19();
+      if(id==="hand"&&!wasP19)clearCombatCamera();
+      actor?.setWeapon(id);
+      if(wasP19||equippedP19())combatCamera={...combatCamera,shotUntilMs:0};
+    },
     setReeseAiming(active){
       const wasAiming=reeseAiming;
       reeseAiming=Boolean(active)&&Boolean(actor?.handItem==="gun")&&
@@ -1353,6 +1399,10 @@ export async function createNorthHeightsCity8(
     await actor.ready;
     if(closed)return controller;
     actor.setCombatShotHandlers(weapon=>{
+      // The actor reports only successful firearm shots, including every
+      // automatic-fire round. Punches, dry fire and rejected attacks never
+      // enter or renew first person.
+      if(weapon!=="p19"&&combatCameraEligible())combatCamera=recordCombatCameraShot(combatCamera,performance.now());
       if(weapon==="m4a1"||weapon==="mpx9")vehicleAudio.startAutomaticFire(weapon,100);
       else vehicleAudio.playCombatCue("shoot");
     },()=>vehicleAudio.stopAutomaticFire());
@@ -1362,7 +1412,9 @@ export async function createNorthHeightsCity8(
     // The existing GTD humanoid is an actual playable alternative, not a
     // spectator. The same physical capsule and world coordinates drive either model.
     status("Loading the accepted GTD UAL humanoid and locomotion clips");
+    const pistolReady=actor.preloadP19Viewmodel();
     humanoid=await loadMeridiaCharacterTrial(scene);
+    await pistolReady;
     if(closed)return controller;
     const actorCount=actor.poseReport.meshCount+humanoid.report().meshCount;
     setActiveCharacter(settings.enableCharacter);
