@@ -72,7 +72,7 @@ export const defaults: Settings = {
   sensitivity: 50,
   touchSensitivity: 60,
   thirdPersonCameraDistanceMeters: CAMERA_DISTANCE_DEFAULT,
-  firstPersonShooting: false,
+  firstPersonShooting: true,
   invertY: false,
   vibration: true,
   reducedMotion: false,
@@ -127,7 +127,7 @@ export function useSettings(active = true) {
           footIKPredictionMs: Number.isFinite(stored.footIKPredictionMs) ? Math.max(100,Math.min(500,Number(stored.footIKPredictionMs))) : 220,
           drivingTouchLayout: normalizeDrivingTouchLayout(stored.drivingTouchLayout),
           thirdPersonCameraDistanceMeters: normalizeThirdPersonCameraDistance(stored.thirdPersonCameraDistanceMeters),
-          firstPersonShooting: stored.firstPersonShooting === true,
+          firstPersonShooting: stored.firstPersonShooting ?? defaults.firstPersonShooting,
           renderClarity: normalizeRenderClarity(stored.renderClarity),
           renderScalePercent: normalizeRenderScalePercent(stored.renderScalePercent),
         });

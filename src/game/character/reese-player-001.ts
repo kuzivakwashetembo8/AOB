@@ -325,6 +325,7 @@ export function createReesePlayer001(scene:Scene,
   for(const [id,root] of Object.entries(weaponRoots))
    root?.setEnabled(handItem==="gun"&&selectedWeapon===id&&controlled&&!hiddenDriving&&!(id==="p19"&&p19Mounted));
  }
+ let downClip:AnimationGroup|null=null;
  const groups:Record<"idle"|"walk"|"run"|"jumpStart"|"jump"|"fall"|"land"|"punch"|"pistolAim"|"pistolFire"|"rifleIdle"|"rifleAim"|"rifleFire"|"rifleWalk"|"rifleRun"|"rifleSprint"|"rifleCrouchAim"|"rifleCrouchWalk"|"rifleWalkAim"|"pistolWalkAim"|"pistolCrouchAim"|"pistolCrouchWalk"|"rifleCrouchFire"|"rifleCrouchWalkFire"|"pistolCrouchFire"|"pistolCrouchWalkFire"|"rifleReadyAim"|"pistolReadyAim"|"rifleFirstPersonReady"|"rifleFirstPersonWalkReady"|"rifleCrouchAimMinimal"|"rifleCrouchWalkMinimal"|"rifleCrouchFireMinimal"|"rifleCrouchWalkFireMinimal"|"pistolCrouchAimMinimal"|"pistolCrouchWalkMinimal"|"pistolCrouchFireMinimal"|"pistolCrouchWalkFireMinimal"|"rifleFireOverlay"|"pistolFireOverlay",AnimationGroup|null>={
   idle:null,walk:null,run:null,jumpStart:null,jump:null,fall:null,land:null,punch:null,
   pistolAim:null,pistolFire:null,rifleIdle:null,rifleAim:null,rifleFire:null,
@@ -396,6 +397,7 @@ export function createReesePlayer001(scene:Scene,
   if(!groups.jump)groups.jump=findReeseClip001(instance.animationGroups,"jump");
   groups.fall=findReeseClip001(instance.animationGroups,"fall","jump_air","jump");
   groups.land=findReeseClip001(instance.animationGroups,"jump_land");
+  downClip=findReeseClip001(instance.animationGroups,"Death (fall backward)","Death (fall forward)");
   // Verified Ara 3D Gen clip ids: punch, pistol_aim, pistol_fire.
   // Source exports all 70 clips in this same Reese GLB; no second actor is loaded.
   groups.punch=findReeseClip001(instance.animationGroups,"punch");
@@ -1110,6 +1112,11 @@ export function createReesePlayer001(scene:Scene,
   },
   setLowCrouch(enabled:boolean){
    lowCrouch=handItem==="gun"&&enabled;
+  },
+  playCombatFall(){
+   stopCombatFire(true);
+   groundingEnabled=false;
+   play(downClip,false,true);
   },
   /** Animation-and-audio-only: never performs damage, rays or projectile simulation. */
   triggerCombat(): "punch"|"shoot"|null {return triggerCombatInternal();},
