@@ -19,7 +19,7 @@ export const STARTUP_STAGES=[
  "fleet_load","player_reese","player_ual","first_draw",
 ] as const;
 export const FLEET_IDS=["cybertruck","temerario","revuelto","defender","bmw","rover","hilux","dodge"] as const;
-export function isStartupStageId(id:unknown):id is string{
+export function isStartupStageId(id:unknown):boolean{
  if(typeof id!=="string")return false;
  if((STARTUP_STAGES as readonly string[]).includes(id))return true;
  const m=/^fleet:(import|materials|instance):([a-z]+)(?::(0|[1-9]\d?))?$/.exec(id);

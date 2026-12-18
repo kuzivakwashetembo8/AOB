@@ -48,7 +48,7 @@ function validateStartup(input:Record<string,unknown>,buildId:string|undefined):
  const stages=input["stages"],resources=input["resources"],seen=new Set<string>(),elapsed=Number(input["elapsed_ms"]);
  if(!Array.isArray(stages)||stages.length>STARTUP_RECORD_MAX||!stages.every((stage:unknown)=>{
   if(!object(stage)||!shape(stage,["id","state","started_ms","ended_ms","duration_ms","source_bytes"])||
-   !isStartupStageId(stage["id"])||seen.has(stage["id"])||!one(stage["state"],["loading","loaded","failed"])||
+   typeof stage["id"]!=="string"||!isStartupStageId(stage["id"])||seen.has(stage["id"])||!one(stage["state"],["loading","loaded","failed"])||
    !integer(stage["started_ms"],elapsed)||!integer(stage["duration_ms"],elapsed)||
    !(stage["source_bytes"]===null||integer(stage["source_bytes"],Number.MAX_SAFE_INTEGER)))return false;
   const end=stage["ended_ms"];
