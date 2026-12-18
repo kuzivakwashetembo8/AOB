@@ -266,6 +266,12 @@ export class MeridianPhysics {
     this.stepObserved("traffic");
   }
 
+  /** P1 only: publish a completed static-topology batch before the next
+   * character query. Existing traffic/player/pedestrian cadence is unchanged. */
+  commitStaticCollisionTopology():void{
+    this.stepObserved("other");
+  }
+
   movePlayer(desired: Vec3): { movement: Vec3; grounded: boolean } {
     const query=this.observePlayerQuery;
     const queryAt=query?performance.now():0;

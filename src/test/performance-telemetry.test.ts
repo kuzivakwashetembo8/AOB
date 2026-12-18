@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {PerformanceWindow} from "@/game/performance/performance-window";
-import {collectOperation,performanceTelemetryEnabled,trafficVisualCohort,trafficABEnabled,legacyRuntimeMetrics,performanceBaselineEnabled} from "@/game/performance/performance-telemetry";
+import {collectOperation,performanceTelemetryEnabled,trafficVisualCohort,trafficABEnabled,legacyRuntimeMetrics,performanceBaselineEnabled,performanceExperiment} from "@/game/performance/performance-telemetry";
 import {startupSummary} from "@/game/performance/performance-startup-summary";
 import type {AuditSnapshot,AuditRow} from "@/lib/real-loading-ledger";
 
@@ -35,6 +35,9 @@ describe("A.O.B. preview performance telemetry",()=>{
  });
  it("selects the versioned baseline explicitly, independent of traffic visibility",()=>{
   expect(performanceBaselineEnabled("?perfCase=baseline","preview")).toBe(true);
+  expect(performanceExperiment("?perfCase=p1","preview")).toBe("p1");
+  expect(performanceExperiment("?perfCase=p1&performanceTelemetry=0","preview")).toBe("p1");
+  expect(performanceExperiment("?perfCase=p1","production")).toBeNull();
   expect(trafficVisualCohort("?perfCase=baseline","preview")).toBe("on");
   expect(performanceBaselineEnabled("?perfCase=baseline&performanceTelemetry=0","preview")).toBe(false);
   expect(performanceBaselineEnabled("?perfCase=baseline","production")).toBe(false);

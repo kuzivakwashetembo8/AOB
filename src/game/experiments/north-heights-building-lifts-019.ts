@@ -21,7 +21,7 @@ export type BuildingLiftFrame019={
 };
 export function createNorthHeightsBuildingLifts019(scene:Scene,
  lots:readonly LiftLot019[],ground:(x:number,z:number)=>number,
- physics:MeridianPhysics){
+ physics:MeridianPhysics,prepareTravel?:(buildingId:string,from:number,to:number)=>boolean){
  const shafts=lots.map(northHeightsBuildingShaft019)
   .filter((v):v is BuildingShaft019=>v!==null&&!v.finch);
  const byId=new Map(shafts.map(s=>[s.id,s]));
@@ -79,6 +79,7 @@ export function createNorthHeightsBuildingLifts019(scene:Scene,
   requestFloor(buildingId:string,floor:number):boolean{
    if(!active||active.shaft.id!==buildingId||!active.inside||active.moving)return false;
    if(!Number.isInteger(floor)||floor<1||floor>active.shaft.floors||floor===active.floor)return false;
+   if(prepareTravel&&!prepareTravel(buildingId,active.floor,floor))return false;
    active.target=floor;active.from=active.floor;active.elapsed=0;
    active.duration=buildingLiftTravelSeconds019(active.floor,floor);
    active.moving=true;active.door.setEnabled(true);

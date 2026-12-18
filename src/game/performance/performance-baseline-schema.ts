@@ -7,6 +7,7 @@ export const DETAIL_RUNTIME_NUM=[
  "vegetation_ms","atmosphere_ms","traffic_ticks","pedestrian_ticks","walk_ticks",
  "over_1000ms","interval_sum_ms","interval_dropped","window_gaps",
  "surface_colliders","exterior_colliders","ground_colliders","shaft_colliders","upper_floor_colliders","roof_colliders","other_colliders",
+ "planned_upper_floor_colliders","resident_floor_groups","pinned_floor_groups","floor_group_allocations","floor_group_releases","floor_topology_commits",
  "vehicle_hulls","pedestrian_active","pedestrian_pooled","pedestrian_skeletons","pedestrian_loaded","pedestrian_pending",
  "world_seed","weather_day","weather_minute","weather_coverage","layout_seed","traffic_seed",
 ] as const;

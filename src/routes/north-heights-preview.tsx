@@ -31,7 +31,7 @@ import {useInputMode} from "@/game/input/use-input-mode";
 import {BootstrapOverlay} from "@/ui/menus/bootstrap";
 import {initialStartupChecklist} from "@/game/core/loading-checklist";
 import {RealLoadingLedger} from "@/lib/real-loading-ledger";
-import {startPerformanceTelemetry,trafficVisualCohort,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
+import {startPerformanceTelemetry,trafficVisualCohort,performanceExperiment,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
 import {startWorldOpt001BrowserSession,type WorldOpt001BrowserSession} from "@/game/performance/world-opt-001-browser";
 import type {WorldOpt001Snapshot} from "@/game/performance/world-opt-001-collector";
 
@@ -261,11 +261,11 @@ function NorthHeightsPreview(){
       let currentStage:string|null=null,sequence=0;
       try{
         if(!canvas.current)return;
-        const savedAtmosphere=telemetry?.baselineEnabled
+        const savedAtmosphere=telemetry?.detailedEnabled
           ?await ledger.measureAsync("nh:p0:atmosphere","Atmosphere checkpoint","stage",loadAtmosphereCheckpoint022)
           :await loadAtmosphereCheckpoint022();
         if(closed||!canvas.current)return;
-        const {createNorthHeightsCity8}=telemetry?.baselineEnabled
+        const {createNorthHeightsCity8}=telemetry?.detailedEnabled
           ?await ledger.measureAsync("nh:p0:module","North Heights module import","stage",()=>import("@/game/experiments/north-heights-city-8"))
           :await import("@/game/experiments/north-heights-city-8");
         if(closed||!canvas.current)return;
@@ -314,8 +314,9 @@ function NorthHeightsPreview(){
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
            active=>{if(!closed)setMachineView(active);},
-           {ledger,runtime:telemetry?.runtimeEnabled??false,detailed:telemetry?.baselineEnabled??false,
-            trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on"});
+           {ledger,runtime:telemetry?.runtimeEnabled??false,detailed:telemetry?.detailedEnabled??false,
+            trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on",
+            residentUpperFloors:performanceExperiment(window.location.search)==="p1"});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.

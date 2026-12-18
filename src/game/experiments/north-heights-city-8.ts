@@ -127,7 +127,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
-  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean},
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
@@ -486,7 +486,9 @@ export async function createNorthHeightsCity8(
     const minY=finchLobbyMinimumCapsuleY006(limited.x,limited.z,northHeightsGround)
       ??northHeightsGround(limited.x,limited.z)+.92+.12;
     if(limited.x!==point.x||limited.z!==point.z||point.y<minY){
-      walk.physics.setPlayerPosition({x:limited.x,y:Math.max(minY,point.y),z:limited.z});
+      const target={x:limited.x,y:Math.max(minY,point.y),z:limited.z};
+      if(walk.floorResidency?.prepare(target)===false)return;
+      walk.physics.setPlayerPosition(target);
     }
   };
   canvas.addEventListener("pointerdown", pointerDown);
@@ -573,8 +575,18 @@ export async function createNorthHeightsCity8(
         walk.physics.setPlayerCollisionEnabled(false);liftCollisionDisabled=true;
       }
       walk.physics.setPlayerPosition(liftOverride);
-    }else if(liftCollisionDisabled&&!liftTraveling&&walk){
-      walk.physics.setPlayerCollisionEnabled(true);liftCollisionDisabled=false;
+      // Generic lift's last override already reports not traveling; it must
+      // publish the new deck before that frame's walking can resume.
+      if(!liftTraveling&&walk.floorResidency?.hasLiftPins){
+       if(!walk.floorResidency.finishLift(liftOverride))return;
+       walk.physics.setPlayerCollisionEnabled(true);liftCollisionDisabled=false;
+      }
+    }else if(!liftTraveling&&walk){
+      // Destination stays pinned until the final physical pose is safe, before
+      // reenabling the capsule. On failure do not allow unsupported walking.
+      if(walk.floorResidency?.hasLiftPins&&
+       !walk.floorResidency.finishLift(walk.physics.playerPosition()))return;
+      if(liftCollisionDisabled){walk.physics.setPlayerCollisionEnabled(true);liftCollisionDisabled=false;}
     }
     // Rooms exist as lightweight plans; actual Floor 3 furniture, lights and
     // Rapier props are mounted only when Reese occupies the destination.
@@ -660,6 +672,7 @@ export async function createNorthHeightsCity8(
         if(dragPointer===null)yaw+=trafficHeadingDelta(rideLastHeading,agent.heading);
         rideLastHeading=agent.heading;
         const p=sedanRoadPosition(agent);
+        walk.floorResidency?.prepare({x:p.x,y:p.y+1,z:p.z});
         setCameraAt({x:p.x,y:p.y+1.0,z:p.z});
       }
     }else if((liftFrame?.traveling||genericLiftFrame?.traveling)&&mode==="walk"&&walk&&actor&&humanoid){
@@ -959,12 +972,12 @@ export async function createNorthHeightsCity8(
       for(const candidate of sedanExitCandidates(agent,agent.width,agent.length)){
         if(overlapsAnotherTrafficSedan(candidate,agent.id,traffic?.agents??[]))continue;
         if(insideBuildingFootprint(candidate,footprints))continue;
-        const support=walk.physics.probeGround({
-          x:candidate.x,y:northHeightsGround(candidate.x,candidate.z)+2.8,z:candidate.z,
-        },3.5);
+        const origin={x:candidate.x,y:northHeightsGround(candidate.x,candidate.z)+2.8,z:candidate.z};
+        if(walk.floorResidency?.prepare(origin,{...origin,y:origin.y-3.5})===false)continue;
+        const support=walk.physics.probeGround(origin,3.5);
         if(!support||support.normal.y<.65)continue;
         const p={x:candidate.x,y:support.y+.94,z:candidate.z};
-        if(!walk.physics.isPlayerPositionClear(p))continue;
+        if(walk.floorResidency?.prepare(p)===false||!walk.physics.isPlayerPositionClear(p))continue;
         exit=p;break;
       }
       if(!exit){onFeedback?.("No safe exit beside this vehicle");return;}
@@ -1036,10 +1049,17 @@ export async function createNorthHeightsCity8(
        quality:["Low","Medium","High","Ultra"].includes(settings.quality)?settings.quality:"unknown",shadows:settings.shadows};
       if(diagnostics?.detailed){
        const counts=walk?.staticCollisionCounts,weather=atmosphere.status;
+       const residency=walk?.floorResidency?.stats,plan=walk?.upperFloorPlan;
        const known=counts&&walk?walk.surfaceCount+counts.exterior+counts.ground+counts.shaft+counts.upper_floor+counts.roof:null;
        Object.assign(metrics,{surface_colliders:walk?.surfaceCount??null,exterior_colliders:counts?.exterior??null,
         ground_colliders:counts?.ground??null,shaft_colliders:counts?.shaft??null,
         upper_floor_colliders:counts?.upper_floor??null,roof_colliders:counts?.roof??null,
+        planned_upper_floor_colliders:plan?.colliders??null,
+        resident_floor_groups:residency?.residentGroups??plan?.groups??null,
+        pinned_floor_groups:residency?.pinnedGroups??0,
+        floor_group_allocations:residency?.allocations??plan?.groups??null,
+        floor_group_releases:residency?.releases??0,
+        floor_topology_commits:residency?.commits??0,
         other_colliders:known!==null&&walk?Math.max(0,walk.physics.world.colliders.len()-known):null,
         vehicle_hulls:solidVehicleHandles.size,pedestrian_active:pedestrianCharacters?.active??0,
         pedestrian_pooled:pedestrianCharacters?.pooled??0,pedestrian_skeletons:pedestrianCharacters?.skeletons??0,
@@ -1289,12 +1309,17 @@ export async function createNorthHeightsCity8(
       console.error("[NH-REBUILD-004] Tree GLB failed to load",cause);
     }
     status("Building Rapier terrain, pavement and "+world.count+" blocking building colliders");
-    walk=await createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn);
+    walk=await createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn,{
+      residentUpperFloors:diagnostics?.residentUpperFloors===true,
+      onResidencyError:()=>onFeedback?.("Upper-floor collision unavailable; movement held for safety"),
+    });
     if(closed){walk.dispose();walk=null;return controller;}
-    finchLobby=createFinchLobby004(scene,world.lotSpecs,northHeightsGround,walk.physics);
+    const prepareLift=walk.floorResidency?(id:string,from:number,to:number)=>
+      walk?.floorResidency?.pinLift(id,from,to)??false:undefined;
+    finchLobby=createFinchLobby004(scene,world.lotSpecs,northHeightsGround,walk.physics,prepareLift);
     finchSuite=createFinchSuite005(scene,world.lotSpecs,northHeightsGround,walk.physics);
     buildingLifts=createNorthHeightsBuildingLifts019(
-      scene,world.lotSpecs,northHeightsGround,walk.physics);
+      scene,world.lotSpecs,northHeightsGround,walk.physics,prepareLift);
     console.info("[NH-LIFT-019] generic lift shafts",buildingLifts.count);
     let vehicleObstacles:ReturnType<typeof createNorthHeightsSolidField017>|undefined;
     if(trafficFeatures.vehicles){

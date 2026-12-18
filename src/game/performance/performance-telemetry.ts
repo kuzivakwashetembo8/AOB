@@ -30,8 +30,13 @@ export function trafficABEnabled(search:string,environment:string):boolean{
  const value=new URLSearchParams(search).get("trafficVisuals");
  return performanceTelemetryEnabled(search,environment)&&(value==="on"||value==="off");
 }
+/** Preview treatment is independent of the telemetry off-switch. */
+export function performanceExperiment(search:string,environment:string=__GTD_RELEASE_ENV__):"baseline"|"p1"|null{
+ const value=new URLSearchParams(search).get("perfCase");
+ return environment==="preview"&&(value==="baseline"||value==="p1")?value:null;
+}
 export function performanceBaselineEnabled(search:string,environment:string):boolean{
- return performanceTelemetryEnabled(search,environment)&&new URLSearchParams(search).get("perfCase")==="baseline";
+ return performanceTelemetryEnabled(search,environment)&&performanceExperiment(search,environment)==="baseline";
 }
 export function legacyRuntimeMetrics(metrics:RuntimeMetrics):RuntimeMetrics{
  const legacy={...metrics};
@@ -67,8 +72,9 @@ function metadata():Record<string,Metric>{
 }
 export class PerformanceTelemetry{
  private readonly meta=metadata();
- readonly baselineEnabled=performanceBaselineEnabled(location.search,__GTD_RELEASE_ENV__);
- private readonly abEnabled=this.baselineEnabled||trafficABEnabled(location.search,__GTD_RELEASE_ENV__);
+ readonly experiment=performanceExperiment(location.search,__GTD_RELEASE_ENV__);
+ readonly detailedEnabled=this.experiment!==null;
+ private readonly abEnabled=this.detailedEnabled||trafficABEnabled(location.search,__GTD_RELEASE_ENV__);
  private readonly abCohort=trafficVisualCohort(location.search);
  private playableAt=0;private abPending=false;
  private terminalAt:number|null=null;private startupSent=false;
@@ -98,7 +104,7 @@ export class PerformanceTelemetry{
   if(this.outcome!=="loading")return;
   this.outcome=outcome;
   if(this.abEnabled){this.playableAt=performance.now();this.lastLongTasks=this.ledger.getLongTaskTotals();
-   if(this.baselineEnabled){this.terminalAt=this.playableAt;window.setTimeout(()=>this.sendStartup(),0);}return;}
+   if(this.detailedEnabled){this.terminalAt=this.playableAt;window.setTimeout(()=>this.sendStartup(),0);}return;}
   // Defer the snapshot to allow buffered resource observer callbacks and avoid
   // serialising the startup ledger inside the first playable render callback.
   window.setTimeout(()=>{if(this.ended)return;this.final=this.ledger.snapshot();void this.flush();},0);
@@ -108,11 +114,11 @@ export class PerformanceTelemetry{
   this.sendStartup();
  }
  private sendStartup():void{
-  if(!this.baselineEnabled||this.startupSent||this.terminalAt===null)return;
+  if(!this.detailedEnabled||this.startupSent||this.terminalAt===null)return;
   this.startupSent=true;
   try{
    const snapshot=this.ledger.snapshot(),longTasks=this.ledger.getLongTaskTotals(),elapsed_ms=Math.round(this.terminalAt);
-   void this.postExperiment({record_type:"startup_v2",experiment:"baseline",
+   void this.postExperiment({record_type:"startup_v2",experiment:this.experiment,
     session_id:this.ledger.sessionId,build_id:__GTD_RELEASE_ID__,traffic_visuals:this.abCohort,
     metadata:this.meta,outcome:this.outcome,elapsed_ms,
     first_playable_ms:this.outcome==="playable"?elapsed_ms:null,snapshot_elapsed_ms:Math.round(performance.now()),
@@ -140,7 +146,7 @@ export class PerformanceTelemetry{
   this.abPending=true;
   try{await this.postExperiment({session_id:this.ledger.sessionId,build_id:__GTD_RELEASE_ID__,
     traffic_visuals:this.abCohort,playable_elapsed_ms:Math.max(0,Math.round(sample.elapsed_ms-this.playableAt)),
-    metadata:this.meta,...sample,...(this.baselineEnabled?{record_type:"runtime_v2",experiment:"baseline"}:{})});}
+    metadata:this.meta,...sample,...(this.detailedEnabled?{record_type:"runtime_v2",experiment:this.experiment}:{})});}
   finally{this.abPending=false;}
  }
  private async postExperiment(payload:object):Promise<void>{

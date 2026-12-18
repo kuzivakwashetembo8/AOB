@@ -24,7 +24,7 @@ function identity(input:Record<string,unknown>,buildId:string|undefined):boolean
 }
 function validateRuntime(input:Record<string,unknown>,buildId:string|undefined,detailed:boolean):boolean{
  if(!shape(input,[...IDENTITY,"sample_no","elapsed_ms","playable_elapsed_ms","metrics",...(detailed?["record_type","experiment"]:[])])||
- !identity(input,buildId)||detailed&&input["experiment"]!=="baseline"||
+ !identity(input,buildId)||detailed&&!one(input["experiment"],["baseline","p1"])||
  !integer(input["sample_no"],179)||!integer(input["elapsed_ms"],86400000)||!integer(input["playable_elapsed_ms"],86400000)||
  Number(input["playable_elapsed_ms"])>Number(input["elapsed_ms"]))return false;
  const metrics=input["metrics"],numeric=detailed?[...RUNTIME_NUM,...DETAIL_RUNTIME_NUM]:RUNTIME_NUM;
@@ -40,7 +40,7 @@ function validateRuntime(input:Record<string,unknown>,buildId:string|undefined,d
 }
 function validateStartup(input:Record<string,unknown>,buildId:string|undefined):boolean{
  if(!shape(input,[...IDENTITY,"record_type","experiment","outcome","elapsed_ms","first_playable_ms","snapshot_elapsed_ms","long_task_ms","long_task_count","stages","resources"])||
- !identity(input,buildId)||input["experiment"]!=="baseline"||!one(input["outcome"],["playable","failed","aborted"])||
+ !identity(input,buildId)||!one(input["experiment"],["baseline","p1"])||!one(input["outcome"],["playable","failed","aborted"])||
  !integer(input["elapsed_ms"],86400000)||!integer(input["snapshot_elapsed_ms"],86400000)||
  Number(input["snapshot_elapsed_ms"])<Number(input["elapsed_ms"])||
  input["first_playable_ms"]!==(input["outcome"]==="playable"?input["elapsed_ms"]:null)||
@@ -63,6 +63,33 @@ function validate(input:unknown,buildId:string|undefined):boolean{
  if(!object(input))return false;
  if(input["record_type"]==="startup_v2")return validateStartup(input,buildId);
  return validateRuntime(input,buildId,input["record_type"]==="runtime_v2");
+}
+/** Comparison record stays well below the connector's per-line output limit.
+ * Raw validated v2 detail is retained separately; no new requests or storage. */
+function comparisonRecord(input:Record<string,unknown>){
+ const common={session_id:input["session_id"],build_id:input["build_id"],experiment:input["experiment"],
+  traffic_visuals:input["traffic_visuals"],record_type:input["record_type"],metadata:input["metadata"]};
+ if(input["record_type"]==="startup_v2"){
+  const stages=input["stages"] as Record<string,unknown>[];
+  const durations=Object.fromEntries(stages.filter(s=>["nh:bootstrap","nh:p0:module","city_build","tree_import",
+   "static_physics","fleet_load","player_reese","player_ual","first_draw"].includes(String(s["id"])))
+   .map(s=>[String(s["id"]),{state:s["state"],duration_ms:s["duration_ms"]}]));
+  return {...common,outcome:input["outcome"],first_playable_ms:input["first_playable_ms"],
+   elapsed_ms:input["elapsed_ms"],stages:durations,resources:input["resources"]};
+ }
+ const source=input["metrics"] as Record<string,unknown>;
+ const keys=["frames","interval_samples","interval_sum_ms","fps","frame_p95_ms","frame_max_ms","over_1000ms",
+  "physics_steps","physics_mean_step_ms","physics_player_step_ms","physics_traffic_step_ms","physics_pedestrian_step_ms","physics_other_step_ms",
+  "physics_player_query_ms",
+  "rigid_bodies","colliders","upper_floor_colliders","planned_upper_floor_colliders","resident_floor_groups","pinned_floor_groups",
+  "floor_group_allocations","floor_group_releases","floor_topology_commits","render_mean_ms","draw_calls","active_indices",
+  "traffic_population","traffic_visible","motion","actor_mode","quality","shadows","fps_cap","render_width","render_height","render_scale",
+  "world_seed","weather_day","weather_minute","weather_condition","window_gaps","interval_dropped"];
+ // Keep precision adequate for milliseconds/angles without consuming log width.
+ const metrics=Object.fromEntries(keys.filter(k=>Object.hasOwn(source,k)).map(k=>{
+  const v=source[k];return [k,typeof v==="number"?Math.round(v*100)/100:v];
+ }));
+ return {...common,sample_no:input["sample_no"],playable_elapsed_ms:input["playable_elapsed_ms"],metrics};
 }
 const json=(status:number,message:string)=>new Response(JSON.stringify({status:message}),{
  status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
@@ -91,6 +118,7 @@ export async function handlePerformanceAB(req:Request,environment=process.env["V
   input=JSON.parse(body+decoder.decode());
  }catch{return json(400,"invalid_json");}
  if(!validate(input,buildId))return json(422,"invalid_payload");
+ if(object(input)&&input["record_type"])console.info("[AOB_PERF_COMPARE] "+JSON.stringify(comparisonRecord(input)));
  console.info((object(input)&&input["record_type"]?"[AOB_PERF_P0] ":"[AOB_PERF_AB] ")+JSON.stringify(input));
  return json(202,"recorded");
 }

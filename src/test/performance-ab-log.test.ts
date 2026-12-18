@@ -33,6 +33,10 @@ describe("preview-only traffic A/B Vercel log ingest",()=>{
    expect((await handlePerformanceAB(post(runtime),"preview",sha)).status).toBe(202);
    expect(log).toHaveBeenCalledWith("[AOB_PERF_P0] "+JSON.stringify(startup));
    expect(log).toHaveBeenCalledWith("[AOB_PERF_P0] "+JSON.stringify(runtime));
+   expect((await handlePerformanceAB(post({...runtime,experiment:"p1"}),"preview",sha)).status).toBe(202);
+   expect((await handlePerformanceAB(post({...startup,experiment:"p1"}),"preview",sha)).status).toBe(202);
+   expect(log.mock.calls.some(([line])=>typeof line==="string"&&line.startsWith("[AOB_PERF_COMPARE]")&&line.includes('"experiment":"p1"'))).toBe(true);
+   expect((await handlePerformanceAB(post({...runtime,experiment:"unknown"}),"preview",sha)).status).toBe(422);
    expect((await handlePerformanceAB(post({...startup,stages:[{...startup.stages[0],id:"private-url"}]}),"preview",sha)).status).toBe(422);
    expect((await handlePerformanceAB(post({...startup,outcome:"aborted",first_playable_ms:null}),"preview",sha)).status).toBe(202);
    expect((await handlePerformanceAB(post({...runtime,metrics:{...runtime.metrics,physics_steps:3}}),"preview",sha)).status).toBe(422);
