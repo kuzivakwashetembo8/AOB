@@ -3,6 +3,8 @@
  * direct table or RPC rights. Secrets remain within the Supabase Edge Function.
  */
 import type {AuditRow,AuditSnapshot,RealLoadingLedger} from "@/lib/real-loading-ledger";
+import {DETAIL_RUNTIME_NUM,DETAIL_RUNTIME_TEXT} from "./performance-baseline-schema";
+import {startupSummary} from "./performance-startup-summary";
 declare const __GTD_RELEASE_ID__:string;
 declare const __GTD_RELEASE_ENV__:string;
 const ENDPOINT="https://nwzuklwijuserreyenyw.supabase.co/functions/v1/aob-performance-ingest";
@@ -28,8 +30,12 @@ export function trafficABEnabled(search:string,environment:string):boolean{
  const value=new URLSearchParams(search).get("trafficVisuals");
  return performanceTelemetryEnabled(search,environment)&&(value==="on"||value==="off");
 }
+export function performanceBaselineEnabled(search:string,environment:string):boolean{
+ return performanceTelemetryEnabled(search,environment)&&new URLSearchParams(search).get("perfCase")==="baseline";
+}
 export function legacyRuntimeMetrics(metrics:RuntimeMetrics):RuntimeMetrics{
  const legacy={...metrics};
+ for(const key of [...DETAIL_RUNTIME_NUM,...Object.keys(DETAIL_RUNTIME_TEXT)])delete legacy[key];
  delete legacy["traffic_render_candidates"];
  delete legacy["main_thread_long_task_count"];
  delete legacy["main_thread_long_task_ms"];
@@ -61,9 +67,11 @@ function metadata():Record<string,Metric>{
 }
 export class PerformanceTelemetry{
  private readonly meta=metadata();
- private readonly abEnabled=trafficABEnabled(location.search,__GTD_RELEASE_ENV__);
+ readonly baselineEnabled=performanceBaselineEnabled(location.search,__GTD_RELEASE_ENV__);
+ private readonly abEnabled=this.baselineEnabled||trafficABEnabled(location.search,__GTD_RELEASE_ENV__);
  private readonly abCohort=trafficVisualCohort(location.search);
  private playableAt=0;private abPending=false;
+ private terminalAt:number|null=null;private startupSent=false;
  private readonly ack=new Map<number,string>();
  private readonly samples:RuntimeRow[]=[];
  private readonly errors:ErrorRow[]=[];
@@ -85,14 +93,32 @@ export class PerformanceTelemetry{
  }
  private onError=()=>this.recordError("runtime-error");
  private onRejection=()=>this.recordError("unhandled-rejection");
- private pagehide=()=>{this.captureRuntime();if(this.outcome==="loading")this.outcome="aborted";void this.flush(true);};
+ private pagehide=()=>{this.captureRuntime();this.abortStartup();void this.flush(true);};
  finishStartup(outcome:"playable"|"failed"):void{
   if(this.outcome!=="loading")return;
   this.outcome=outcome;
-  if(this.abEnabled){this.playableAt=performance.now();this.lastLongTasks=this.ledger.getLongTaskTotals();return;}
+  if(this.abEnabled){this.playableAt=performance.now();this.lastLongTasks=this.ledger.getLongTaskTotals();
+   if(this.baselineEnabled){this.terminalAt=this.playableAt;window.setTimeout(()=>this.sendStartup(),0);}return;}
   // Defer the snapshot to allow buffered resource observer callbacks and avoid
   // serialising the startup ledger inside the first playable render callback.
   window.setTimeout(()=>{if(this.ended)return;this.final=this.ledger.snapshot();void this.flush();},0);
+ }
+ private abortStartup():void{
+  if(this.outcome==="loading"){this.outcome="aborted";this.terminalAt=performance.now();}
+  this.sendStartup();
+ }
+ private sendStartup():void{
+  if(!this.baselineEnabled||this.startupSent||this.terminalAt===null)return;
+  this.startupSent=true;
+  try{
+   const snapshot=this.ledger.snapshot(),longTasks=this.ledger.getLongTaskTotals(),elapsed_ms=Math.round(this.terminalAt);
+   void this.postExperiment({record_type:"startup_v2",experiment:"baseline",
+    session_id:this.ledger.sessionId,build_id:__GTD_RELEASE_ID__,traffic_visuals:this.abCohort,
+    metadata:this.meta,outcome:this.outcome,elapsed_ms,
+    first_playable_ms:this.outcome==="playable"?elapsed_ms:null,snapshot_elapsed_ms:Math.round(performance.now()),
+    long_task_ms:longTasks?.ms??null,long_task_count:longTasks?.count??null,
+    ...startupSummary(snapshot,this.terminalAt)});
+  }catch{/* diagnostic errors cannot interrupt play */}
  }
  private captureRuntime():void{
   if(this.outcome!=="playable"||document.hidden||this.sampleNo>=MAX_SAMPLES)return;
@@ -112,16 +138,20 @@ export class PerformanceTelemetry{
   // No retry queue or cross-origin delivery. Missing samples remain missing.
   if(this.abPending)return;
   this.abPending=true;
+  try{await this.postExperiment({session_id:this.ledger.sessionId,build_id:__GTD_RELEASE_ID__,
+    traffic_visuals:this.abCohort,playable_elapsed_ms:Math.max(0,Math.round(sample.elapsed_ms-this.playableAt)),
+    metadata:this.meta,...sample,...(this.baselineEnabled?{record_type:"runtime_v2",experiment:"baseline"}:{})});}
+  finally{this.abPending=false;}
+ }
+ private async postExperiment(payload:object):Promise<void>{
   const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
   try{
-   const body=JSON.stringify({session_id:this.ledger.sessionId,build_id:__GTD_RELEASE_ID__,
-    traffic_visuals:this.abCohort,playable_elapsed_ms:Math.max(0,Math.round(sample.elapsed_ms-this.playableAt)),
-    metadata:this.meta,...sample});
+   const body=JSON.stringify(payload);
    const r=await fetch("/api/performance-ab",{method:"POST",headers:{"Content-Type":"application/json"},
     credentials:"same-origin",cache:"no-store",body,signal:controller.signal,keepalive:true});
    if(!r.ok)console.warn("[AOB-PERF-AB] telemetry rejected",r.status);
   }catch{/* best effort; never interrupt gameplay */}
-  finally{window.clearTimeout(timeout);this.abPending=false;}
+  finally{window.clearTimeout(timeout);}
  }
  async flush(beacon=false):Promise<void>{
   if(this.abEnabled)return;
@@ -169,7 +199,7 @@ export class PerformanceTelemetry{
  }
  stop():void{
   if(this.ended)return;
-  this.captureRuntime();if(this.outcome==="loading")this.outcome="aborted";
+  this.captureRuntime();this.abortStartup();
   void this.flush(true);this.ended=true;this.stopMetrics();
   window.clearInterval(this.timer);window.removeEventListener("pagehide",this.pagehide);
   window.removeEventListener("error",this.onError);window.removeEventListener("unhandledrejection",this.onRejection);

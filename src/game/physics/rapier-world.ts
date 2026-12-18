@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
+import type {PhysicsStepCause} from "@/game/performance/performance-window";
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -246,26 +247,30 @@ export class MeridianPhysics {
       body.setNextKinematicTranslation(position);
       changed=true;
     }
-    if(changed)this.stepObserved();
+    if(changed)this.stepObserved("pedestrian");
   }
   /** Make newly installed/moved kinematic car hulls visible to Rapier scene
    * queries before the next character-controller sweep. The broad phase is
    * committed once per traffic tick, not once per each of the 125 cars. */
   /** Optional preview instrumentation; default step path is unchanged. */
-  observeStep:((ms:number)=>void)|undefined;
-  private stepObserved():void{
+  observeStep:((ms:number,cause:PhysicsStepCause)=>void)|undefined;
+  observePlayerQuery:((ms:number)=>void)|undefined;
+  private stepObserved(cause:PhysicsStepCause):void{
     const observe=this.observeStep;
     if(!observe){this.world.step();return;}
     const started=performance.now();
     this.world.step();
-    observe(performance.now()-started);
+    observe(performance.now()-started,cause);
   }
   commitSolidTrafficPositions():void{
-    this.stepObserved();
+    this.stepObserved("traffic");
   }
 
   movePlayer(desired: Vec3): { movement: Vec3; grounded: boolean } {
+    const query=this.observePlayerQuery;
+    const queryAt=query?performance.now():0;
     this.controller.computeColliderMovement(this.playerCollider, desired);
+    if(query)query(performance.now()-queryAt);
     const corrected = this.controller.computedMovement();
     const current = this.playerBody.translation();
     this.playerBody.setNextKinematicTranslation({
@@ -273,7 +278,7 @@ export class MeridianPhysics {
       y: current.y + corrected.y,
       z: current.z + corrected.z,
     });
-    this.stepObserved();
+    this.stepObserved("player");
     return {
       movement: { x: corrected.x, y: corrected.y, z: corrected.z },
       grounded: this.controller.computedGrounded(),

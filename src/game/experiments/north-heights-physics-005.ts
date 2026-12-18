@@ -11,7 +11,9 @@ import { northHeightsGround } from "./north-heights-reconstruction-001";
 import {finchFloorRing004} from "./north-heights-finch-elevator-structure-004";
 import {northHeightsBuildingShaft019} from "./north-heights-building-lift-plan-019";
 
+export type NHStaticCollisionCounts005={exterior:number;ground:number;shaft:number;upper_floor:number;roof:number};
 export interface NorthHeightsWalk005 {
+  readonly staticCollisionCounts?:Readonly<NHStaticCollisionCounts005>;
   readonly physics: MeridianPhysics;
   readonly buildingCount: number;
   readonly surfaceCount: number;
@@ -47,6 +49,7 @@ export async function createNorthHeightsWalk005(
   const physics=await MeridianPhysics.create();
   const handles:{dispose:()=>void}[]=[];
   let surfaceCount=0,buildingCount=0;
+  const staticCollisionCounts:NHStaticCollisionCounts005={exterior:0,ground:0,shaft:0,upper_floor:0,roof:0};
   let verticalVelocity=0, grounded=false, jumpHeld=false, disposed=false;
   const addSurface=(name:string)=>{
     const mesh=scene.getMeshByName(name);
@@ -89,10 +92,11 @@ export async function createNorthHeightsWalk005(
       // down so a person cannot walk beneath the window glazing.
       const shellBase=y-.62,shellH=h+.62;
       const t=.22;
-      const wall=(px:number,py:number,pz:number,hw:number,hh:number,hd:number)=>{
+      const wall=(px:number,py:number,pz:number,hw:number,hh:number,hd:number,category:keyof NHStaticCollisionCounts005="exterior")=>{
         if(hw<=0||hh<=0||hd<=0)return;
         handles.push(physics.addStaticBox({x:px,y:py,z:pz},
           {x:hw,y:hh,z:hd},lot.yawRadians??0));
+        staticCollisionCounts[category]++;
       };
       // Four continuous walls. The +Z facade is physically closed to match
       // the uninterrupted window glazing; no pedestrian opening is retained.
@@ -101,23 +105,23 @@ export async function createNorthHeightsWalk005(
       wall(x+w/2,shellBase+shellH/2,z,t/2,shellH/2,d/2);
       wall(x,shellBase+shellH/2,z+d/2,w/2,shellH/2,t/2);
       // The 0.27m-high white floor can be reached via Rapier 0.28m step.
-      wall(x,y-.58,z,(w-.6)/2,.05,(d-.6)/2);
+      wall(x,y-.58,z,(w-.6)/2,.05,(d-.6)/2,"ground");
       const shaft=northHeightsBuildingShaft019(lot);
       if(shaft&&!shaft.finch){
        const h=shaft.topFloorOffset-shaft.bottomFloorOffset+fh-.12;
        const cy=northHeightsGround(x,z)+shaft.bottomFloorOffset+h/2;
        // Side/back Rapier walls match the visible glass enclosure.
-       wall(shaft.x-shaft.halfX,cy,shaft.z,.055,h/2,shaft.halfZ);
-       wall(shaft.x+shaft.halfX,cy,shaft.z,.055,h/2,shaft.halfZ);
-       wall(shaft.x,cy,shaft.z-shaft.halfZ,shaft.halfX,h/2,.055);
+       wall(shaft.x-shaft.halfX,cy,shaft.z,.055,h/2,shaft.halfZ,"shaft");
+       wall(shaft.x+shaft.halfX,cy,shaft.z,.055,h/2,shaft.halfZ,"shaft");
+       wall(shaft.x,cy,shaft.z-shaft.halfZ,shaft.halfX,h/2,.055,"shaft");
       }
       for(let f=1;f<floors;f++){
         if(shaft){
           for(const part of finchFloorRing004(x,z,w-.6,d-.6,shaft))
-            wall(part.x,y+f*fh,part.z,part.width/2,.07,part.depth/2);
-        }else wall(x,y+f*fh,z,(w-.6)/2,.07,(d-.6)/2);
+            wall(part.x,y+f*fh,part.z,part.width/2,.07,part.depth/2,"upper_floor");
+        }else wall(x,y+f*fh,z,(w-.6)/2,.07,(d-.6)/2,"upper_floor");
       }
-      wall(x,y+h-.12,z,(w-.6)/2,.12,(d-.6)/2);
+      wall(x,y+h-.12,z,(w-.6)/2,.12,(d-.6)/2,"roof");
       // A planar envelope stops cars taking the pedestrian passage without
       // making any artificial invisible collider for Voight.
       handles.push(physics.addVehiclePlanarBarrier({
@@ -132,7 +136,7 @@ export async function createNorthHeightsWalk005(
     };
     reset(spawn.x,spawn.z);
     return {
-      physics,buildingCount,surfaceCount,
+      physics,buildingCount,surfaceCount,staticCollisionCounts,
       reset,
       step(input){
         if(disposed)throw Error("NH-005: physics stepped after disposal");

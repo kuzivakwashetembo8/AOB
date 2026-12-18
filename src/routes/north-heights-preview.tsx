@@ -261,9 +261,13 @@ function NorthHeightsPreview(){
       let currentStage:string|null=null,sequence=0;
       try{
         if(!canvas.current)return;
-        const savedAtmosphere=await loadAtmosphereCheckpoint022();
+        const savedAtmosphere=telemetry?.baselineEnabled
+          ?await ledger.measureAsync("nh:p0:atmosphere","Atmosphere checkpoint","stage",loadAtmosphereCheckpoint022)
+          :await loadAtmosphereCheckpoint022();
         if(closed||!canvas.current)return;
-        const {createNorthHeightsCity8}=await import("@/game/experiments/north-heights-city-8");
+        const {createNorthHeightsCity8}=telemetry?.baselineEnabled
+          ?await ledger.measureAsync("nh:p0:module","North Heights module import","stage",()=>import("@/game/experiments/north-heights-city-8"))
+          :await import("@/game/experiments/north-heights-city-8");
         if(closed||!canvas.current)return;
         const instance=await createNorthHeightsCity8(canvas.current,
           message=>{if(!closed){
@@ -310,7 +314,7 @@ function NorthHeightsPreview(){
           buildings=>{if(!closed)setMapBuildings(buildings);},
            lift=>{if(!closed)setBuildingLift(lift);},
            active=>{if(!closed)setMachineView(active);},
-           {ledger,runtime:telemetry?.runtimeEnabled??false,
+           {ledger,runtime:telemetry?.runtimeEnabled??false,detailed:telemetry?.baselineEnabled??false,
             trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on"});
         if(closed)instance.dispose();
         else{
