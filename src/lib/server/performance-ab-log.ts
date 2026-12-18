@@ -24,7 +24,7 @@ function identity(input:Record<string,unknown>,buildId:string|undefined):boolean
 }
 function validateRuntime(input:Record<string,unknown>,buildId:string|undefined,detailed:boolean):boolean{
  if(!shape(input,[...IDENTITY,"sample_no","elapsed_ms","playable_elapsed_ms","metrics",...(detailed?["record_type","experiment"]:[])])||
- !identity(input,buildId)||detailed&&!one(input["experiment"],["baseline","p1"])||
+ !identity(input,buildId)||detailed&&!one(input["experiment"],["baseline","p1","p2"])||
  !integer(input["sample_no"],179)||!integer(input["elapsed_ms"],86400000)||!integer(input["playable_elapsed_ms"],86400000)||
  Number(input["playable_elapsed_ms"])>Number(input["elapsed_ms"]))return false;
  const metrics=input["metrics"],numeric=detailed?[...RUNTIME_NUM,...DETAIL_RUNTIME_NUM]:RUNTIME_NUM;
@@ -40,7 +40,7 @@ function validateRuntime(input:Record<string,unknown>,buildId:string|undefined,d
 }
 function validateStartup(input:Record<string,unknown>,buildId:string|undefined):boolean{
  if(!shape(input,[...IDENTITY,"record_type","experiment","outcome","elapsed_ms","first_playable_ms","snapshot_elapsed_ms","long_task_ms","long_task_count","stages","resources"])||
- !identity(input,buildId)||!one(input["experiment"],["baseline","p1"])||!one(input["outcome"],["playable","failed","aborted"])||
+ !identity(input,buildId)||!one(input["experiment"],["baseline","p1","p2"])||!one(input["outcome"],["playable","failed","aborted"])||
  !integer(input["elapsed_ms"],86400000)||!integer(input["snapshot_elapsed_ms"],86400000)||
  Number(input["snapshot_elapsed_ms"])<Number(input["elapsed_ms"])||
  input["first_playable_ms"]!==(input["outcome"]==="playable"?input["elapsed_ms"]:null)||
@@ -78,11 +78,13 @@ function comparisonRecord(input:Record<string,unknown>){
    elapsed_ms:input["elapsed_ms"],stages:durations,resources:input["resources"]};
  }
  const source=input["metrics"] as Record<string,unknown>;
- const keys=["frames","interval_samples","interval_sum_ms","fps","frame_p95_ms","frame_max_ms","over_1000ms",
+ const keys=["frames","interval_samples","interval_sum_ms","fps","frame_p50_ms","frame_p95_ms","frame_max_ms","over_1000ms",
   "physics_steps","physics_mean_step_ms","physics_player_step_ms","physics_traffic_step_ms","physics_pedestrian_step_ms","physics_other_step_ms",
   "physics_player_query_ms",
   "rigid_bodies","colliders","upper_floor_colliders","planned_upper_floor_colliders","resident_floor_groups","pinned_floor_groups",
   "floor_group_allocations","floor_group_releases","floor_topology_commits","render_mean_ms","draw_calls","active_indices",
+  "building_detail_indices","building_skyline_indices","building_detail_blocks","building_resident_blocks",
+  "building_prepared_blocks","building_block_builds","building_block_releases",
   "traffic_population","traffic_visible","motion","actor_mode","quality","shadows","fps_cap","render_width","render_height","render_scale",
   "world_seed","weather_day","weather_minute","weather_condition","window_gaps","interval_dropped"];
  // Keep precision adequate for milliseconds/angles without consuming log width.

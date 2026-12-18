@@ -35,6 +35,11 @@ describe("preview-only traffic A/B Vercel log ingest",()=>{
    expect(log).toHaveBeenCalledWith("[AOB_PERF_P0] "+JSON.stringify(runtime));
    expect((await handlePerformanceAB(post({...runtime,experiment:"p1"}),"preview",sha)).status).toBe(202);
    expect((await handlePerformanceAB(post({...startup,experiment:"p1"}),"preview",sha)).status).toBe(202);
+   const p2={...runtime,experiment:"p2",metrics:{...runtime.metrics,building_detail_indices:36000,
+    building_skyline_indices:7200,building_detail_blocks:9,building_resident_blocks:25,building_prepared_blocks:16}};
+   expect((await handlePerformanceAB(post(p2),"preview",sha)).status).toBe(202);
+   expect((await handlePerformanceAB(post({...startup,experiment:"p2"}),"preview",sha)).status).toBe(202);
+   expect(log.mock.calls.some(([line])=>typeof line==="string"&&line.startsWith("[AOB_PERF_COMPARE]")&&line.includes('"experiment":"p2"')&&line.includes('"building_detail_indices":36000'))).toBe(true);
    expect(log.mock.calls.some(([line])=>typeof line==="string"&&line.startsWith("[AOB_PERF_COMPARE]")&&line.includes('"experiment":"p1"'))).toBe(true);
    expect((await handlePerformanceAB(post({...runtime,experiment:"unknown"}),"preview",sha)).status).toBe(422);
    expect((await handlePerformanceAB(post({...startup,stages:[{...startup.stages[0],id:"private-url"}]}),"preview",sha)).status).toBe(422);

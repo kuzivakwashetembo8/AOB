@@ -10,7 +10,7 @@ import {
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import { configureLocalGameDecoders } from "@/game/core/local-decoders";
-import { buildNorthHeightsReconstruction, northHeightsGround } from "./north-heights-reconstruction-001";
+import { buildNorthHeightsReconstruction, northHeightsGround, type NorthHeightsGenerated } from "./north-heights-reconstruction-001";
 import { placeNorthHeightsTrees004 } from "./north-heights-trees-004";
 import {loadNorthHeightsStreetLamps012,planNorthHeightsStreetLamps012,type NorthHeightsLampRenderer012} from "./north-heights-street-lamps-012";
 import { createNorthHeightsSky, type NorthHeightsTime } from "./north-heights-sky-002";
@@ -127,7 +127,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
-  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean},
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
@@ -191,6 +191,7 @@ export async function createNorthHeightsCity8(
   let firstPersonCameraActive=false;
   let reeseAiming=false;
   let savedFirstPersonOrbit={yaw:Math.PI,pitch:0};
+  let buildingGeometry:NorthHeightsGenerated|null=null;
   let treeHandle: {dispose:()=>void;update:(camera:Vector3,dt:number)=>void} | null = null;
   let lampHandle:NorthHeightsLampRenderer012|null=null;
   let lampTime:NorthHeightsTime="dusk";
@@ -791,6 +792,13 @@ export async function createNorthHeightsCity8(
       // Same South Ward-style bounded third-person framing for walking.
       setCameraAt(last,dt);
     }
+    // P2: ordinary camera orbit never changes residency. The explicitly
+    // detached Machine view is an active viewing location of its own; world
+    // physics still follows the unchanged player and occupied vehicle.
+    if(playableDrawn&&buildingGeometry?.buildingStream&&walk){
+      const center=machineView?camera.position:ridingAgent()??walk.physics.playerPosition();
+      buildingGeometry.buildingStream.update(center);
+    }
     locationTick+=dt;
     if(locationTick>=.33){
       locationTick=0;updateLocation();
@@ -1049,6 +1057,7 @@ export async function createNorthHeightsCity8(
        quality:["Low","Medium","High","Ultra"].includes(settings.quality)?settings.quality:"unknown",shadows:settings.shadows};
       if(diagnostics?.detailed){
        const counts=walk?.staticCollisionCounts,weather=atmosphere.status;
+       const buildingStats=buildingGeometry?.buildingStream?.stats;
        const residency=walk?.floorResidency?.stats,plan=walk?.upperFloorPlan;
        const known=counts&&walk?walk.surfaceCount+counts.exterior+counts.ground+counts.shaft+counts.upper_floor+counts.roof:null;
        Object.assign(metrics,{surface_colliders:walk?.surfaceCount??null,exterior_colliders:counts?.exterior??null,
@@ -1064,6 +1073,12 @@ export async function createNorthHeightsCity8(
         vehicle_hulls:solidVehicleHandles.size,pedestrian_active:pedestrianCharacters?.active??0,
         pedestrian_pooled:pedestrianCharacters?.pooled??0,pedestrian_skeletons:pedestrianCharacters?.skeletons??0,
         pedestrian_loaded:pedestrianCharacters?.loadedAppearances??0,pedestrian_pending:pedestrianCharacters?.pendingAppearances??0,
+        building_detail_indices:buildingStats?.detailIndices??buildingGeometry?.buildingDetailIndices??null,
+        building_skyline_indices:buildingStats?.skylineIndices??0,
+        building_detail_blocks:buildingStats?.detailBlocks??buildingGeometry?.blocks??null,
+        building_resident_blocks:buildingStats?.residentBlocks??buildingGeometry?.blocks??null,
+        building_prepared_blocks:buildingStats?.preparedBlocks??0,
+        building_block_builds:buildingStats?.builds??0,building_block_releases:buildingStats?.releases??0,
         world_seed:weather.worldSeed,weather_day:weather.dayIndex,weather_minute:weather.minuteOfDay,
         weather_coverage:weather.coverage,weather_condition:weather.condition,
         actor_mode:machineView?"machine":ridingSedanId?"vehicle":mode,layout_seed:503021,traffic_seed:120125});
@@ -1270,6 +1285,7 @@ export async function createNorthHeightsCity8(
       traffic=null;syncBlockTraffic=null;
       lampHandle?.dispose();lampHandle=null;
       treeHandle?.dispose();
+      buildingGeometry?.buildingStream?.dispose();buildingGeometry=null;
       actor?.dispose();
       humanoid?.disposeDriverContact();
       humanoid?.root.dispose(false,true);
@@ -1281,7 +1297,8 @@ export async function createNorthHeightsCity8(
   const started = performance.now();
   try {
     status("Generating North Heights · native roads, towers, terraces and facades");
-    const world = buildNorthHeightsReconstruction(scene,mobile);
+    const world = buildNorthHeightsReconstruction(scene,mobile,diagnostics?.streamBuildings?footSpawn:undefined);
+    buildingGeometry=world;
     onMapBuildings?.(world.lotSpecs.map(l=>({
       id:l.id,x:l.position.x,z:l.position.z,
       width:l.overrides?.width??12,depth:l.overrides?.depth??12,
@@ -1483,6 +1500,7 @@ export async function createNorthHeightsCity8(
     yaw=initialYaw;pitch=initialPitch;
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
+    buildingGeometry?.buildingStream?.update(spawn,false);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
     status("North Heights WALK physics ready · "+world.count+

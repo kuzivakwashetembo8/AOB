@@ -10,6 +10,8 @@ export const DETAIL_RUNTIME_NUM=[
  "planned_upper_floor_colliders","resident_floor_groups","pinned_floor_groups","floor_group_allocations","floor_group_releases","floor_topology_commits",
  "vehicle_hulls","pedestrian_active","pedestrian_pooled","pedestrian_skeletons","pedestrian_loaded","pedestrian_pending",
  "world_seed","weather_day","weather_minute","weather_coverage","layout_seed","traffic_seed",
+ "building_detail_indices","building_skyline_indices","building_detail_blocks","building_resident_blocks",
+ "building_prepared_blocks","building_block_builds","building_block_releases",
 ] as const;
 export const DETAIL_RUNTIME_TEXT={
  weather_condition:["Clear","Partly Cloudy","Overcast","Rain","Thunderstorm"],

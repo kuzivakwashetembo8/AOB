@@ -31,9 +31,9 @@ export function trafficABEnabled(search:string,environment:string):boolean{
  return performanceTelemetryEnabled(search,environment)&&(value==="on"||value==="off");
 }
 /** Preview treatment is independent of the telemetry off-switch. */
-export function performanceExperiment(search:string,environment:string=__GTD_RELEASE_ENV__):"baseline"|"p1"|null{
+export function performanceExperiment(search:string,environment:string=__GTD_RELEASE_ENV__):"baseline"|"p1"|"p2"|null{
  const value=new URLSearchParams(search).get("perfCase");
- return environment==="preview"&&(value==="baseline"||value==="p1")?value:null;
+ return environment==="preview"&&(value==="baseline"||value==="p1"||value==="p2")?value:null;
 }
 export function performanceBaselineEnabled(search:string,environment:string):boolean{
  return performanceTelemetryEnabled(search,environment)&&performanceExperiment(search,environment)==="baseline";

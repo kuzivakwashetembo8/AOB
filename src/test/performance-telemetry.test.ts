@@ -38,6 +38,9 @@ describe("A.O.B. preview performance telemetry",()=>{
   expect(performanceExperiment("?perfCase=p1","preview")).toBe("p1");
   expect(performanceExperiment("?perfCase=p1&performanceTelemetry=0","preview")).toBe("p1");
   expect(performanceExperiment("?perfCase=p1","production")).toBeNull();
+  expect(performanceExperiment("?perfCase=p2","preview")).toBe("p2");
+  expect(performanceExperiment("?perfCase=p2&performanceTelemetry=0","preview")).toBe("p2");
+  expect(performanceExperiment("?perfCase=p2","production")).toBeNull();
   expect(trafficVisualCohort("?perfCase=baseline","preview")).toBe("on");
   expect(performanceBaselineEnabled("?perfCase=baseline&performanceTelemetry=0","preview")).toBe(false);
   expect(performanceBaselineEnabled("?perfCase=baseline","production")).toBe(false);

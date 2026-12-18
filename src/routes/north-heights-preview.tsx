@@ -316,7 +316,8 @@ function NorthHeightsPreview(){
            active=>{if(!closed)setMachineView(active);},
            {ledger,runtime:telemetry?.runtimeEnabled??false,detailed:telemetry?.detailedEnabled??false,
             trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on",
-            residentUpperFloors:performanceExperiment(window.location.search)==="p1"});
+            residentUpperFloors:["p1","p2"].includes(performanceExperiment(window.location.search)??""),
+             streamBuildings:performanceExperiment(window.location.search)==="p2"});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
