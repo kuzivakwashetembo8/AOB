@@ -13,6 +13,16 @@ const synthetic:UpperFloorPlan={id:"tower",baseY:.8,floorHeight:3.1,floors:53,
  parts:[{x:0,z:0,halfX:4,halfZ:4,yaw:0},{x:8,z:0,halfX:3,halfZ:4,yaw:Math.PI/3}]};
 const at=(floor:number)=>({x:0,y:.8+(floor-1)*3.1+.07+.92,z:0});
 
+// NullEngine owns the actual meshes/geometry. jsdom has no Canvas2D, so stub
+// only the decorative glass texture's pixel painting, not Rapier or geometry.
+function headlessCity(scene:Scene){
+ const canvas=vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue({
+  createLinearGradient:()=>({addColorStop:()=>{}}),fillRect:()=>{},
+ } as unknown as CanvasRenderingContext2D);
+ try{return buildNorthHeightsReconstruction(scene,true);}
+ finally{canvas.mockRestore();}
+}
+
 describe("NH P1 exact upper-floor collision residency",()=>{
  it("preserves transform parity, rotation, thickness and Finch ring holes",()=>{
   const lot:BuildingSpec={id:FINCH_START_005.buildingId,seed:"test",archetype:"podium-tower",
@@ -77,12 +87,13 @@ describe("NH P1 exact upper-floor collision residency",()=>{
   let baseline:Awaited<ReturnType<typeof createNorthHeightsWalk005>>|null=null;
   let candidate:Awaited<ReturnType<typeof createNorthHeightsWalk005>>|null=null;
   try{
-   const city=buildNorthHeightsReconstruction(scene,true);
+   const city=headlessCity(scene);
    baseline=await createNorthHeightsWalk005(scene,city.lotSpecs,FINCH_START_005.spawn);
    candidate=await createNorthHeightsWalk005(scene,city.lotSpecs,FINCH_START_005.spawn,{residentUpperFloors:true});
    const residency=candidate.floorResidency!;
    expect(baseline.staticCollisionCounts!.upper_floor).toBeGreaterThan(4500);
    expect(candidate.upperFloorPlan).toEqual(baseline.upperFloorPlan);
+   console.info("[NH-P1-TEST] Generated-city collision counts",JSON.stringify({baseline:baseline.physics.world.colliders.len(),candidate:candidate.physics.world.colliders.len(),baselineUpper:baseline.staticCollisionCounts!.upper_floor,candidateUpper:candidate.staticCollisionCounts!.upper_floor}));
    expect(candidate.physics.world.colliders.len()).toBeLessThanOrEqual(baseline.physics.world.colliders.len()*.5);
    for(const category of ["exterior","ground","shaft","roof"] as const)
     expect(candidate.staticCollisionCounts![category]).toBe(baseline.staticCollisionCounts![category]);
@@ -124,7 +135,7 @@ describe("NH P1 exact upper-floor collision residency",()=>{
   let walk:Awaited<ReturnType<typeof createNorthHeightsWalk005>>|null=null;
   let lift:ReturnType<typeof createNorthHeightsBuildingLifts019>|null=null;
   try{
-   const city=buildNorthHeightsReconstruction(scene,true);
+   const city=headlessCity(scene);
    const lot=city.lotSpecs.find(l=>{const s=northHeightsBuildingShaft019(l);return s&&!s.finch&&s.floors>=5;})!;
    const shaft=northHeightsBuildingShaft019(lot)!;
    walk=await createNorthHeightsWalk005(scene,[lot],{x:shaft.x,z:shaft.z},{residentUpperFloors:true});
