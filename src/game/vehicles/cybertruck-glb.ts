@@ -4,6 +4,7 @@ import {
  TransformNode,Vector3,loadAssetContainerAsync,
 } from "@babylonjs/core";
 
+import {batchFleetRigidLeaves,type FleetBatchCache} from "./fleet-rigid-batches";
 import {type FleetVehicle, FLEET_VEHICLES} from "./nh-fleet-vehicles";
 import type {RealLoadingLedger} from "@/lib/real-loading-ledger";
 export const CYBERTRUCK_GLB="/GLBs/Cars/AOB_Cybertruck.glb";
@@ -51,9 +52,12 @@ export async function loadFleetGlb(scene:Scene,model:FleetVehicle,audit?:RealLoa
 
 export type FleetSources=Map<string,AssetContainer>;
 const paintVariants=new WeakMap<AssetContainer,Map<string,PBRMaterial>>();
+const rigidBatches=new WeakMap<AssetContainer,FleetBatchCache>();
 export function disposeFleetSource(source:AssetContainer){
  for(const material of paintVariants.get(source)?.values()??[])material.dispose(false,false);
- paintVariants.delete(source);source.dispose();
+ paintVariants.delete(source);
+ for(const template of rigidBatches.get(source)?.values()??[])template.dispose(false,false);
+ rigidBatches.delete(source);source.dispose();
 }
 export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger):Promise<FleetSources>{
  const sources:FleetSources=new Map();
@@ -98,6 +102,7 @@ function bounds(root:TransformNode){
  * Combined wheel geometry intentionally stays static during visual acceptance. */
 export function instantiateFleetVehicle(
  scene:Scene,source:AssetContainer,name:string,model:FleetVehicle,paint:string,
+ optimizeDraws=false,
 ):CybertruckView{
  if(!Number.isFinite(model.sourceScale)||model.sourceScale<=0)throw Error("Invalid source fit: "+model.id);
  const entries=source.instantiateModelsToScene(n=>name+":"+n,false,{doNotInstantiate:true});
@@ -145,9 +150,21 @@ export function instantiateFleetVehicle(
     restScale:node.scaling.clone(),restRotation:rotation,
     roll:Matrix.Identity(),yaw:Matrix.Identity(),a:Matrix.Identity(),b:Matrix.Identity()};
   });
+  // No asset conversion: only compatible rigid opaque leaves are batched
+  // after the exact source fit and wheel pivots have been established.
+  if(optimizeDraws&&source.animationGroups.length===0){
+   let cache=rigidBatches.get(source);const firstBatch=!cache;
+   if(!cache){cache=new Map();rigidBatches.set(source,cache);}
+   const roots=[...entries.rootNodes.filter((node):node is TransformNode=>node instanceof TransformNode),...rigs.map(rig=>rig.node)];
+   const result=batchFleetRigidLeaves(scene,name,fitted.meshes,roots,cache);
+   if(firstBatch)console.info("[FLEET-RIGID-BATCH]",model.id,result);
+  }
   let disposed=false;
+  let lastSpin=NaN,lastSteer=NaN;
   return {anchor,wheelbase:model.wheelbase,track:model.track,radius:model.radii[0]!,
    setWheelPose(spin,steer){
+    if(spin===lastSpin&&steer===lastSteer)return;
+    lastSpin=spin;lastSteer=steer;
     for(const [i,rig] of rigs.entries()){
      const frontSteer=i<2?steer:0;
      // The zero pose is exactly the authored local transform, not a matrix

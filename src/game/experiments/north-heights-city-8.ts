@@ -127,7 +127,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
-  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean},
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean;fleetDrawBatches?:boolean},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
@@ -1409,7 +1409,7 @@ export async function createNorthHeightsCity8(
       const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger):undefined;
       if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
       traffic3D=fleetSources
-        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled)
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled,diagnostics?.fleetDrawBatches!==false)
         :trafficVisualsEnabled
           ?createNorthHeightsSedanTraffic009(scene,traffic.graph)
           :createNorthHeightsSedanTraffic009(scene,traffic.graph,undefined,undefined,false);

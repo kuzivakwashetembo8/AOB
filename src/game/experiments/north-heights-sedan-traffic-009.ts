@@ -31,6 +31,7 @@ const parts:readonly SevenSourceBody007[]=[
 ];
 const up=Vector3.Up(),right=Vector3.Right();
 type Bucket009={mesh:Mesh;matrix:Float32Array;count:number};
+type RoadPose=ReturnType<typeof sampleTrafficVehicleRoadPose013>;
 /** Signed ground distance projected onto the Sedan's forward axle axis.
  * Unlike unsigned displacement, reversing rolls BOTH source tyre and rim
  * backwards; a purely in-place turn contributes no fake tyre rotation. */
@@ -52,7 +53,7 @@ export interface NH009SedanTraffic{
 }
 export function createNorthHeightsSedanTraffic009(
  scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,startupAudit?:RealLoadingLedger,
- trafficVisualsEnabled=true,
+ trafficVisualsEnabled=true,fleetDrawBatches=true,
 ):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
@@ -108,7 +109,7 @@ export function createNorthHeightsSedanTraffic009(
    if(entry.count>=NH009_SEDAN_COUNT)throw Error("GEN-VEH-009 thin instance overflow");
    world.copyToArray(entry.matrix,entry.count*16);entry.count++;
  }
- const positions=new Map<string,{x:number;z:number;spin:number;tick:number}>();
+ const positions=new Map<string,{x:number;z:number;heading:number;spin:number;tick:number;pose?:RoadPose;model:string}>();
  // A single source container is preloaded by the live block-local city.
  // Instances share its geometry/materials and survive temporary camera culls.
  const fleetViews=new Map<string,CybertruckView>();
@@ -132,26 +133,32 @@ export function createNorthHeightsSedanTraffic009(
   }
   let lastCamera={x:NaN,y:NaN,z:NaN};
   let lastCameraAt=0;
+  const lastForward=new Vector3(NaN,NaN,NaN);
+  let lastFov=NaN,lastWidth=0,lastHeight=0,lastHadCamera=false,lastHadCentre=false,lastPinned="";
+  const identity=Matrix.Identity(),location=new Vector3(),screen=new Vector3();
   let lastActivityCentre={x:NaN,z:NaN};
   let lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
-  function visibilityTier(a:{x:number;z:number},poseY:number,camera?:Camera) {
-    if(!camera)return 0;
-    const location=new Vector3(a.x,poseY+1,a.z);
-    const forward=camera.getForwardRay().direction;
-    const delta=location.subtract(camera.position), distance=delta.length();
+  // Camera inputs are invariant for every car in one presentation pass.
+  // The previous per-car ray/viewport/matrix allocations and clock reads were
+  // redundant. A stationary camera rotation must also invalidate visibility.
+  function visibilityContext(camera:Camera,forward:Vector3,width:number,height:number,now:number){
+   return {camera,forward,width,height,viewport:camera.viewport.toGlobal(width,height),
+    transform:scene.getTransformMatrix(),margin:Math.min(width,height)*.35,
+    pixelScale:(wheelbase+1)*height/(2*Math.tan(camera.fov/2)),
+    rapidDescent:Number.isFinite(lastCamera.y)&&(lastCamera.y-camera.position.y)/Math.max(.001,(now-lastCameraAt)/1000)>5};
+  }
+  function visibilityTier(a:{x:number;z:number},poseY:number,view?:ReturnType<typeof visibilityContext>) {
+    if(!view)return 0;
+    location.set(a.x,poseY+1,a.z);
+    const dx=a.x-view.camera.position.x,dy=poseY+1-view.camera.position.y,dz=a.z-view.camera.position.z;
+    const distance=Math.hypot(dx,dy,dz);
     if(distance<=.01)return 0;
-    if(Vector3.Dot(delta,forward)<-6)return -1;
-    // Projection-space street visibility, not a fixed radial 58m cut-off.
-    const engine=scene.getEngine(),viewport=camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight());
-    const screen=Vector3.Project(location,Matrix.Identity(),scene.getTransformMatrix(),viewport);
-    const margin=Math.min(engine.getRenderWidth(),engine.getRenderHeight())*.35;
-    if(screen.x < -margin||screen.y < -margin||
-       screen.x > engine.getRenderWidth()+margin||screen.y > engine.getRenderHeight()+margin)return -1;
-    const apparent=(wheelbase+1)*engine.getRenderHeight()/(2*Math.tan(camera.fov/2)*distance);
-    const deltaSeconds=Math.max(.001,(performance.now()-lastCameraAt)/1000);
-    const rapidDescent=Number.isFinite(lastCamera.y)&&
-      (lastCamera.y-camera.position.y)/deltaSeconds>5;
-    return apparent>(rapidDescent?14:42)?0:apparent>10?1:2;
+    if(dx*view.forward.x+dy*view.forward.y+dz*view.forward.z < -6)return -1;
+    Vector3.ProjectToRef(location,identity,view.transform,view.viewport,screen);
+    if(screen.x < -view.margin||screen.y < -view.margin||
+       screen.x > view.width+view.margin||screen.y > view.height+view.margin)return -1;
+    const apparent=view.pixelScale/distance;
+    return apparent>(view.rapidDescent?14:42)?0:apparent>10?1:2;
   }
  let tick=-1,initialInstance=0;
  let last={vehicles3D:0,sourceGLBs:0,lowDetail:0,defaultFleet:0,dots:0 as const,
@@ -161,8 +168,15 @@ export function createNorthHeightsSedanTraffic009(
     const moved=camera?Math.hypot(camera.position.x-lastCamera.x,camera.position.y-lastCamera.y,camera.position.z-lastCamera.z):0;
     const centreMoved=activityCentre&&Number.isFinite(lastActivityCentre.x)
       ?Math.hypot(activityCentre.x-lastActivityCentre.x,activityCentre.z-lastActivityCentre.z):Infinity;
-    if(snapshot.tick===tick && (!camera||moved<.45) && (!activityCentre||centreMoved<.45))return last;
+    const engine=scene.getEngine(),width=engine.getRenderWidth(),height=engine.getRenderHeight();
+    const forward=camera?.getForwardRay().direction;
+    const pinKey=[...pinned].sort().join("|");
+    const viewStable=!camera||!!forward&&(moved<.45&&Vector3.DistanceSquared(forward,lastForward)<.000004&&
+      camera.fov===lastFov&&width===lastWidth&&height===lastHeight);
+    if(snapshot.tick===tick&&lastHadCamera===!!camera&&lastHadCentre===!!activityCentre&&viewStable&&
+      pinKey===lastPinned&&(!activityCentre||centreMoved<.45))return last;
     const renderStarted=performance.now();
+    const view=camera&&forward?visibilityContext(camera,forward,width,height,renderStarted):undefined;
     sedanFleetAudit009(snapshot);
     // Departed block agents must not leave per-ID wheel or residency state.
     if(snapshot.blockLocal){
@@ -190,7 +204,7 @@ export function createNorthHeightsSedanTraffic009(
         fleetViews.get(a.id)?.anchor.setEnabled(false);
         // Refresh logical position without accumulating wheel rotation while
         // absent. Re-entry resumes from the current pose without a spin jump.
-        positions.set(a.id,{x:a.x,z:a.z,spin:previous?.spin??0,tick:snapshot.tick});
+        positions.set(a.id,{x:a.x,z:a.z,heading:a.heading,model:a.modelId,spin:previous?.spin??0,tick:snapshot.tick});
         lastCounts.culled++;
         continue;
       }
@@ -199,7 +213,7 @@ export function createNorthHeightsSedanTraffic009(
       if(snapshot.blockLocal&&!truck){
         const model=fleetVehicle(a.modelId),source=fleetSources?.get(a.modelId);
         if(!model||!source)throw Error("Missing final traffic GLB: "+a.modelId);
-        const make=()=>instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId);
+        const make=()=>instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId,fleetDrawBatches);
         truck=startupAudit?startupAudit.measure("fleet:instance:"+model.id+":"+(initialInstance++),
           model.name+" · initial vehicle instantiation","asset",make):make();
         fleetViews.set(a.id,truck);
@@ -208,23 +222,26 @@ export function createNorthHeightsSedanTraffic009(
         ?sedanSignedWheelTravel009(previous,{x:a.x,z:a.z,heading:a.heading}):0;
       const spin=(previous?.spin??0)+(previous?.tick===snapshot.tick
         ?0:longitudinalTravel/(truck?.radius??front.radius));
-      positions.set(a.id,{x:a.x,z:a.z,spin,tick:snapshot.tick});
+
       const color=a.id==="NH012:gtd-veh006-mercer-range-rover:WHITE:0"
         ?"#D7A83E":sedanPaint009(a.id);
-      const pose=sampleTrafficVehicleRoadPose013({
+      const samePose=previous?.x===a.x&&previous.z===a.z&&previous.heading===a.heading&&previous.model===a.modelId;
+      const pose=samePose&&previous?.pose?previous.pose:sampleTrafficVehicleRoadPose013({
         x:a.x,z:a.z,heading:a.heading,wheelbase:truck?.wheelbase??wheelbase,
         track:truck?.track??track,ground:northHeightsGround
       });
-      const world=Matrix.Compose(Vector3.One(),pose.rotation,new Vector3(a.x,pose.y,a.z));
-      const tier=visibilityTier(a,pose.y,camera);
+      positions.set(a.id,{x:a.x,z:a.z,heading:a.heading,model:a.modelId,spin,tick:snapshot.tick,pose});
+      const tier=visibilityTier(a,pose.y,view);
       if(tier<0){truck?.anchor.setEnabled(false);lastCounts.culled++;continue;}
       if(truck){
         const steer=typeof a.manualSteer==="number"
           ?a.manualSteer*.52/(1+Math.abs(a.speed)*.095)
           :a.connectorId
             ?Math.max(-.8,Math.min(.8,trafficTurnSteering013(a,graph,truck.wheelbase)*1.6)):0;
-        truck.anchor.position.set(a.x,pose.y,a.z);
-        truck.anchor.rotationQuaternion=pose.rotation;
+        if(truck.anchor.rotationQuaternion!==pose.rotation||truck.anchor.position.x!==a.x||truck.anchor.position.z!==a.z){
+          truck.anchor.position.set(a.x,pose.y,a.z);
+          truck.anchor.rotationQuaternion=pose.rotation;
+        }
         truck.setWheelPose(spin,steer);
         // AB diagnostic: keep source admission and pose updates identical;
         // only suppress mesh submission in the hidden-visuals cohort.
@@ -234,6 +251,7 @@ export function createNorthHeightsSedanTraffic009(
         sourceGLBs++;lastCounts.full++;
         continue;
       }
+      const world=Matrix.Compose(Vector3.One(),pose.rotation,new Vector3(a.x,pose.y,a.z));
       if(tier===2){
         write(distantPart("body",color),world);
         write(distantPart("cabin",color),world);
@@ -278,8 +296,11 @@ export function createNorthHeightsSedanTraffic009(
     }
     if(camera){
       lastCamera={x:camera.position.x,y:camera.position.y,z:camera.position.z};
-      lastCameraAt=performance.now();
+      lastCameraAt=renderStarted;
+      if(forward)lastForward.copyFrom(forward);
+      lastFov=camera.fov;lastWidth=width;lastHeight=height;
     }
+    lastHadCamera=!!camera;lastHadCentre=!!activityCentre;lastPinned=pinKey;
     if(activityCentre)lastActivityCentre={x:activityCentre.x,z:activityCentre.z};
     lastCounts.renderMs=performance.now()-renderStarted;
     startupAudit=undefined;

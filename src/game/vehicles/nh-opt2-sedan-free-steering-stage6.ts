@@ -38,20 +38,47 @@ export function stage6RectanglesOverlap(a:OrientedBox,b:OrientedBox):boolean{
   }
   return true;
 }
+/** Static, conservative broad phase: assign each building's enclosing circle
+ * to all intersected grid cells. The car queries its own enclosing circle's
+ * cells, so any pair that could pass the original radius test is visited.
+ * SAT remains the authoritative narrow phase, including rotated buildings. */
 export function stage6SolidBuildingCheck(blockers:readonly SedanStage6Blocker[]){
+  const size=24;
+  const grid=new Map<string,number[]>();
+  const radii=blockers.map(block=>Math.hypot(block.halfX,block.halfZ));
+  const visit=new Uint32Array(blockers.length);
+  let stamp=0;
+  for(let i=0;i<blockers.length;i++){
+    const block=blockers[i]!,radius=radii[i]!;
+    if(!Number.isFinite(radius)||!Number.isFinite(block.x)||!Number.isFinite(block.z))continue;
+    for(let x=Math.floor((block.x-radius)/size);x<=Math.floor((block.x+radius)/size);x++)
+      for(let z=Math.floor((block.z-radius)/size);z<=Math.floor((block.z+radius)/size);z++){
+        const key=x+":"+z,bucket=grid.get(key);
+        if(bucket)bucket.push(i);else grid.set(key,[i]);
+      }
+  }
   return (pose:SedanStage6Pose,length:number,width:number):boolean=>{
     if(!Number.isFinite(pose.x)||!Number.isFinite(pose.z)||!Number.isFinite(pose.heading))return false;
     // Boundary applies to the entire Sedan body, not only the origin.
     const extent=Math.hypot(length/2,width/2);
-    if(Math.abs(pose.x)>STAGE6_WORLD_EDGE-extent||Math.abs(pose.z)>STAGE6_WORLD_EDGE-extent)return false;
+    if(!Number.isFinite(extent)||Math.abs(pose.x)>STAGE6_WORLD_EDGE-extent||Math.abs(pose.z)>STAGE6_WORLD_EDGE-extent)return false;
     const car={x:pose.x,z:pose.z,hw:width/2,hl:length/2,heading:pose.heading};
-    for(const block of blockers){
-      const distance=Math.hypot(pose.x-block.x,pose.z-block.z);
-      if(distance>extent+Math.hypot(block.halfX,block.halfZ))continue;
-      if(stage6RectanglesOverlap(car,{
-        x:block.x,z:block.z,hw:block.halfX,hl:block.halfZ,heading:block.yaw,
-      }))return false;
-    }
+    stamp=(stamp+1)>>>0;
+    if(stamp===0){visit.fill(0);stamp=1;}
+    for(let x=Math.floor((pose.x-extent)/size);x<=Math.floor((pose.x+extent)/size);x++)
+      for(let z=Math.floor((pose.z-extent)/size);z<=Math.floor((pose.z+extent)/size);z++){
+        const bucket=grid.get(x+":"+z);
+        if(!bucket)continue;
+        for(const i of bucket){
+          if(visit[i]===stamp)continue;
+          visit[i]=stamp;
+          const block=blockers[i]!;
+          if(Math.hypot(pose.x-block.x,pose.z-block.z)>extent+radii[i]!)continue;
+          if(stage6RectanglesOverlap(car,{
+            x:block.x,z:block.z,hw:block.halfX,hl:block.halfZ,heading:block.yaw,
+          }))return false;
+        }
+      }
     return true;
   };
 }

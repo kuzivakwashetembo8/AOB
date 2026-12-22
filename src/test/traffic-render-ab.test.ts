@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {AssetContainer,NullEngine,Scene} from "@babylonjs/core";
+import {AssetContainer,FreeCamera,NullEngine,Scene,Vector3} from "@babylonjs/core";
 import {createNorthHeightsSedanTraffic009} from "@/game/experiments/north-heights-sedan-traffic-009";
 import {NH012TrafficSimulator} from "@/game/traffic/nh012-traffic-simulator";
 import {FLEET_VEHICLES,type FleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
@@ -49,4 +49,24 @@ describe("North Heights traffic render-only diagnostic",()=>{
    }
   }finally{a.dispose();b.dispose();sceneA.dispose();sceneB.dispose();engineA.dispose();engineB.dispose();}
  });
+ it("refreshes stationary camera rotation and keeps the same authority on a culled frame",()=>{
+  const sim=new NH012TrafficSimulator(0,120125,undefined,true);
+  sim.updateBlockTraffic({x:0,z:0});
+  const engine=new NullEngine(),scene=new Scene(engine);
+  const sources=new Map(FLEET_VEHICLES.map(model=>[model.id,new AssetContainer(scene)] as const));
+  const renderer=createNorthHeightsSedanTraffic009(scene,sim.graph,sources);
+  try{
+   const agent=sim.agents[0]!;
+   const camera=new FreeCamera("orbit",new Vector3(agent.x,13,agent.z-10),scene);
+   scene.activeCamera=camera;camera.setTarget(new Vector3(agent.x,13,agent.z));scene.updateTransformMatrix(true);
+   const snapshot=sim.snapshot();const first=renderer.update(snapshot,new Set(),camera);
+   expect(renderer.update(snapshot,new Set(),camera)).toBe(first);
+   camera.setTarget(new Vector3(agent.x,13,agent.z-20));scene.updateTransformMatrix(true);
+   const rotated=renderer.update(snapshot,new Set(),camera);
+   expect(rotated).not.toBe(first);
+   expect(rotated.resident).toBe(first.resident);
+   expect(sim.tick).toBe(snapshot.tick);expect(sim.population).toBe(snapshot.count);
+  }finally{renderer.dispose();scene.dispose();engine.dispose();}
+ });
+
 });
