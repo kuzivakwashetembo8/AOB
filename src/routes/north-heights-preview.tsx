@@ -56,7 +56,9 @@ function NorthHeightsPreview(){
   if(!loader.current)loader.current=new RealLoadingLedger();
   const [loadingSnapshot,setLoadingSnapshot]=useState(()=>loader.current!.snapshot());
   const [loadingSeconds,setLoadingSeconds]=useState(0);
+  const latestStats=useRef("");
   const [stats,setStats]=useState("");
+  const [sedanTelemetry,setSedanTelemetry]=useState("");
   const perfSession=useRef<WorldOpt001BrowserSession|null>(null);
   const [perfSnapshot,setPerfSnapshot]=useState<WorldOpt001Snapshot|null>(null);
   const [clockState,setClockState]=useState({minute:14*60+53,dayIndex:0});
@@ -135,7 +137,7 @@ function NorthHeightsPreview(){
       !((dialogueKind==="report"||dialogueKind==="failed")&&dialogueIndex===0));
   },[dialogueIndex,dialogueKind,paused]);
   useEffect(()=>{radio.current?.setPaused(paused);},[paused]);
-  const [panel,setPanel]=useState<"pause"|"settings"|"objectives"|"save">("pause");
+  const [panel,setPanel]=useState<"pause"|"settings"|"objectives"|"save"|"diagnostics">("pause");
   const [feedback,setFeedback]=useState("");
   const [coarse,setCoarse]=useState(false);
   const inputMode=useInputMode();
@@ -191,6 +193,7 @@ function NorthHeightsPreview(){
     return()=>m.removeEventListener("change",onChange);
   },[]);
   useEffect(()=>{
+    if(ready)return;
     const id=window.setInterval(()=>{
       if(!loader.current)return;
       const snapshot=loader.current.snapshot();
@@ -198,10 +201,10 @@ function NorthHeightsPreview(){
       setLoadingSeconds(Math.floor(snapshot.elapsedMs/1000));
     },1000);
     return()=>window.clearInterval(id);
-  },[]);
+  },[ready]);
   useEffect(()=>{
     const session=startWorldOpt001BrowserSession({
-      search:window.location.search,scenario:"north-heights-preview",
+      search:window.location.search,scenario:"north-heights-preview",actualRenderFrames:true,
       metrics:()=>{
         const population=controller.current?.getTrafficPopulation?.();
         return {
@@ -210,14 +213,19 @@ function NorthHeightsPreview(){
           "game.ready":controller.current?1:0,
           "loading.elapsedMs":loader.current?.snapshot().elapsedMs??null
         };
-      },
-      onSnapshot:setPerfSnapshot
+      }
     });
     perfSession.current=session;
     return()=>{session?.stop();if(perfSession.current===session)perfSession.current=null;};
   },[]);
   useEffect(()=>{controller.current?.applySettings(settings);},[settings]);
-  useEffect(()=>{controller.current?.setPaused(paused);},[paused]);
+  useEffect(()=>{
+    controller.current?.setPaused(paused);
+    if(paused){
+      setStats(latestStats.current);
+      setPerfSnapshot(perfSession.current?.snapshot()??null);
+    }
+  },[paused]);
   useEffect(()=>{
     if(paused||!meridianSpeed)return;
     const tick=window.setInterval(()=>setClockState(current=>{
@@ -282,11 +290,16 @@ function NorthHeightsPreview(){
               ledger.start(currentStage,message,"world");
             }
           }},
-          message=>{if(!closed)setStats(message);},
+          message=>{if(!closed){
+            latestStats.current=message;
+            // Do not reconcile the entire HUD for hidden development stats.
+            const sedan=message.includes("SEDAN ")?(message.split("SEDAN ")[1]?.split(" · ")[0]||"PILOT INITIALIZING"):"";
+            setSedanTelemetry(sedan);
+          }},
           next=>{if(!closed)setMode(next);},
           note=>{if(!closed)setFeedback(note);},
           nextLocation=>{if(!closed)setLocation(nextLocation);},
-          point=>{if(!closed)setPosition(point);},
+          point=>{if(!closed)setPosition(previous=>previous.x===point.x&&previous.z===point.z?previous:point);},
           (nextVehicle,speed)=>{if(!closed){
             setVehicle(nextVehicle);
             setVehicleSpeed(speed);
@@ -318,7 +331,9 @@ function NorthHeightsPreview(){
             trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on",
             residentUpperFloors:["p1","p2"].includes(performanceExperiment(window.location.search)??""),
              streamBuildings:performanceExperiment(window.location.search)==="p2",
-             fleetDrawBatches:new URLSearchParams(window.location.search).get("fleetBatches")!=="off"});
+             fleetDrawBatches:new URLSearchParams(window.location.search).get("fleetBatches")!=="off",
+             onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
+             onRenderPause:()=>perfSession.current?.pause()});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -372,22 +387,6 @@ function NorthHeightsPreview(){
     <main className={"game-shell game-viewport relative h-[100dvh] w-full overflow-hidden bg-[#07111c] text-white"+
       (settings.reducedMotion?" motion-reduced":"")+(settings.contrast?" high-contrast":"")+
       (settings.textSize==="Large"?" large-interface":"")}>
-      {perfSnapshot&&<aside data-testid="world-opt-001-panel"
-        className="absolute bottom-16 left-2 z-30 max-w-[min(90vw,300px)] rounded border border-cyan-300/50 bg-black/85 p-2 text-[11px] text-white"
-        aria-label="World performance diagnostics">
-        <div className="font-semibold">WORLD-OPT-001 · DEVELOPMENT</div>
-        <div>Frames: {perfSnapshot.samples.count} · p50: {perfSnapshot.samples.medianMs?.toFixed(1)??"—"} ms</div>
-        <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
-        <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Pedestrians: {perfSnapshot.metrics["npc.population"]??0}
-          {" · Cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
-        <button type="button" className="mt-1 rounded border border-white/50 px-2 py-1"
-          onClick={()=>{
-            const data=perfSession.current?.exportJson();if(!data)return;
-            const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
-            const a=document.createElement("a");a.href=url;a.download="gtd-world-opt-001.json";a.click();
-            window.setTimeout(()=>URL.revokeObjectURL(url),3000);
-          }}>Export JSON</button>
-      </aside>}
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
       {ready&&aimGuideAvailable&&
@@ -484,12 +483,10 @@ function NorthHeightsPreview(){
        </Button>}
       {ready&&!settings.hud&&<button type="button" className="absolute top-5 right-5 z-20"
         aria-label="Pause menu" onClick={()=>{setPanel("pause");setPaused(true);}}>II</button>}
-      {ready&&!paused&&stats.includes("SEDAN ")&&
+      {ready&&!paused&&sedanTelemetry&&
         <div data-testid="nh013-sedan-telemetry" aria-label="NH-013 sedan pilot diagnostic"
           className="pointer-events-none absolute bottom-2 left-1/2 z-10 w-max max-w-[55vw] -translate-x-1/2 rounded border border-white/20 bg-black/80 px-2 py-1 text-center text-[10px] text-white/90">
-          {stats.split("SEDAN ")[1]?.split(" · ")[0]
-            ? "SEDAN "+stats.split("SEDAN ")[1]?.split(" · ")[0]
-            : "SEDAN PILOT INITIALIZING"}
+          {"SEDAN "+sedanTelemetry}
         </div>}
       {ready&&!paused&&(elevator?.moving||buildingLift?.moving)&&
         <div className="pointer-events-none absolute right-3 top-[30%] z-30 rounded border border-white/25 bg-black/70 px-3 py-2 text-xs text-white"
@@ -588,26 +585,48 @@ function NorthHeightsPreview(){
       />}
       {paused&&panel!=="settings"&&<div className="overlay" role="dialog" aria-modal="true"
         aria-label="Pause menu">
-        <div className="overlay-content aob-game-glass-panel p-4">
+        <div className="overlay-content aob-game-glass-panel p-4 max-h-full overflow-y-auto" style={{touchAction:"pan-y"}}>
           <div className="flex justify-between items-center">
             <span className="system-label text-primary">NORTH HEIGHTS // MERIDIAN CITY // SESSION PAUSED</span>
             <button aria-label="Close pause menu" className="control-button" onClick={close}><X/></button>
           </div>
-          <h1 className="overlay-title">{panel==="pause"?"PAUSED.":panel==="objectives"?"OBJECTIVES.":"SAVE / LOAD."}</h1>
+          <h1 className="overlay-title">{panel==="pause"?"PAUSED.":panel==="objectives"?"OBJECTIVES.":panel==="diagnostics"?"PERFORMANCE.":"SAVE / LOAD."}</h1>
           {panel==="pause"?
-            <GTDSessionPauseActions onResume={close}
+            <><GTDSessionPauseActions onResume={close}
               onObjectives={()=>setPanel("objectives")}
               onSettings={()=>setPanel("settings")}
-              onSave={()=>setPanel("save")}/>:
+              onSave={()=>setPanel("save")}/>
+              {perfSnapshot&&<button type="button" className="menu-button mt-2" onClick={()=>setPanel("diagnostics")}>Performance diagnostics</button>}</>:
+            panel==="diagnostics"?null:
             <div>
               <p className="mb-5">{panel==="objectives"?snapshot.objective:"Save runtime not connected in North Heights trial."}</p>
               <button className="menu-button" onClick={()=>setPanel("pause")}>Back to pause menu</button>
             </div>}
-          <details className="overlay-note mt-4" aria-label="North Heights development diagnostics">
+      {panel==="diagnostics"&&perfSnapshot&&<aside data-testid="world-opt-001-panel"
+        className="mt-3 rounded border border-cyan-300/50 bg-black/85 p-3 text-xs text-white"
+        aria-label="World performance diagnostics">
+        <div className="font-semibold">Performance diagnostics · playable frames</div>
+        <div>Frames: {perfSnapshot.samples.count} · p50: {perfSnapshot.samples.medianMs?.toFixed(1)??"—"} ms</div>
+        <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
+        <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Pedestrians: {perfSnapshot.metrics["npc.population"]??0}
+          {" · Cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
+        <div>Touch → render p95: {perfSnapshot.metrics["touch.render.p95Ms"]?.toFixed(1)??"—"} ms
+          {" · Samples: "}{perfSnapshot.metrics["touch.render.samples"]??0}</div>
+        <div className="text-white/70">Measured during play; no overlay while playing.</div>
+        <button type="button" className="mt-1 rounded border border-white/50 px-2 py-1"
+          onClick={()=>{
+            const data=perfSession.current?.exportJson();if(!data)return;
+            const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+            const a=document.createElement("a");a.href=url;a.download="gtd-world-opt-001.json";a.click();
+            window.setTimeout(()=>URL.revokeObjectURL(url),3000);
+          }}>Export JSON</button>
+        <button type="button" className="ml-2 mt-1 rounded border border-white/50 px-2 py-1" onClick={()=>setPanel("pause")}>Back</button>
+      </aside>}
+          {panel!=="diagnostics"&&<details className="overlay-note mt-4" aria-label="North Heights development diagnostics">
             <summary>District diagnostics</summary>
             <p>{status}</p><p>{stats||"Initializing"}</p>
             <small>North Heights reconstruction trial · tree model by 00amza (CC BY 4.0).</small>
-          </details>
+          </details>}
         </div>
       </div>}
     </main>
