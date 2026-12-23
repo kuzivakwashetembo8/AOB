@@ -23,12 +23,13 @@ export function startWorldOpt001BrowserSession(options:{
   const d=options.documentObject??document;
   const collector=createWorldOpt001Collector({
     ...(options.scenario===undefined?{}:{scenario:options.scenario}),
+    includeLongIntervals:options.actualRenderFrames===true,
     deviceClass:typeof navigator!=="undefined"&&/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)?"mobile":"desktop"
   });
   // Bounded touch-to-render-submit samples; this is not photon/display latency.
   const lookSamples:{atMs:number;intervalMs:number}[]=new Array(3600);
   let lookCount=0,lookHead=0;
-  if(options.actualRenderFrames)collector.note("Intervals between completed playable game renders; loading, paused and hidden time excluded. Touch latency ends at scene render submission, not display.");
+  if(options.actualRenderFrames)collector.note("Intervals between completed playable game renders; loading, paused and hidden time excluded; foreground intervals >1s retained. Touch latency ends at scene render submission, not display.");
   let active=true,frameId=0;
   const visibility=()=>{if(d.hidden)collector.pause();};
   const frame=(time:number)=>{

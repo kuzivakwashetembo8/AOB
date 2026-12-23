@@ -59,13 +59,30 @@ export function disposeFleetSource(source:AssetContainer){
  for(const template of rigidBatches.get(source)?.values()??[])template.dispose(false,false);
  rigidBatches.delete(source);source.dispose();
 }
-export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger):Promise<FleetSources>{
+/** The production/gallery path always reads the exact authored assets.
+ * Explicit mobile-budget previews read source-derived variants from prebuild. */
+export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger,mobileBudget=false):Promise<FleetSources>{
  const sources:FleetSources=new Map();
  try{
+  const variants=new Map<string,{sourceHash:string;bytes:number}>();
+  if(mobileBudget){
+   const response=await fetch("/GLBs/PerformanceFleet/manifest.json");
+   if(!response.ok)throw Error("Mobile fleet manifest unavailable");
+   const manifest=await response.json();
+   if(manifest.schema!=="nh-mobile-fleet-v1"||!Array.isArray(manifest.models))throw Error("Invalid mobile fleet manifest");
+   for(const row of manifest.models)variants.set(row.id,row);
+   for(const model of FLEET_VEHICLES){
+    const row=variants.get(model.id);
+    if(!row||row.sourceHash!==model.sha256||!Number.isSafeInteger(row.bytes)||row.bytes<=0)
+      throw Error("Mobile fleet source verification failed: "+model.id);
+   }
+  }
   // Sequential loads bound decoder/texture peak memory on mobile.
   for(const model of FLEET_VEHICLES){
    if(scene.isDisposed)throw Error("Fleet scene disposed");
-   const source=await loadFleetGlb(scene,model,audit);
+   const variant=variants.get(model.id);
+   const selected=variant?{...model,asset:"/GLBs/PerformanceFleet/"+model.id+".glb",bytes:variant.bytes}:model;
+   const source=await loadFleetGlb(scene,selected,audit);
    if(scene.isDisposed){source.dispose();throw Error("Fleet scene disposed");}
    sources.set(model.id,source);
   }

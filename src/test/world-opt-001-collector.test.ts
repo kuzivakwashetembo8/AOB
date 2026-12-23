@@ -22,6 +22,18 @@ describe("WORLD-OPT-001 schema and bounded collector",()=>{
   c.addFrame(7000);c.addFrame(7016);
   expect(c.snapshot().samples.count).toBe(3);
  });
+ it("retains foreground stalls in actual-render mode and excludes explicit pauses",()=>{
+  const c=createWorldOpt001Collector({includeLongIntervals:true,capacity:2});
+  c.addFrame(0);c.addFrame(16);c.addFrame(4016);
+  expect(c.snapshot().samples.maxMs).toBe(4000);
+  expect(c.snapshot().metrics["game.stallsOver1s"]).toBe(1);
+  c.pause();c.addFrame(100000);c.addFrame(100016);c.addFrame(100032);
+  const snapshot=c.snapshot();
+  expect(snapshot.samples.maxMs).toBe(16);
+  expect(snapshot.metrics["game.maxIntervalLifetimeMs"]).toBe(4000);
+  expect(snapshot.metrics["game.stallsOver1s"]).toBe(1);
+  expect(snapshot.metrics["game.renderedFps"]).toBe(62.5);
+ });
  it("exports versioned JSON with metrics and notes",()=>{
   const c=createWorldOpt001Collector({scenario:"flight",deviceClass:"mobile"});
   c.metric("npc.active",100);c.metric("gpu.ms",null);c.note("GPU timing unsupported");

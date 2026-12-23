@@ -25,7 +25,7 @@ export function worldOpt001Summarize(samples:readonly WorldOpt001Sample[]):World
 }
 export function createWorldOpt001Collector(options:{
   scenario?:string;capacity?:number;deviceClass?:"mobile"|"desktop"|"unknown";
-  now?:()=>number;clock?:()=>string;
+  now?:()=>number;clock?:()=>string;includeLongIntervals?:boolean;
 }={}){
   const capacity=Math.max(1,Math.min(36000,Math.floor(options.capacity??3600)));
   const samples:Array<WorldOpt001Sample|undefined>=new Array(capacity);
@@ -35,12 +35,15 @@ export function createWorldOpt001Collector(options:{
   const clock=options.clock??(()=>new Date().toISOString());
   const startedAt=clock();
   let size=0,head=0,last:number|null=null,paused=false;
+  let longStalls=0,lifetimeMax=0;
   function addFrame(atMs=now()){
     if(!Number.isFinite(atMs))return;
     if(last!==null&&!paused){
       const intervalMs=atMs-last;
       // Background tabs, sleep and resumed contexts are not gameplay frames.
-      if(intervalMs>=0&&intervalMs<=1000){
+      if(intervalMs>=0&&(options.includeLongIntervals||intervalMs<=1000)){
+        if(intervalMs>1000)longStalls++;
+        lifetimeMax=Math.max(lifetimeMax,intervalMs);
         samples[head]={atMs,intervalMs};head=(head+1)%capacity;
         size=Math.min(capacity,size+1);
       }
@@ -55,13 +58,20 @@ export function createWorldOpt001Collector(options:{
   return {
     addFrame,
     pause(){paused=true;last=null;},
-    reset(){size=0;head=0;last=null;paused=false;metrics.clear();notes.length=0;},
+    reset(){size=0;head=0;last=null;paused=false;longStalls=0;lifetimeMax=0;metrics.clear();notes.length=0;},
     metric(name:string,value:number|null){if(name&&name.length<=100)metrics.set(name,value===null?null:Number.isFinite(value)?value:null);},
     note(value:string){if(notes.length<40)notes.push(value.slice(0,250));},
     snapshot():WorldOpt001Snapshot{
+      const orderedSamples=ordered();
+      if(options.includeLongIntervals){
+        const elapsed=orderedSamples.reduce((sum,s)=>sum+s.intervalMs,0);
+        metrics.set("game.renderedFps",elapsed>0?orderedSamples.length*1000/elapsed:null);
+        metrics.set("game.stallsOver1s",longStalls);
+        metrics.set("game.maxIntervalLifetimeMs",lifetimeMax);
+      }
       return {schema:WORLD_OPT_001_SCHEMA,scenario:options.scenario??"unspecified",
         startedAt,capturedAt:clock(),deviceClass:options.deviceClass??"unknown",
-        samples:worldOpt001Summarize(ordered()),
+        samples:worldOpt001Summarize(orderedSamples),
         metrics:Object.fromEntries(metrics),notes:[...notes]};
     },
     exportJson(){return JSON.stringify(this.snapshot(),null,2);},
