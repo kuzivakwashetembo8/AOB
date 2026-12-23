@@ -28,6 +28,10 @@ describe("mobile GPU backpressure",()=>{
   });
 });
 describe("mobile adaptive resolution",()=>{
+  it("starts mobile preview on a conservative pixel budget without changing the normal default",()=>{
+    expect(new MobileResolutionBudget().multiplier).toBe(1);
+    expect(new MobileResolutionBudget(1,2.25,1.35).multiplier).toBe(1.35);
+  });
   it("reduces scale only under sustained pressure and gradually recovers",()=>{
     const budget=new MobileResolutionBudget();
     let time=0;budget.observe(time);

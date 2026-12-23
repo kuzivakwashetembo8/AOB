@@ -115,3 +115,27 @@ Active index submissions decreased 83.8%; draw calls decreased 41.4%.
 The renderer timing variation is substantial; the small-sample p95 was
 not consistently better across runs. These isolate fleet geometry and
 refraction, not the full world or touch-to-display behavior.
+
+## Whole-world startup follow-up
+
+The first mobile-budget candidate still experienced long stalls in a full
+North Heights software-renderer browser smoke, unlike the isolated fleet
+fixture. The initial world was drawing behind the blocking loading screen
+while the original lamps were imported after gameplay became available.
+A follow-up keeps incomplete world frames out of the GPU queue, finishes
+the two original streetlamp imports in boot (not after play begins),
+starts on a conservative 1.35× adaptive hardware scale, and suppresses
+optional building warm-ring preparation while an actual camera drag is
+pending. The GPU fence also covers the first initialized render.
+
+A 15-second mobile-emulated SwiftShader smoke using the same canvas swipe:
+first mobile-budget revision observed one 12,544 ms touch-to-submit sample
+and three completed intervals; with the startup follow-up the sample was
+6,396 ms and eight completed intervals. This is a single controlled-ish
+software-renderer smoke per variant, with substantial background loading
+and timing variability; not a production FPS or latency claim. The later
+smoke verified the real route, all eight cars and contact hulls, no
+transmission pass, joystick/canvas hit targets, and Pause JSON export
+retaining multi-second stalls. It demonstrates the full world still needs
+real-device validation, not that production readiness has been achieved.
+The isolated fleet count and source hash evidence remain unchanged.

@@ -37,13 +37,15 @@ export class MobileGpuGate {
  * pressure when frame intervals repeatedly miss a mobile 30 FPS floor.
  * A deliberate quality-recovery delay avoids GPU reallocations during swipes. */
 export class MobileResolutionBudget {
-  private factor=1;
+  private factor:number;
   private last:number|null=null;
   private ema=0;
   private slow=0;
   private fast=0;
   private lastChange=-Infinity;
-  constructor(private readonly minFactor=1,private readonly maxFactor=2.25){}
+  constructor(private readonly minFactor=1,private readonly maxFactor=2.25,initialFactor=1){
+    this.factor=Math.min(maxFactor,Math.max(minFactor,initialFactor));
+  }
   get multiplier(){return this.factor;}
   resetTiming(){this.last=null;this.ema=0;this.slow=this.fast=0;}
   observe(now:number):boolean{

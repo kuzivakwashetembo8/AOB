@@ -145,11 +145,11 @@ export async function createNorthHeightsCity8(
     const gl=canvas.getContext("webgl2");
     if(gl)gpuGate=new MobileGpuGate(gl);
   }
-  const adaptive=mobileBudget&&diagnostics?.adaptiveScale!==false?new MobileResolutionBudget():null;
+  const adaptive=mobileBudget&&diagnostics?.adaptiveScale!==false?new MobileResolutionBudget(1,2.25,1.35):null;
   let graphicsBase=1,scalePending=false;
   const perf=diagnostics?.runtime?new PerformanceWindow(diagnostics.detailed===true):null;
   let perfInstrumentation=perf?new SceneInstrumentation(scene):null;
-  let playableDrawn=false;
+  let playableDrawn=false,bootReady=false;
   const profileStart=()=>diagnostics?.detailed&&perfInstrumentation&&playableDrawn&&!paused&&!document.hidden?performance.now():null;
   const profileEnd=(kind:ProfilePhase,at:number|null)=>{if(at!==null)perf?.phase(kind,performance.now()-at);};
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
@@ -826,7 +826,7 @@ export async function createNorthHeightsCity8(
     // physics still follows the unchanged player and occupied vehicle.
     if(playableDrawn&&buildingGeometry?.buildingStream&&walk){
       const center=machineView?camera.position:ridingAgent()??walk.physics.playerPosition();
-      buildingGeometry.buildingStream.update(center);
+      buildingGeometry.buildingStream.update(center,!mobileBudget||(dragPointer===null&&pendingLookAt===null));
     }
     locationTick+=dt;
     if(locationTick>=.33){
@@ -969,7 +969,7 @@ export async function createNorthHeightsCity8(
     }
   });
   engine.runRenderLoop(() => {
-    if(closed||paused||document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();return;}
+    if(closed||paused||document.hidden||(mobileBudget&&!bootReady)){perf?.pause();renderPacer.reset();adaptive?.resetTiming();return;}
     // Poll, never block, and keep input available while the GPU finishes.
     if(playableDrawn&&gpuGate&&!gpuGate.canRender())return;
     const now=performance.now();
@@ -980,8 +980,8 @@ export async function createNorthHeightsCity8(
     const wasPlayable=playableDrawn;
     scene.render();
     const finished=performance.now();
+    if(playableDrawn)gpuGate?.submitted();
     if(wasPlayable){
-      gpuGate?.submitted();
       if(adaptive?.observe(finished))scalePending=true;
       diagnostics?.onRenderedFrame?.(finished,pendingLookAt===null?null:Math.max(0,finished-pendingLookAt));
       if(perf&&perfInstrumentation)
@@ -1556,6 +1556,32 @@ export async function createNorthHeightsCity8(
     buildingGeometry?.buildingStream?.update(spawn,false);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
+    const loadLamps=async()=>{
+      return loadNorthHeightsStreetLamps012(scene,northHeightsGround,mobile,world.treeLocations)
+        .then(renderer=>{
+          if(closed){renderer.dispose();return;}
+          lampHandle=renderer;
+          solidField?.activateLampPoles();
+          renderer.setTime(lampTime);
+          const player=ridingAgent()??(walk?walk.physics.playerPosition():null);
+          renderer.update(!machineView&&player?new Vector3(player.x,northHeightsGround(player.x,player.z),player.z):camera.position,1);
+          console.info("[NH-LAMP-012] Owner GLB streetlight grid active",{
+            planned:renderer.total,sourceMeshes:renderer.sources,
+            geometryLoading:"complete",instances:"distance culled",
+            individualGLBImports:2,physicsActors:0,
+          });
+        }).catch(error=>{
+          if(!closed)console.error("[NH-LAMP-012] Owner GLB streetlights unavailable",error);
+        });
+    };
+    if(mobileBudget){
+      // Complete the initial lamp import while the loading overlay is still
+      // visible. Never render partially built worlds or queue offscreen
+      // startup work ahead of the player's first swipe.
+      status("Preparing North Heights streetlights");
+      await loadLamps();
+      if(closed)return controller;
+    }
     status("North Heights WALK physics ready · "+world.count+
       " original buildings · "+world.streetCount+" connected street axes · "+
       (pedestrians?.population??0)+" pedestrians · "+
@@ -1572,24 +1598,8 @@ export async function createNorthHeightsCity8(
       }
       onFirstPlayableFrame?.();
       if(trafficFeatures.finch)void finchSuite?.loadFinch();
-      // Never hold the gameplay-ready signal for either GLB. The accepted
-      // mobile/desktop simulation starts independently of lighting assets.
-      void loadNorthHeightsStreetLamps012(scene,northHeightsGround,mobile,world.treeLocations)
-        .then(renderer=>{
-          if(closed){renderer.dispose();return;}
-          lampHandle=renderer;
-          solidField?.activateLampPoles();
-          renderer.setTime(lampTime);
-          const player=ridingAgent()??(walk?walk.physics.playerPosition():null);
-          renderer.update(!machineView&&player?new Vector3(player.x,northHeightsGround(player.x,player.z),player.z):camera.position,1);
-          console.info("[NH-LAMP-012] Owner GLB streetlight grid active",{
-            planned:renderer.total,sourceMeshes:renderer.sources,
-            geometryLoading:"complete",instances:"distance culled",
-            individualGLBImports:2,physicsActors:0,
-          });
-        }).catch(error=>{
-          if(!closed)console.error("[NH-LAMP-012] Owner GLB streetlights unavailable",error);
-        });
+      // Exact profile continues the accepted post-ready streetlamp streaming.
+      if(!mobileBudget)void loadLamps();
       // Do not extend North Heights' critical first-playable load with 60 GLBs.
       // Pedestrians without a loaded valid GLB remain visually absent.
       if(!trafficFeatures.pedestrians||pedestrianLoading||pedestrianCharacters)return;
@@ -1610,6 +1620,7 @@ export async function createNorthHeightsCity8(
           onFeedback?.("Pedestrian models unavailable; no substitute visuals rendered");
         }).finally(()=>{pedestrianLoading=false;});
     });
+    bootReady=true;
   } catch (error) {
     status("North Heights reconstruction failed: "+(error instanceof Error?error.message:String(error)));
     console.error("[NH-REBUILD-001] procedural generation failed",error);
