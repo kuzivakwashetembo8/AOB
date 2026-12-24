@@ -5,7 +5,7 @@ import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
  * No generated South Ward, Rapier colliders, traffic, or game-session runtime.
  */
 import {
-  Color3, Color4, DirectionalLight, Engine, FreeCamera,
+  Color3, Color4, DirectionalLight, Engine, FreeCamera, FxaaPostProcess,
   HemisphericLight, Scene, SceneInstrumentation, Vector3,
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
@@ -58,7 +58,7 @@ import {assignNH015KangoPilot,NH015_KANGO_COUNT} from "@/game/traffic/nh015-kang
 import {normalizeThirdPersonCameraDistance} from "@/ui/menus/settings-state";
 import {MobileGpuGate,MobileResolutionBudget} from "@/game/performance/mobile-render-budget";
 import {RenderPacer} from "@/game/performance/render-pacing";
-import {northHeightsHardwareScale006,northHeightsFrameLimit006} from "./north-heights-presentation-006";
+import {mobileFleetScale,northHeightsHardwareScale006,northHeightsFrameLimit006} from "./north-heights-presentation-006";
 import {touchCameraRadiansPerPixel} from "@/game/input/touch-camera-sensitivity";
 import {defaults,type Settings} from "@/ui/menus/settings-state";
 import {ProceduralVehicleAudio021} from "@/game/audio/vehicle/procedural-vehicle-audio-021";
@@ -137,7 +137,7 @@ export async function createNorthHeightsCity8(
   const mobileBudget=diagnostics?.mobileBudget===true;
   configureLocalGameDecoders();
   // Explicit mobile preview: avoid MSAA on the main framebuffer.
-  const engine = new Engine(canvas, !mobileBudget, { preserveDrawingBuffer: false, stencil: false }, true);
+  const engine = new Engine(canvas, !mobileBudget, { preserveDrawingBuffer: false, stencil: false }, !mobileBudget);
   const scene = new Scene(engine);
   // Same context Babylon already owns; never create a second context.
   let gpuGate:MobileGpuGate|null=null;
@@ -145,8 +145,9 @@ export async function createNorthHeightsCity8(
     const gl=canvas.getContext("webgl2");
     if(gl)gpuGate=new MobileGpuGate(gl);
   }
-  const adaptive=mobileBudget&&diagnostics?.adaptiveScale!==false?new MobileResolutionBudget(1,2.25,1.35):null;
-  let graphicsBase=1,scalePending=false;
+  let adaptive:MobileResolutionBudget|null=null;
+  let smoothing:FxaaPostProcess|null=null;
+  let scalePending=false;
   const perf=diagnostics?.runtime?new PerformanceWindow(diagnostics.detailed===true):null;
   let perfInstrumentation=perf?new SceneInstrumentation(scene):null;
   let playableDrawn=false,bootReady=false;
@@ -382,18 +383,24 @@ export async function createNorthHeightsCity8(
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   };
   const applyBudgetScale=()=>{
-    const scale=mobileBudget?Math.max(graphicsBase,Math.min(2.75,Math.max(graphicsBase,1)* (adaptive?.multiplier??1))):graphicsBase;
-    if(Math.abs(engine.getHardwareScalingLevel()-scale)>.0001)engine.setHardwareScalingLevel(scale);
+    const rect=canvas.getBoundingClientRect();
+    const display={dpr:window.devicePixelRatio||1,coarse:mobile,
+      width:rect.width||innerWidth,height:rect.height||innerHeight};
+    const scale=mobileBudget?mobileFleetScale(settings,display,adaptive?.multiplier):
+      northHeightsHardwareScale006(settings,display);
+    if(Math.abs(engine.getHardwareScalingLevel()-scale)>.00001)engine.setHardwareScalingLevel(scale);
     else engine.resize();
   };
   const applyGraphics=()=>{
     if(closed)return;
-    const rect=canvas.getBoundingClientRect();
-    const dpr=window.devicePixelRatio||1;
-    graphicsBase=northHeightsHardwareScale006(settings,{
-      dpr,coarse:mobile,width:rect.width||innerWidth,height:rect.height||innerHeight,
-    });
+    if(mobileBudget&&settings.renderClarity==="Auto"&&diagnostics?.adaptiveScale===true)
+      adaptive??=new MobileResolutionBudget(1,1.15,1);
+    else adaptive=null;
+    scalePending=false;
     applyBudgetScale();
+    const smooth=mobileBudget&&(settings.quality==="High"||settings.quality==="Ultra");
+    if(smooth&&!smoothing)smoothing=new FxaaPostProcess("North Heights edge smoothing",1,camera);
+    if(!smooth&&smoothing){smoothing.dispose(camera);smoothing=null;}
     // North Heights has no shadow generators yet; preserve South Ward's
     // saved preference for when shadow-casting is implemented.
     scene.shadowsEnabled=settings.shadows;
@@ -1084,7 +1091,7 @@ export async function createNorthHeightsCity8(
       "game.distantCars":trafficRenderStats.distant,"game.detailedCars":trafficRenderStats.full,
       "game.mobileBudget":mobileBudget?1:0,"game.fleetBatches":diagnostics?.fleetDrawBatches!==false?1:0,
       "game.gpuGate":gpuGate?.enabled?1:0,"game.gpuSkippedRefreshes":gpuGate?.skipped??0,
-      "game.adaptiveScale":adaptive?1:0,"game.renderScale":engine.getHardwareScalingLevel(),
+      "game.fxaa":smoothing?1:0,"game.adaptiveScale":adaptive?1:0,"game.renderScale":engine.getHardwareScalingLevel(),
       "game.renderWidth":engine.getRenderWidth(),"game.renderHeight":engine.getRenderHeight(),
       "game.fpsCap":Number.isFinite(northHeightsFrameLimit006(settings.fps))?northHeightsFrameLimit006(settings.fps):null,
       "game.activeIndices":scene.getActiveIndices(),"game.activeMeshes":scene.getActiveMeshes().length,
@@ -1180,11 +1187,13 @@ export async function createNorthHeightsCity8(
       if(pressed)onFeedback?.(northHeightsUnavailableAction007(action));
     },
     applySettings(next){
+      const graphicsChanged=next.quality!==settings.quality||next.renderClarity!==settings.renderClarity||
+        next.renderScalePercent!==settings.renderScalePercent||next.shadows!==settings.shadows;
       const characterChanged=settings.enableCharacter!==next.enableCharacter;
       settings=next;
       vehicleAudio.setSettings(next);
       if(characterChanged)setActiveCharacter(next.enableCharacter);
-      applyGraphics();
+      if(graphicsChanged)applyGraphics();
     },
     setPaused(value){
       paused=value;if(value){perf?.pause();diagnostics?.onRenderPause?.();}
@@ -1308,7 +1317,7 @@ export async function createNorthHeightsCity8(
     dispose() {
       if (closed) return;
       closed = true;
-      engine.stopRenderLoop();gpuGate?.reset();
+      engine.stopRenderLoop();gpuGate?.reset();smoothing?.dispose(camera);smoothing=null;
       canvas.removeEventListener("pointerdown", pointerDown);
       canvas.removeEventListener("pointermove", pointerMove);
       canvas.removeEventListener("pointerup", pointerUp);
@@ -1463,7 +1472,7 @@ export async function createNorthHeightsCity8(
       const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger,mobileBudget,diagnostics?.trafficShells):undefined;
       if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
       traffic3D=fleetSources
-        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled,diagnostics?.fleetDrawBatches!==false)
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled,diagnostics?.fleetDrawBatches!==false,mobileBudget&&diagnostics?.trafficShells===true)
         :trafficVisualsEnabled
           ?createNorthHeightsSedanTraffic009(scene,traffic.graph)
           :createNorthHeightsSedanTraffic009(scene,traffic.graph,undefined,undefined,false);

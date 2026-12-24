@@ -336,7 +336,7 @@ function NorthHeightsPreview(){
              trafficShells:new URLSearchParams(window.location.search).get("trafficShells")==="on",
              mobileBudget:new URLSearchParams(window.location.search).get("mobileBudget")==="on",
              gpuQueue:new URLSearchParams(window.location.search).get("gpuQueue")!=="off",
-             adaptiveScale:new URLSearchParams(window.location.search).get("adaptiveScale")!=="off",
+             adaptiveScale:new URLSearchParams(window.location.search).get("adaptiveScale")==="on",
              onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
              onRenderPause:()=>perfSession.current?.pause()});
         if(closed)instance.dispose();
@@ -615,6 +615,8 @@ function NorthHeightsPreview(){
         <div>p95: {perfSnapshot.samples.p95Ms?.toFixed(1)??"—"} ms · p99: {perfSnapshot.samples.p99Ms?.toFixed(1)??"—"} ms</div>
         <div>&gt;50ms: {perfSnapshot.samples.over50ms} · Pedestrians: {perfSnapshot.metrics["npc.population"]??0}
           {" · Cars: "}{perfSnapshot.metrics["traffic.population"]??0}</div>
+        <div>3D resolution {perfSnapshot.metrics["game.renderWidth"]} × {perfSnapshot.metrics["game.renderHeight"]}
+          {" · FXAA "}{perfSnapshot.metrics["game.fxaa"]?"on":"off"}</div>
         <div>Actual FPS: {perfSnapshot.metrics["game.renderedFps"]?.toFixed(1)??"—"} · 1s+ stalls: {perfSnapshot.metrics["game.stallsOver1s"]??0}</div>
         <div>Touch → render p95: {perfSnapshot.metrics["touch.render.p95Ms"]?.toFixed(1)??"—"} ms
           {" · Samples: "}{perfSnapshot.metrics["touch.render.samples"]??0}</div>

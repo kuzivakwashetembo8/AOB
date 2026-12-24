@@ -53,7 +53,7 @@ export interface NH009SedanTraffic{
 }
 export function createNorthHeightsSedanTraffic009(
  scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,startupAudit?:RealLoadingLedger,
- trafficVisualsEnabled=true,fleetDrawBatches=true,
+ trafficVisualsEnabled=true,fleetDrawBatches=true,reuseTraffic=false,
 ):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
@@ -113,6 +113,10 @@ export function createNorthHeightsSedanTraffic009(
  // A single source container is preloaded by the live block-local city.
  // Instances share its geometry/materials and survive temporary camera culls.
  const fleetViews=new Map<string,CybertruckView>();
+ // A departing block car can leave hundreds of rigid parts behind. Keep at
+ // most one disabled view per model and reuse only an exact paint match.
+ const retired=new Map<string,{paint:string;view:CybertruckView}>();
+ const identityByView=new WeakMap<CybertruckView,{model:string;paint:string}>();
  // Render residency is independent of logical existence, route progression,
  // reservations and Rapier collision ownership. Policy radii are provisional
  // tuning hypotheses; benchmark before treating them as final platform values.
@@ -184,7 +188,12 @@ export function createNorthHeightsSedanTraffic009(
       for(const id of positions.keys())if(!live.has(id))positions.delete(id);
       for(const id of residentAgents)if(!live.has(id))residentAgents.delete(id);
       for(const [id,view] of fleetViews)if(!live.has(id)){
-       view.dispose();fleetViews.delete(id);
+       const spec=identityByView.get(view);
+       if(spec&&!retired.has(spec.model)){
+         view.anchor.setEnabled(false);
+         retired.set(spec.model,{paint:spec.paint,view});
+       }else view.dispose();
+       fleetViews.delete(id);
       }
     }
     tick=snapshot.tick;
@@ -214,8 +223,15 @@ export function createNorthHeightsSedanTraffic009(
         const model=fleetVehicle(a.modelId),source=fleetSources?.get(a.modelId);
         if(!model||!source)throw Error("Missing final traffic GLB: "+a.modelId);
         const make=()=>instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId,fleetDrawBatches);
-        truck=startupAudit?startupAudit.measure("fleet:instance:"+model.id+":"+(initialInstance++),
+        const cached=retired.get(model.id);
+        if(cached&&cached.paint===a.paintId){
+          retired.delete(model.id);
+          truck=cached.view;
+          truck.anchor.name="nh-fleet:"+a.id;
+          truck.setWheelPose(0,0);
+        }else truck=startupAudit?startupAudit.measure("fleet:instance:"+model.id+":"+(initialInstance++),
           model.name+" · initial vehicle instantiation","asset",make):make();
+        if(reuseTraffic)identityByView.set(truck,{model:a.modelId,paint:a.paintId});
         fleetViews.set(a.id,truck);
       }
       const longitudinalTravel=previous
@@ -317,6 +333,8 @@ export function createNorthHeightsSedanTraffic009(
      for(const material of materials)material.dispose();
      for(const view of fleetViews.values())view.dispose();
      fleetViews.clear();
+     for(const entry of retired.values())entry.view.dispose();
+     retired.clear();
      for(const source of fleetSources?.values()??[])disposeFleetSource(source);
      fleetSources?.clear();
      buckets.clear();positions.clear();residentAgents.clear();

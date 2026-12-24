@@ -70,3 +70,26 @@ describe("North Heights traffic render-only diagnostic",()=>{
  });
 
 });
+
+it("reuses only matching model and paint at block handoff and releases retired meshes",()=>{
+ const sim=new NH012TrafficSimulator(0,120125,undefined,true);
+ sim.updateBlockTraffic({x:0,z:0});
+ const engine=new NullEngine(),scene=new Scene(engine);
+ const sources=new Map(FLEET_VEHICLES.map(model=>[model.id,new AssetContainer(scene)] as const));
+ const renderer=createNorthHeightsSedanTraffic009(scene,sim.graph,sources,undefined,true,true,true);
+ const snapshot=sim.snapshot(),agent=snapshot.agents[0]!;
+ const step=(tick:number,id:string,paintId=agent.paintId)=>{
+   const agents=id?[{...agent,id,paintId,x:agent.x+tick}]:[];
+   renderer.update({...snapshot,agents,tick,count:agents.length},new Set());
+ };
+ try{
+  step(0,"a");
+  const first=scene.getTransformNodeByName("nh-fleet:a")!;
+  step(1,"");expect(first.isEnabled()).toBe(false);
+  step(2,"b");expect(scene.getTransformNodeByName("nh-fleet:b")).toBe(first);
+  expect(first.position.x).toBeCloseTo(agent.x+2);
+  step(3,"c","#DEAD00");expect(scene.getTransformNodeByName("nh-fleet:c")).not.toBe(first);
+  expect(first.isEnabled()).toBe(false);
+  renderer.dispose();expect(first.isDisposed()).toBe(true);
+ }finally{scene.dispose();engine.dispose();}
+});
