@@ -1,3 +1,4 @@
+import {buildingRadius} from "../renderer/building-range";
 import {resourceHistory} from "../performance/resource-history";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
@@ -837,7 +838,8 @@ export async function createNorthHeightsCity8(
     // physics still follows the unchanged player and occupied vehicle.
     if(playableDrawn&&buildingGeometry?.buildingStream&&walk){
       const center=machineView?camera.position:ridingAgent()??walk.physics.playerPosition();
-      buildingGeometry.buildingStream.update(center,!mobileBudget||(dragPointer===null&&pendingLookAt===null));
+      buildingGeometry.buildingStream.update(center,!mobileBudget||(dragPointer===null&&pendingLookAt===null),
+        buildingRadius(settings.buildingRange));
     }
     locationTick+=dt;
     if(locationTick>=.33){
@@ -1569,7 +1571,7 @@ export async function createNorthHeightsCity8(
     yaw=initialYaw;pitch=initialPitch;
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
-    buildingGeometry?.buildingStream?.update(spawn,false);
+    buildingGeometry?.buildingStream?.update(spawn,false,buildingRadius(settings.buildingRange));
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
     const loadLamps=async()=>{

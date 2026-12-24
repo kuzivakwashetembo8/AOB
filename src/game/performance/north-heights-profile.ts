@@ -24,7 +24,8 @@ export function northHeightsProfile(
   return {
     trafficVisualsEnabled: trafficVisualCohort(search, environment) === "on",
     residentUpperFloors: experiment === "p1" || experiment === "p2",
-    streamBuildings: experiment === "p2",
+    // Only explicit comparison runs use the old district-wide draw path.
+    streamBuildings: experiment === null || experiment === "p2",
     fleetDrawBatches: params.get("fleetBatches") !== "off",
     trafficShells: params.get("trafficShells") === "on",
     mobileBudget: params.get("mobileBudget") === "on",

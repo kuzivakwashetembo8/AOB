@@ -63,6 +63,12 @@ export const tasks: Check[] = [
 ];
 export const shipped: Check[] = [
   {
+    title: "Limit building distance",
+    summary: "Keep nearby buildings detailed and leave the horizon open beyond them.",
+    criteria: "Move the visible blocks with the player. Test Near, Extended and Far without changing the street map, collisions or nearby geometry.",
+    evidence: "Web preview · At the starting point, Near removes 46,548 distant triangles and retains all 31,704 nearby building triangles. The three distances were tested in the pause menu.",
+  },
+  {
     title: "Simplify distant traffic",
     summary: "Use lightweight vehicles at distance and detailed models up close.",
     criteria: "Load both representations for all eight models in North Heights.",

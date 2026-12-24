@@ -30,3 +30,9 @@ it("keeps independent experimental controls on web previews", () => {
   expect(control.streamBuildings).toBe(false);
   expect(control.mobileBudget).toBe(false);
 });
+
+it("keeps building distance active with unrelated URL parameters", () => {
+  expect(northHeightsProfile("?worldPerf=1", false, "preview").streamBuildings).toBe(true);
+  expect(northHeightsProfile("", false, "development").streamBuildings).toBe(true);
+  expect(northHeightsProfile("?perfCase=p1", false, "preview").streamBuildings).toBe(false);
+});
