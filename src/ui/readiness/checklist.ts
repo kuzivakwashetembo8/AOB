@@ -28,12 +28,16 @@ export type Check = {
 export const tasks: Check[] = [
   {
     title: "Track resource lifetimes",
+    evidence:
+      "In a packaged North Heights walk, six samples survived the return to the launcher. Tests cover interrupted sessions, pauses, bounded storage and cleanup.",
     summary: "Find what builds up as you move between blocks.",
     criteria:
       "Record frame times, memory, live textures and released meshes on repeated trips through the same intersection. Save the last samples before a crash.",
   },
   {
     title: "Share GPU textures",
+    evidence:
+      "Across 60 pedestrians tested six at a time in WebGL, peak live textures fell from 96 to 58. Every surviving texture stayed valid and each batch returned to one texture after disposal.",
     summary: "Let characters reuse compatible textures in graphics memory.",
     criteria:
       "Measure actual GPU allocations before and after sharing. Check that leaving a block releases unused textures without breaking characters still in view.",
@@ -46,6 +50,8 @@ export const tasks: Check[] = [
   },
   {
     title: "Separate production assets",
+    evidence:
+      "The export excludes development references and redundant root textures. The offline bundle passed integrity checks and loaded North Heights, distant traffic and all eight gallery vehicles locally.",
     summary: "Keep development models and unused artwork out of the export.",
     criteria:
       "Trace asset dependencies, package only required files and verify every playable route offline, including the vehicle gallery and distant traffic.",

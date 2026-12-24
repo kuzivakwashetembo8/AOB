@@ -22,6 +22,7 @@ import {
   shipped,
   tasks,
 } from "@/ui/readiness/checklist";
+import { SessionHistory } from "@/ui/readiness/session-history";
 import "@/ui/readiness/readiness.css";
 
 export const Route = createFileRoute("/prod-readiness")({
@@ -114,6 +115,7 @@ function Readiness() {
             </div>
           ))}
         </section>
+        <SessionHistory />
         <div className="rd-toolbar">
           <h2>Optimization checklist</h2>
           <div role="group" aria-label="Filter checklist">

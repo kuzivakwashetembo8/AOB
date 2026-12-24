@@ -18,6 +18,7 @@ it("launches the accepted fleet and clarity profile from both regular menus", ()
     adaptiveScale: false,
   });
   expect(northHeightsProfile("", true, "preview")).toEqual(accepted);
+  expect(northHeightsProfile("", false, "preview")).toEqual(accepted);
   expect(northHeightsProfile("", false, "production")).toEqual(accepted);
   expect(northHeightsProfile("?trafficVisuals=off&adaptiveScale=on", true, "preview")).toEqual(
     accepted,

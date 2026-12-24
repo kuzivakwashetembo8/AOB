@@ -8,7 +8,7 @@ export function northHeightsProfile(
   native: boolean,
   environment = __GTD_RELEASE_ENV__,
 ) {
-  if (native || environment === "production")
+  if (native || environment === "production" || (environment === "preview" && !search))
     return {
       trafficVisualsEnabled: true,
       residentUpperFloors: true,

@@ -1,3 +1,4 @@
+import {resourceHistory} from "../performance/resource-history";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
@@ -536,9 +537,12 @@ export async function createNorthHeightsCity8(
   window.addEventListener("keyup", keyUp);
   window.addEventListener("blur", clearKeys);
   window.addEventListener("resize", resize);
+  const history=resourceHistory(scene,
+    ()=>ridingAgent()??walk?.physics.playerPosition()??camera.position,
+    ()=>({appearances:pedestrianCharacters?.loadedAppearances??0,evictions:pedestrianCharacters?.evictedAppearances??0}));
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
-    if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;diagnostics?.onRenderPause?.();}
+    if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;history.pause();diagnostics?.onRenderPause?.();}
     if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
   };
   document.addEventListener("visibilitychange",soundVisibility);
@@ -989,6 +993,7 @@ export async function createNorthHeightsCity8(
     const finished=performance.now();
     if(playableDrawn)gpuGate?.submitted();
     if(wasPlayable){
+      history.frame(finished);
       if(adaptive?.observe(finished))scalePending=true;
       diagnostics?.onRenderedFrame?.(finished,pendingLookAt===null?null:Math.max(0,finished-pendingLookAt));
       if(perf&&perfInstrumentation)
@@ -1196,7 +1201,7 @@ export async function createNorthHeightsCity8(
       if(graphicsChanged)applyGraphics();
     },
     setPaused(value){
-      paused=value;if(value){perf?.pause();diagnostics?.onRenderPause?.();}
+      paused=value;if(value){perf?.pause();history.pause();diagnostics?.onRenderPause?.();}
       vehicleAudio.setPaused(value);
       if(value){
         reeseAiming=false;
@@ -1317,6 +1322,7 @@ export async function createNorthHeightsCity8(
     dispose() {
       if (closed) return;
       closed = true;
+      history.dispose();
       engine.stopRenderLoop();gpuGate?.reset();smoothing?.dispose(camera);smoothing=null;
       canvas.removeEventListener("pointerdown", pointerDown);
       canvas.removeEventListener("pointermove", pointerMove);
