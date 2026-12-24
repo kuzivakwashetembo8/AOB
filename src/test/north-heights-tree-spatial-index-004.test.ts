@@ -15,6 +15,14 @@ describe("NH-012 Stage 3 deterministic tree spatial index",()=>{
     const indices=resident.resident.flatMap(cell=>cell.indices).sort((a,b)=>a-b);
     expect(indices).toEqual(Array.from({length:placements.length},(_,i)=>i));
   });
+  it("refreshes the tree window when visibility changes while stationary",()=>{
+    const index=new NorthHeightsTreeSpatialIndex004(placements,32);
+    const point={x:0,z:0};
+    const near=index.update(point,40,56,0);
+    expect(index.update(point,300,320,0).residentInstances).toBe(placements.length);
+    expect(index.update(point,40,56,0).residentInstances).toBeLessThan(placements.length);
+    expect(near.residentInstances).toBeGreaterThan(0);
+  });
   it("queries nearby cells and keeps residency bounded to the player radius",()=>{
     const index=new NorthHeightsTreeSpatialIndex004(placements,32);
     const first=index.update({x:0,z:0},40,56,0);

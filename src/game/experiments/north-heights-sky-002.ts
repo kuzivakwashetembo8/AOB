@@ -173,7 +173,7 @@ export function createNorthHeightsSky(
   };
   const observer=scene.onBeforeRenderObservable.add(update);
   setTime("dusk");
-  return {setTime,setMinuteOfDay,dispose(){
+  return {horizonColor:skyMaterial.emissiveColor,setTime,setMinuteOfDay,dispose(){
     scene.onBeforeRenderObservable.remove(observer);
     starMesh.dispose();sky.dispose();
     starMaterial.diffuseTexture=null;starMaterial.emissiveTexture=null;starMaterial.opacityTexture=null;
