@@ -37,6 +37,7 @@ export class NorthHeightsTreeSpatialIndex004 {
   readonly totalPlacements:number;
   private readonly cells=new Map<string,NorthHeightsTreeCell004>();
   private readonly residentKeys=new Set<string>();
+  private lastRadius=NaN;
   private lastX=NaN;
   private lastZ=NaN;
   private lastCellX=NaN;
@@ -70,8 +71,9 @@ export class NorthHeightsTreeSpatialIndex004 {
       throw new Error("Invalid tree residency radii");
     const cellX=Math.floor(center.x/this.cellSize),cellZ=Math.floor(center.z/this.cellSize);
     const moved=Math.hypot(center.x-this.lastX,center.z-this.lastZ);
-    if(finite(this.lastX)&&cellX===this.lastCellX&&cellZ===this.lastCellZ&&moved<=8)
+    if(enterRadius===this.lastRadius&&finite(this.lastX)&&cellX===this.lastCellX&&cellZ===this.lastCellZ&&moved<=8)
       return this.snapshot(false,0,[],[]);
+    this.lastRadius=enterRadius;
     const dx=finite(this.lastX)?center.x-this.lastX:0;
     const dz=finite(this.lastZ)?center.z-this.lastZ:0;
     const length=Math.hypot(dx,dz);

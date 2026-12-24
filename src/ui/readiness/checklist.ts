@@ -63,10 +63,10 @@ export const tasks: Check[] = [
 ];
 export const shipped: Check[] = [
   {
-    title: "Limit building distance",
-    summary: "Keep nearby buildings detailed and leave the horizon open beyond them.",
-    criteria: "Move the visible blocks with the player. Test Near, Extended and Far without changing the street map, collisions or nearby geometry.",
-    evidence: "Web preview · At the starting point, Near removes 46,548 distant triangles and retains all 31,704 nearby building triangles. The three distances were tested in the pause menu.",
+    title: "Share one visibility distance across the city",
+    summary: "Keep nearby detail as streets, buildings, greenery and traffic fade into the sky together.",
+    criteria: "Follow the player and match the current sky at all three distances. Keep the map and collisions intact.",
+    evidence: "Web preview · Changing World visibility while stationary moved the horizon across the intersection at Near (60 m), Extended (124 m) and Far (188 m).",
   },
   {
     title: "Simplify distant traffic",

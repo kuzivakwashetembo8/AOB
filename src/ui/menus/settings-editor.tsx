@@ -152,8 +152,8 @@ export function SettingsEditor({
             {category === "Graphics" && (
               <>
                 {select("quality", "Quality preset", ["Low", "Medium", "High", "Ultra"])}
-                {select("buildingRange", "Building distance", buildingRanges,
-                  "North Heights · Near 3×3, Extended 5×5, Far 7×7 blocks. Longer views draw more full-detail buildings.")}
+                {select("buildingRange", "World visibility", buildingRanges,
+                  "North Heights · Near 60 m, Extended 124 m, Far 188 m. Longer views may reduce frame rate.")}
                 {select("renderClarity", "3D render clarity", ["Auto", "Balanced", "Sharper", "Native", "Custom"])}
                 <label className="setting-row" htmlFor="physical-resolution-slider">
                   <span>
