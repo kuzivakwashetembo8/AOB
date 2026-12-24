@@ -31,7 +31,9 @@ import {useInputMode} from "@/game/input/use-input-mode";
 import {BootstrapOverlay} from "@/ui/menus/bootstrap";
 import {initialStartupChecklist} from "@/game/core/loading-checklist";
 import {RealLoadingLedger} from "@/lib/real-loading-ledger";
-import {startPerformanceTelemetry,trafficVisualCohort,performanceExperiment,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
+import {Capacitor} from "@capacitor/core";
+import {northHeightsProfile} from "@/game/performance/north-heights-profile";
+import {startPerformanceTelemetry,type PerformanceTelemetry} from "@/game/performance/performance-telemetry";
 import {startWorldOpt001BrowserSession,type WorldOpt001BrowserSession} from "@/game/performance/world-opt-001-browser";
 import type {WorldOpt001Snapshot} from "@/game/performance/world-opt-001-collector";
 
@@ -204,7 +206,7 @@ function NorthHeightsPreview(){
   },[ready]);
   useEffect(()=>{
     const session=startWorldOpt001BrowserSession({
-      search:window.location.search,scenario:"north-heights-preview",actualRenderFrames:true,
+      search:Capacitor.isNativePlatform()?"?worldPerf=1":window.location.search,scenario:"north-heights-preview",actualRenderFrames:true,
       metrics:()=>{
         const population=controller.current?.getTrafficPopulation?.();
         return {
@@ -265,7 +267,7 @@ function NorthHeightsPreview(){
       const ledger=loader.current!;
       ledger.startBrowserObservers();
       ledger.start("nh:bootstrap","North Heights world startup","stage");
-      telemetry=startPerformanceTelemetry(ledger,()=>controller.current?.getPerformanceSample?.()??null,
+      telemetry=Capacitor.isNativePlatform()?null:startPerformanceTelemetry(ledger,()=>controller.current?.getPerformanceSample?.()??null,
         ()=>controller.current?.stopPerformanceSampling?.());
       let currentStage:string|null=null,sequence=0;
       try{
@@ -329,14 +331,7 @@ function NorthHeightsPreview(){
            lift=>{if(!closed)setBuildingLift(lift);},
            active=>{if(!closed)setMachineView(active);},
            {ledger,runtime:telemetry?.runtimeEnabled??false,detailed:telemetry?.detailedEnabled??false,
-            trafficVisualsEnabled:trafficVisualCohort(window.location.search)==="on",
-            residentUpperFloors:["p1","p2"].includes(performanceExperiment(window.location.search)??""),
-             streamBuildings:performanceExperiment(window.location.search)==="p2",
-             fleetDrawBatches:new URLSearchParams(window.location.search).get("fleetBatches")!=="off",
-             trafficShells:new URLSearchParams(window.location.search).get("trafficShells")==="on",
-             mobileBudget:new URLSearchParams(window.location.search).get("mobileBudget")==="on",
-             gpuQueue:new URLSearchParams(window.location.search).get("gpuQueue")!=="off",
-             adaptiveScale:new URLSearchParams(window.location.search).get("adaptiveScale")==="on",
+             ...northHeightsProfile(window.location.search,Capacitor.isNativePlatform()),
              onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
              onRenderPause:()=>perfSession.current?.pause()});
         if(closed)instance.dispose();
