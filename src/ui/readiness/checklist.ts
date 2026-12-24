@@ -1,0 +1,116 @@
+// Update evidence alongside each implementation. Keep the last measured Android
+// build here until its replacement is tested. Never substitute a packing estimate.
+export type AndroidReport = {
+  revision: string;
+  bytes: number;
+  minutes: number | null;
+  smooth: boolean;
+  crashed: boolean;
+  qualityVerified: boolean;
+  offlineVerified: boolean;
+};
+export const report: AndroidReport = {
+  revision: "e3bc024",
+  bytes: 250639399,
+  minutes: null,
+  smooth: false,
+  crashed: true,
+  qualityVerified: false,
+  offlineVerified: false,
+};
+
+export type Check = {
+  title: string;
+  summary: string;
+  criteria: string;
+  evidence?: string | undefined;
+};
+export const tasks: Check[] = [
+  {
+    title: "Track resource lifetimes",
+    summary: "Find what builds up as you move between blocks.",
+    criteria:
+      "Record frame times, memory, live textures and released meshes on repeated trips through the same intersection. Save the last samples before a crash.",
+  },
+  {
+    title: "Share GPU textures",
+    summary: "Let characters reuse compatible textures in graphics memory.",
+    criteria:
+      "Measure actual GPU allocations before and after sharing. Check that leaving a block releases unused textures without breaking characters still in view.",
+  },
+  {
+    title: "Store identical textures once",
+    summary: "Remove repeated images from character and vehicle files.",
+    criteria:
+      "Ship a shared image library in the APK. Verify every original image by hash and load all affected models offline. The packing experiment alone does not qualify.",
+  },
+  {
+    title: "Separate production assets",
+    summary: "Keep development models and unused artwork out of the export.",
+    criteria:
+      "Trace asset dependencies, package only required files and verify every playable route offline, including the vehicle gallery and distant traffic.",
+  },
+];
+export const shipped: Check[] = [
+  {
+    title: "Simplify distant traffic",
+    summary: "Use lightweight vehicles at distance and detailed models up close.",
+    criteria: "Load both representations for all eight models in North Heights.",
+    evidence: "Build e3bc024 loaded all eight model pairs in the packaged game.",
+  },
+  {
+    title: "Reuse traffic models",
+    summary: "Reuse matching vehicles as traffic moves between blocks.",
+    criteria: "Keep model and paint consistent across handoffs and release retired vehicles.",
+    evidence: "The fleet handoff regression test passed for e3bc024 with generated vehicle data.",
+  },
+  {
+    title: "Restore resolution controls",
+    summary: "Keep render resolution under player control.",
+    criteria:
+      "Changing the resolution must resize the render buffer while preserving the interface.",
+    evidence:
+      "In a packaged browser test of e3bc024, 50% changed the buffer from 854 × 480 to 427 × 240.",
+  },
+];
+export const limit = 200_000_000;
+export const duration = 30;
+export function acceptance(r: AndroidReport): Check[] {
+  return [
+    {
+      title: "Sustain smooth Android gameplay",
+      summary: "Play for 30 minutes with traffic and pedestrians enabled.",
+      criteria:
+        "Repeat a route on a physical phone. Compare frame times at the start and finish. Require no crashes, visible stalls or progressive slowdown.",
+      evidence:
+        (r.minutes ?? 0) >= duration && r.smooth && !r.crashed
+          ? `Build ${r.revision} passed a ${r.minutes}-minute Android session.`
+          : undefined,
+    },
+    {
+      title: "Preserve visual quality",
+      summary: "Compare the same scenes at the same display settings.",
+      criteria:
+        "Check matched views of vehicles, faces, road markings and distant buildings against the approved baseline. Keep traffic density, detail and resolution intact.",
+      evidence: r.qualityVerified ? `Visual comparison passed on ${r.revision}.` : undefined,
+    },
+    {
+      title: "Export below 200 MB",
+      summary: "Measure the complete installable Android APK.",
+      criteria:
+        "Verify the signed APK is smaller than 200,000,000 bytes and launches offline. Exclude ZIP estimates and partial packages.",
+      evidence:
+        Number.isSafeInteger(r.bytes) && r.bytes > 0 && r.bytes < limit && r.offlineVerified
+          ? `Verified ${r.bytes.toLocaleString("en-US")} bytes on ${r.revision}.`
+          : undefined,
+    },
+  ];
+}
+export function progress(items: Check[]) {
+  const done = items.filter((item) => item.evidence?.trim()).length;
+  return {
+    done,
+    total: items.length,
+    percent: items.length ? Math.floor((done * 100) / items.length) : 0,
+  };
+}

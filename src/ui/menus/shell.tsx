@@ -57,6 +57,7 @@ export function ShellHeader() {
         <Link to="/settings" className="nav-link">
           SETTINGS
         </Link>
+        <Link to="/prod-readiness" className="nav-link">READINESS</Link>
         <span className="build-tag">
           <span className="status-dot" /> DEVELOPMENT BUILD
         </span>

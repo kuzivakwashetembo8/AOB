@@ -10,44 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as GameRouteImport } from './routes/game'
-import { Route as FirstLightComparisonRouteImport } from './routes/first-light-comparison'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SettingsAnalyticsRouteImport } from './routes/settings.analytics'
-import { Route as VehiclesRouteImport } from './routes/vehicles'
 import { Route as CarsRouteImport } from './routes/cars'
+import { Route as FirstLightComparisonRouteImport } from './routes/first-light-comparison'
+import { Route as GameRouteImport } from './routes/game'
 import { Route as GunsRouteImport } from './routes/guns'
-import { Route as WorldRouteImport } from './routes/world'
 import { Route as NorthHeightsPreviewRouteImport } from './routes/north-heights-preview'
+import { Route as ProdReadinessRouteImport } from './routes/prod-readiness'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as VehiclesRouteImport } from './routes/vehicles'
+import { Route as WorldRouteImport } from './routes/world'
+import { Route as SettingsAnalyticsRouteImport } from './routes/settings.analytics'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GameRoute = GameRouteImport.update({
-  id: '/game',
-  path: '/game',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FirstLightComparisonRoute = FirstLightComparisonRouteImport.update({
-  id: '/first-light-comparison',
-  path: '/first-light-comparison',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsAnalyticsRoute = SettingsAnalyticsRouteImport.update({
-  id: '/settings/analytics',
-  path: '/settings/analytics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const VehiclesRoute = VehiclesRouteImport.update({
-  id: '/vehicles',
-  path: '/vehicles',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CarsRoute = CarsRouteImport.update({
@@ -55,14 +31,19 @@ const CarsRoute = CarsRouteImport.update({
   path: '/cars',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FirstLightComparisonRoute = FirstLightComparisonRouteImport.update({
+  id: '/first-light-comparison',
+  path: '/first-light-comparison',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GameRoute = GameRouteImport.update({
+  id: '/game',
+  path: '/game',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GunsRoute = GunsRouteImport.update({
   id: '/guns',
   path: '/guns',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WorldRoute = WorldRouteImport.update({
-  id: '/world',
-  path: '/world',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NorthHeightsPreviewRoute = NorthHeightsPreviewRouteImport.update({
@@ -70,63 +51,125 @@ const NorthHeightsPreviewRoute = NorthHeightsPreviewRouteImport.update({
   path: '/north-heights-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProdReadinessRoute = ProdReadinessRouteImport.update({
+  id: '/prod-readiness',
+  path: '/prod-readiness',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VehiclesRoute = VehiclesRouteImport.update({
+  id: '/vehicles',
+  path: '/vehicles',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorldRoute = WorldRouteImport.update({
+  id: '/world',
+  path: '/world',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAnalyticsRoute = SettingsAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => SettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/game': typeof GameRoute
-  '/first-light-comparison': typeof FirstLightComparisonRoute
-  '/settings': typeof SettingsRoute
-  '/settings/analytics': typeof SettingsAnalyticsRoute
-  '/vehicles': typeof VehiclesRoute
   '/cars': typeof CarsRoute
+  '/first-light-comparison': typeof FirstLightComparisonRoute
+  '/game': typeof GameRoute
   '/guns': typeof GunsRoute
-  '/world': typeof WorldRoute
   '/north-heights-preview': typeof NorthHeightsPreviewRoute
+  '/prod-readiness': typeof ProdReadinessRoute
+  '/settings': typeof SettingsRouteWithChildren
+  '/vehicles': typeof VehiclesRoute
+  '/world': typeof WorldRoute
+  '/settings/analytics': typeof SettingsAnalyticsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/game': typeof GameRoute
-  '/first-light-comparison': typeof FirstLightComparisonRoute
-  '/settings': typeof SettingsRoute
-  '/settings/analytics': typeof SettingsAnalyticsRoute
-  '/vehicles': typeof VehiclesRoute
   '/cars': typeof CarsRoute
+  '/first-light-comparison': typeof FirstLightComparisonRoute
+  '/game': typeof GameRoute
   '/guns': typeof GunsRoute
-  '/world': typeof WorldRoute
   '/north-heights-preview': typeof NorthHeightsPreviewRoute
+  '/prod-readiness': typeof ProdReadinessRoute
+  '/settings': typeof SettingsRouteWithChildren
+  '/vehicles': typeof VehiclesRoute
+  '/world': typeof WorldRoute
+  '/settings/analytics': typeof SettingsAnalyticsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/game': typeof GameRoute
-  '/first-light-comparison': typeof FirstLightComparisonRoute
-  '/settings': typeof SettingsRoute
-  '/settings/analytics': typeof SettingsAnalyticsRoute
-  '/vehicles': typeof VehiclesRoute
   '/cars': typeof CarsRoute
+  '/first-light-comparison': typeof FirstLightComparisonRoute
+  '/game': typeof GameRoute
   '/guns': typeof GunsRoute
-  '/world': typeof WorldRoute
   '/north-heights-preview': typeof NorthHeightsPreviewRoute
+  '/prod-readiness': typeof ProdReadinessRoute
+  '/settings': typeof SettingsRouteWithChildren
+  '/vehicles': typeof VehiclesRoute
+  '/world': typeof WorldRoute
+  '/settings/analytics': typeof SettingsAnalyticsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/game' | '/first-light-comparison' | '/settings' | '/settings/analytics' | '/vehicles' | '/cars' | '/guns' | '/world' | '/north-heights-preview'
+  fullPaths:
+    | '/'
+    | '/cars'
+    | '/first-light-comparison'
+    | '/game'
+    | '/guns'
+    | '/north-heights-preview'
+    | '/prod-readiness'
+    | '/settings'
+    | '/vehicles'
+    | '/world'
+    | '/settings/analytics'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/game' | '/first-light-comparison' | '/settings' | '/settings/analytics' | '/vehicles' | '/cars' | '/guns' | '/world' | '/north-heights-preview'
-  id: '__root__' | '/' | '/game' | '/first-light-comparison' | '/settings' | '/settings/analytics' | '/vehicles' | '/cars' | '/guns' | '/world' | '/north-heights-preview'
+  to:
+    | '/'
+    | '/cars'
+    | '/first-light-comparison'
+    | '/game'
+    | '/guns'
+    | '/north-heights-preview'
+    | '/prod-readiness'
+    | '/settings'
+    | '/vehicles'
+    | '/world'
+    | '/settings/analytics'
+  id:
+    | '__root__'
+    | '/'
+    | '/cars'
+    | '/first-light-comparison'
+    | '/game'
+    | '/guns'
+    | '/north-heights-preview'
+    | '/prod-readiness'
+    | '/settings'
+    | '/vehicles'
+    | '/world'
+    | '/settings/analytics'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  GameRoute: typeof GameRoute
-  FirstLightComparisonRoute: typeof FirstLightComparisonRoute
-  SettingsRoute: typeof SettingsRoute
-  SettingsAnalyticsRoute: typeof SettingsAnalyticsRoute
-  VehiclesRoute: typeof VehiclesRoute
   CarsRoute: typeof CarsRoute
+  FirstLightComparisonRoute: typeof FirstLightComparisonRoute
+  GameRoute: typeof GameRoute
   GunsRoute: typeof GunsRoute
-  WorldRoute: typeof WorldRoute
   NorthHeightsPreviewRoute: typeof NorthHeightsPreviewRoute
+  ProdReadinessRoute: typeof ProdReadinessRoute
+  SettingsRoute: typeof SettingsRouteWithChildren
+  VehiclesRoute: typeof VehiclesRoute
+  WorldRoute: typeof WorldRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -138,11 +181,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/game': {
-      id: '/game'
-      path: '/game'
-      fullPath: '/game'
-      preLoaderRoute: typeof GameRouteImport
+    '/cars': {
+      id: '/cars'
+      path: '/cars'
+      fullPath: '/cars'
+      preLoaderRoute: typeof CarsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/first-light-comparison': {
@@ -152,32 +195,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FirstLightComparisonRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings/analytics': {
-      id: '/settings/analytics'
-      path: '/settings/analytics'
-      fullPath: '/settings/analytics'
-      preLoaderRoute: typeof SettingsAnalyticsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/vehicles': {
-      id: '/vehicles'
-      path: '/vehicles'
-      fullPath: '/vehicles'
-      preLoaderRoute: typeof VehiclesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/cars': {
-      id: '/cars'
-      path: '/cars'
-      fullPath: '/cars'
-      preLoaderRoute: typeof CarsRouteImport
+    '/game': {
+      id: '/game'
+      path: '/game'
+      fullPath: '/game'
+      preLoaderRoute: typeof GameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/guns': {
@@ -187,13 +209,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GunsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/world': {
-      id: '/world'
-      path: '/world'
-      fullPath: '/world'
-      preLoaderRoute: typeof WorldRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/north-heights-preview': {
       id: '/north-heights-preview'
       path: '/north-heights-preview'
@@ -201,20 +216,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NorthHeightsPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/prod-readiness': {
+      id: '/prod-readiness'
+      path: '/prod-readiness'
+      fullPath: '/prod-readiness'
+      preLoaderRoute: typeof ProdReadinessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vehicles': {
+      id: '/vehicles'
+      path: '/vehicles'
+      fullPath: '/vehicles'
+      preLoaderRoute: typeof VehiclesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/world': {
+      id: '/world'
+      path: '/world'
+      fullPath: '/world'
+      preLoaderRoute: typeof WorldRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/analytics': {
+      id: '/settings/analytics'
+      path: '/analytics'
+      fullPath: '/settings/analytics'
+      preLoaderRoute: typeof SettingsAnalyticsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
   }
 }
 
+interface SettingsRouteChildren {
+  SettingsAnalyticsRoute: typeof SettingsAnalyticsRoute
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAnalyticsRoute: SettingsAnalyticsRoute,
+}
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  GameRoute: GameRoute,
-  FirstLightComparisonRoute: FirstLightComparisonRoute,
-  SettingsRoute: SettingsRoute,
-  SettingsAnalyticsRoute: SettingsAnalyticsRoute,
-  VehiclesRoute: VehiclesRoute,
   CarsRoute: CarsRoute,
+  FirstLightComparisonRoute: FirstLightComparisonRoute,
+  GameRoute: GameRoute,
   GunsRoute: GunsRoute,
-  WorldRoute: WorldRoute,
   NorthHeightsPreviewRoute: NorthHeightsPreviewRoute,
+  ProdReadinessRoute: ProdReadinessRoute,
+  SettingsRoute: SettingsRouteWithChildren,
+  VehiclesRoute: VehiclesRoute,
+  WorldRoute: WorldRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
