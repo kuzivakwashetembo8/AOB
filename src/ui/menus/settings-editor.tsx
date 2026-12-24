@@ -1,3 +1,4 @@
+import { buildingRanges } from "@/game/renderer/building-range";
 import { useEffect, useState } from "react";
 import { Check, RotateCcw, Monitor, Volume2, Gamepad2, Eye, PanelsTopLeft, Smartphone, Activity, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -100,9 +101,9 @@ export function SettingsEditor({
   );
   // Radix renders a real custom menu in the application surface on both
   // Android and desktop; never delegate control selection to the OS picker.
-  const select = (key: keyof Settings, label: string, options: string[]) => (
+  const select = (key: keyof Settings, label: string, options: readonly string[], hint?: string) => (
     <div className="setting-row" key={key}>
-      <span id={`setting-${key}`}>{label}</span>
+      <span><span id={`setting-${key}`}>{label}</span>{hint && <small>{hint}</small>}</span>
       <Select
         value={String(settings[key])}
         onValueChange={(value) => {
@@ -151,6 +152,8 @@ export function SettingsEditor({
             {category === "Graphics" && (
               <>
                 {select("quality", "Quality preset", ["Low", "Medium", "High", "Ultra"])}
+                {select("buildingRange", "World visibility", buildingRanges,
+                  "North Heights · Near 60 m, Extended 124 m, Far 188 m. Longer views may reduce frame rate.")}
                 {select("renderClarity", "3D render clarity", ["Auto", "Balanced", "Sharper", "Native", "Custom"])}
                 <label className="setting-row" htmlFor="physical-resolution-slider">
                   <span>

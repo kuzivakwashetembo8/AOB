@@ -1,3 +1,6 @@
+import {createWorldHorizon} from "../renderer/world-horizon";
+import {buildingRadius} from "../renderer/building-range";
+import {resourceHistory} from "../performance/resource-history";
 import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
 /**
  * GTD-NH-REBUILD-001 — isolated, non-production, procedural North Heights.
@@ -173,6 +176,7 @@ export async function createNorthHeightsCity8(
   const sun = new DirectionalLight("nh001-daylight", new Vector3(-0.6, -1, 0.4), scene);
   sun.intensity = 1.20;
   const sky = createNorthHeightsSky(scene,sun,hemi,mobile);
+  const horizon=diagnostics?.streamBuildings?createWorldHorizon(scene,sky.horizonColor,FINCH_START_005.spawn):null;
   const clouds = createNorthHeightsClouds011(scene,mobile);
   const precipitation=createNorthHeightsPrecipitation022(scene,mobile);
   const seedBytes=new Uint32Array(1);
@@ -536,9 +540,12 @@ export async function createNorthHeightsCity8(
   window.addEventListener("keyup", keyUp);
   window.addEventListener("blur", clearKeys);
   window.addEventListener("resize", resize);
+  const history=resourceHistory(scene,
+    ()=>ridingAgent()??walk?.physics.playerPosition()??camera.position,
+    ()=>({appearances:pedestrianCharacters?.loadedAppearances??0,evictions:pedestrianCharacters?.evictedAppearances??0}));
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
-    if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;diagnostics?.onRenderPause?.();}
+    if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;history.pause();diagnostics?.onRenderPause?.();}
     if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
   };
   document.addEventListener("visibilitychange",soundVisibility);
@@ -833,7 +840,9 @@ export async function createNorthHeightsCity8(
     // physics still follows the unchanged player and occupied vehicle.
     if(playableDrawn&&buildingGeometry?.buildingStream&&walk){
       const center=machineView?camera.position:ridingAgent()??walk.physics.playerPosition();
-      buildingGeometry.buildingStream.update(center,!mobileBudget||(dragPointer===null&&pendingLookAt===null));
+      horizon?.update(center,settings.buildingRange);
+      buildingGeometry.buildingStream.update(center,!mobileBudget||(dragPointer===null&&pendingLookAt===null),
+        buildingRadius(settings.buildingRange));
     }
     locationTick+=dt;
     if(locationTick>=.33){
@@ -918,7 +927,9 @@ export async function createNorthHeightsCity8(
     const lampCenter=machineView?camera.position:treePlayer??(walk?walk.physics.playerPosition():camera.position);
     lampHandle?.update(new Vector3(lampCenter.x,lampCenter.y,lampCenter.z),dt);
     // Tree residency follows the authoritative player, not the orbit camera.
-    if(treePlayer){
+    if(machineView){
+      treeHandle?.update(camera.position,dt);
+    }else if(treePlayer){
       treeHandle?.update(new Vector3(treePlayer.x,treePlayer.y,treePlayer.z),dt);
     }else{
       const treeCenter=mode==="walk"&&walk?walk.physics.playerPosition():camera.position;
@@ -989,6 +1000,7 @@ export async function createNorthHeightsCity8(
     const finished=performance.now();
     if(playableDrawn)gpuGate?.submitted();
     if(wasPlayable){
+      history.frame(finished);
       if(adaptive?.observe(finished))scalePending=true;
       diagnostics?.onRenderedFrame?.(finished,pendingLookAt===null?null:Math.max(0,finished-pendingLookAt));
       if(perf&&perfInstrumentation)
@@ -1196,7 +1208,7 @@ export async function createNorthHeightsCity8(
       if(graphicsChanged)applyGraphics();
     },
     setPaused(value){
-      paused=value;if(value){perf?.pause();diagnostics?.onRenderPause?.();}
+      paused=value;if(value){perf?.pause();history.pause();diagnostics?.onRenderPause?.();}
       vehicleAudio.setPaused(value);
       if(value){
         reeseAiming=false;
@@ -1317,6 +1329,7 @@ export async function createNorthHeightsCity8(
     dispose() {
       if (closed) return;
       closed = true;
+      history.dispose();
       engine.stopRenderLoop();gpuGate?.reset();smoothing?.dispose(camera);smoothing=null;
       canvas.removeEventListener("pointerdown", pointerDown);
       canvas.removeEventListener("pointermove", pointerMove);
@@ -1375,7 +1388,7 @@ export async function createNorthHeightsCity8(
     status("North Heights roads joined · loading original owner-committed tree GLB");
     let treeCount=0, treeInstances=0, treeError="";
     try {
-      const realized=await placeNorthHeightsTrees004(scene,world.treeLocations,mobile);
+      const realized=await placeNorthHeightsTrees004(scene,world.treeLocations,mobile,horizon?.instanceRadius);
       if(closed){ realized.dispose(); return controller; }
       treeHandle=realized;
       treeCount=realized.trees;
@@ -1563,11 +1576,12 @@ export async function createNorthHeightsCity8(
     yaw=initialYaw;pitch=initialPitch;
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
-    buildingGeometry?.buildingStream?.update(spawn,false);
+    horizon?.update(spawn,settings.buildingRange);
+    buildingGeometry?.buildingStream?.update(spawn,false,buildingRadius(settings.buildingRange));
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
     const loadLamps=async()=>{
-      return loadNorthHeightsStreetLamps012(scene,northHeightsGround,mobile,world.treeLocations)
+      return loadNorthHeightsStreetLamps012(scene,northHeightsGround,mobile,world.treeLocations,horizon?.instanceRadius)
         .then(renderer=>{
           if(closed){renderer.dispose();return;}
           lampHandle=renderer;

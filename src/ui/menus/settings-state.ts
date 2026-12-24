@@ -1,3 +1,4 @@
+import { normalizeBuildingRange, type BuildingRange } from "@/game/renderer/building-range";
 import { useEffect, useState } from "react";
 import { normalizeRenderClarity, normalizeRenderScalePercent, type RenderClarityMode } from "@/game/renderer/render-clarity";
 /** One third-person on-foot/flight camera radius shared by all GTD districts. */
@@ -21,6 +22,7 @@ export type Settings = {
   footIKPredictionMs: number;
   drivingTouchLayout: DrivingTouchLayout;
   quality: string;
+  buildingRange: BuildingRange;
   renderClarity: RenderClarityMode;
   renderScalePercent: number;
   fps: string;
@@ -61,6 +63,7 @@ export const defaults: Settings = {
   footIKPredictionMs: 220,
   drivingTouchLayout: "drag",
   quality: "High",
+  buildingRange: "Near",
   renderClarity: "Auto",
   renderScalePercent: 100,
   fps: "60",
@@ -128,6 +131,7 @@ export function useSettings(active = true) {
           drivingTouchLayout: normalizeDrivingTouchLayout(stored.drivingTouchLayout),
           thirdPersonCameraDistanceMeters: normalizeThirdPersonCameraDistance(stored.thirdPersonCameraDistanceMeters),
           firstPersonShooting: stored.firstPersonShooting === true,
+          buildingRange: normalizeBuildingRange(stored.buildingRange),
           renderClarity: normalizeRenderClarity(stored.renderClarity),
           renderScalePercent: normalizeRenderScalePercent(stored.renderScalePercent),
         });

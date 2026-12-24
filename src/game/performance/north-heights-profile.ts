@@ -8,7 +8,7 @@ export function northHeightsProfile(
   native: boolean,
   environment = __GTD_RELEASE_ENV__,
 ) {
-  if (native || environment === "production")
+  if (native || environment === "production" || (environment === "preview" && !search))
     return {
       trafficVisualsEnabled: true,
       residentUpperFloors: true,
@@ -24,7 +24,8 @@ export function northHeightsProfile(
   return {
     trafficVisualsEnabled: trafficVisualCohort(search, environment) === "on",
     residentUpperFloors: experiment === "p1" || experiment === "p2",
-    streamBuildings: experiment === "p2",
+    // Only explicit comparison runs use the old district-wide draw path.
+    streamBuildings: experiment === null || experiment === "p2",
     fleetDrawBatches: params.get("fleetBatches") !== "off",
     trafficShells: params.get("trafficShells") === "on",
     mobileBudget: params.get("mobileBudget") === "on",
