@@ -48,7 +48,7 @@ const stats = [
     icon: Eye,
     title: "Visual quality",
     value: "Keep detail",
-    note: report.qualityVerified ? "Verified" : "Comparison pending",
+    note: report.qualityVerified ? "Browser comparison passed" : "Comparison pending",
   },
   {
     icon: Package,
@@ -167,7 +167,7 @@ function Readiness() {
         </ol>
         {!visible.length && <p role="status">No checks in this view.</p>}
         <footer>
-          <span>Last tested Android build · {report.revision}</span>
+          <span>Measured Android build · {report.revision}</span>
           <span>Progress reflects verified changes in the project.</span>
         </footer>
       </div>
