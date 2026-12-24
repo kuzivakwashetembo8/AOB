@@ -1,3 +1,4 @@
+import {buildTrafficShell} from "./nh-traffic-shell.mjs";
 /** PERF-004: build-only, source-derived mobile traffic geometry.
  * Source files, scene hierarchy, material names and authored wheel transforms stay intact.
  * No runtime decimation or source mutation. Transparent glass avoids refraction RTT
@@ -86,7 +87,8 @@ for(const [id,file] of models){
  if(verified.getRoot().listExtensionsUsed().some(x=>x.extensionName==="KHR_materials_transmission"))
   throw Error("Mobile refraction pass still enabled: "+id);
  await writeFile(out+"/"+id+".glb",output);
- const row={id,source:file,sourceHash:sha(bytes),outputHash:sha(output),sourceTriangles:before,triangles:roundCount,sourceBytes:bytes.length,bytes:output.length,simplifiedPrimitives:simplified,glass};
+ const shell=await buildTrafficShell(verified,id,out);
+ const row={id,shell,source:file,sourceHash:sha(bytes),outputHash:sha(output),sourceTriangles:before,triangles:roundCount,sourceBytes:bytes.length,bytes:output.length,simplifiedPrimitives:simplified,glass};
  rows.push(row);console.log("[NH-MOBILE-FLEET]",JSON.stringify(row));
 }
 if(rows.reduce((n,r)=>n+r.triangles,0)>=rows.reduce((n,r)=>n+r.sourceTriangles,0)*.5)

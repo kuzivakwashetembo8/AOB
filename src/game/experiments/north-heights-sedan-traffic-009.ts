@@ -242,13 +242,13 @@ export function createNorthHeightsSedanTraffic009(
           truck.anchor.position.set(a.x,pose.y,a.z);
           truck.anchor.rotationQuaternion=pose.rotation;
         }
-        truck.setWheelPose(spin,steer);
+        const far=truck.setDistance?.(camera?Vector3.Distance(camera.position,truck.anchor.position):Infinity,pinnedAgent);
+        if(!far)truck.setWheelPose(spin,steer);
         // AB diagnostic: keep source admission and pose updates identical;
         // only suppress mesh submission in the hidden-visuals cohort.
         truck.anchor.setEnabled(trafficVisualsEnabled);
-        // No substitute Sedan or box LOD: the approved GLB is displayed
-        // whenever this agent is resident and inside the view.
-        sourceGLBs++;lastCounts.full++;
+        if(far)lastCounts.distant++;
+        else {sourceGLBs++;lastCounts.full++;}
         continue;
       }
       const world=Matrix.Compose(Vector3.One(),pose.rotation,new Vector3(a.x,pose.y,a.z));

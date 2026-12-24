@@ -130,7 +130,7 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
-  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean;fleetDrawBatches?:boolean;mobileBudget?:boolean;gpuQueue?:boolean;adaptiveScale?:boolean;onRenderedFrame?:(at:number,lookLatencyMs:number|null)=>void;onRenderPause?:()=>void},
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean;fleetDrawBatches?:boolean;mobileBudget?:boolean;trafficShells?:boolean;gpuQueue?:boolean;adaptiveScale?:boolean;onRenderedFrame?:(at:number,lookLatencyMs:number|null)=>void;onRenderPause?:()=>void},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
@@ -1081,6 +1081,7 @@ export async function createNorthHeightsCity8(
   const controller: NorthHeightsInspection = {
     getTrafficPopulation:()=>({vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0}),
     getRenderBudgetMetrics:()=>({
+      "game.distantCars":trafficRenderStats.distant,"game.detailedCars":trafficRenderStats.full,
       "game.mobileBudget":mobileBudget?1:0,"game.fleetBatches":diagnostics?.fleetDrawBatches!==false?1:0,
       "game.gpuGate":gpuGate?.enabled?1:0,"game.gpuSkippedRefreshes":gpuGate?.skipped??0,
       "game.adaptiveScale":adaptive?1:0,"game.renderScale":engine.getHardwareScalingLevel(),
@@ -1459,7 +1460,7 @@ export async function createNorthHeightsCity8(
       // Load the eight final ambient sources exactly once per district.
       // The intentionally disabled legacy mission keeps its original renderer.
       status("Loading final North Heights traffic fleet");
-      const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger,mobileBudget):undefined;
+      const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger,mobileBudget,diagnostics?.trafficShells):undefined;
       if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
       traffic3D=fleetSources
         ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled,diagnostics?.fleetDrawBatches!==false)

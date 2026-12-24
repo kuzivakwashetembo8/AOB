@@ -1,3 +1,4 @@
+import {createTrafficShell,useTrafficShell} from "./traffic-shell";
 /** Direct source GLB fleet: shared geometry and paint-only material variants. */
 import {
  AssetContainer,Color3,DynamicTexture,Matrix,PBRMaterial,Quaternion,Scene,Texture,
@@ -51,20 +52,21 @@ export async function loadFleetGlb(scene:Scene,model:FleetVehicle,audit?:RealLoa
 }
 
 export type FleetSources=Map<string,AssetContainer>;
+const shellData=new WeakMap<AssetContainer,ArrayBuffer>();
 const paintVariants=new WeakMap<AssetContainer,Map<string,PBRMaterial>>();
 const rigidBatches=new WeakMap<AssetContainer,FleetBatchCache>();
 export function disposeFleetSource(source:AssetContainer){
  for(const material of paintVariants.get(source)?.values()??[])material.dispose(false,false);
- paintVariants.delete(source);
+ paintVariants.delete(source);shellData.delete(source);
  for(const template of rigidBatches.get(source)?.values()??[])template.dispose(false,false);
  rigidBatches.delete(source);source.dispose();
 }
 /** The production/gallery path always reads the exact authored assets.
  * Explicit mobile-budget previews read source-derived variants from prebuild. */
-export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger,mobileBudget=false):Promise<FleetSources>{
+export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger,mobileBudget=false,trafficShells=false):Promise<FleetSources>{
  const sources:FleetSources=new Map();
  try{
-  const variants=new Map<string,{sourceHash:string;bytes:number}>();
+  const variants=new Map<string,{sourceHash:string;bytes:number;shell?:{file:string}}>();
   if(mobileBudget){
    const response=await fetch("/GLBs/PerformanceFleet/manifest.json");
    if(!response.ok)throw Error("Mobile fleet manifest unavailable");
@@ -85,6 +87,13 @@ export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger,mobi
    const source=await loadFleetGlb(scene,selected,audit);
    if(scene.isDisposed){source.dispose();throw Error("Fleet scene disposed");}
    sources.set(model.id,source);
+   if(trafficShells&&variant?.shell){
+    try{
+     const response=await fetch("/GLBs/PerformanceFleet/"+variant.shell.file);
+     if(!response.ok)throw Error("Traffic mesh "+response.status);
+     shellData.set(source,await response.arrayBuffer());
+    }catch(error){console.warn("Keeping detailed car",model.id,error);}
+   }
   }
   return sources;
  }catch(error){for(const source of sources.values())disposeFleetSource(source);throw error;}
@@ -92,6 +101,7 @@ export async function loadFleetSources(scene:Scene,audit?:RealLoadingLedger,mobi
 export type CybertruckView={
  anchor:TransformNode;
  wheelbase:number;track:number;radius:number;
+ setDistance?:(distance:number,pinned:boolean)=>boolean;
  setWheelPose:(spin:number,steer:number)=>void;
  dispose:()=>void;
 };
@@ -176,9 +186,25 @@ export function instantiateFleetVehicle(
    const result=batchFleetRigidLeaves(scene,name,fitted.meshes,roots,cache);
    if(firstBatch)console.info("[FLEET-RIGID-BATCH]",model.id,result);
   }
+  const data=shellData.get(source),root=entries.rootNodes[0];
+  let shell:ReturnType<typeof createTrafficShell>|undefined,far=false;
+  if(data&&entries.rootNodes.length===1&&root instanceof TransformNode){
+   try{shell=createTrafficShell(data,paint,root);}
+   catch(error){console.warn("Detailed car fallback",model.id,error);}
+  }
   let disposed=false;
   let lastSpin=NaN,lastSteer=NaN;
   return {anchor,wheelbase:model.wheelbase,track:model.track,radius:model.radii[0]!,
+   setDistance(distance,pinned){
+    if(!shell||!root)return false;
+    const next=useTrafficShell(distance,far,pinned);
+    if(next!==far){
+     far=next;
+     root.setEnabled(!far);
+     shell.setEnabled(far);
+    }
+    return far;
+   },
    setWheelPose(spin,steer){
     if(spin===lastSpin&&steer===lastSteer)return;
     lastSpin=spin;lastSteer=steer;
@@ -200,7 +226,7 @@ export function instantiateFleetVehicle(
    },
    dispose(){
     if(disposed)return;disposed=true;
-    entries.dispose();anchor.dispose(false,false);
+    shell?.dispose(false,true);entries.dispose();anchor.dispose(false,false);
    },
   };
  }catch(error){entries.dispose();anchor.dispose(false,false);throw error;}

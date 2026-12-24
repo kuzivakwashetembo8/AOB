@@ -333,6 +333,7 @@ function NorthHeightsPreview(){
             residentUpperFloors:["p1","p2"].includes(performanceExperiment(window.location.search)??""),
              streamBuildings:performanceExperiment(window.location.search)==="p2",
              fleetDrawBatches:new URLSearchParams(window.location.search).get("fleetBatches")!=="off",
+             trafficShells:new URLSearchParams(window.location.search).get("trafficShells")==="on",
              mobileBudget:new URLSearchParams(window.location.search).get("mobileBudget")==="on",
              gpuQueue:new URLSearchParams(window.location.search).get("gpuQueue")!=="off",
              adaptiveScale:new URLSearchParams(window.location.search).get("adaptiveScale")!=="off",
