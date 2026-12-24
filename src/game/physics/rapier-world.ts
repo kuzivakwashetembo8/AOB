@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
+import type {PhysicsStepCause} from "@/game/performance/performance-window";
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -179,12 +180,12 @@ export class MeridianPhysics {
    * simulations; NH012 remains the only source of car position and velocity.
    * Use the same hull for pedestrians regardless of graphics LOD. */
   addSolidTrafficVehicle(pose:{x:number;y:number;z:number;heading:number},
-    length:number,width:number):{
+    length:number,width:number,height=1.6):{
     update:(next:{x:number;y:number;z:number;heading:number})=>void;
     dispose:()=>void;
   }{
     const yaw=(angle:number)=>({x:0,y:Math.sin(angle/2),z:0,w:Math.cos(angle/2)});
-    const chassisY=(p:typeof pose)=>p.y+.86;
+    const chassisY=(p:typeof pose)=>p.y+height/2+.06;
     const body=this.world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased()
         .setTranslation(pose.x,chassisY(pose),pose.z)
@@ -192,7 +193,7 @@ export class MeridianPhysics {
     );
     try{
       this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(width/2,.80,length/2).setFriction(.5),
+        RAPIER.ColliderDesc.cuboid(width/2,height/2,length/2).setFriction(.5),
         body,
       );
     }catch(error){
@@ -246,17 +247,36 @@ export class MeridianPhysics {
       body.setNextKinematicTranslation(position);
       changed=true;
     }
-    if(changed)this.world.step();
+    if(changed)this.stepObserved("pedestrian");
   }
   /** Make newly installed/moved kinematic car hulls visible to Rapier scene
    * queries before the next character-controller sweep. The broad phase is
    * committed once per traffic tick, not once per each of the 125 cars. */
-  commitSolidTrafficPositions():void{
+  /** Optional preview instrumentation; default step path is unchanged. */
+  observeStep:((ms:number,cause:PhysicsStepCause)=>void)|undefined;
+  observePlayerQuery:((ms:number)=>void)|undefined;
+  private stepObserved(cause:PhysicsStepCause):void{
+    const observe=this.observeStep;
+    if(!observe){this.world.step();return;}
+    const started=performance.now();
     this.world.step();
+    observe(performance.now()-started,cause);
+  }
+  commitSolidTrafficPositions():void{
+    this.stepObserved("traffic");
+  }
+
+  /** P1 only: publish a completed static-topology batch before the next
+   * character query. Existing traffic/player/pedestrian cadence is unchanged. */
+  commitStaticCollisionTopology():void{
+    this.stepObserved("other");
   }
 
   movePlayer(desired: Vec3): { movement: Vec3; grounded: boolean } {
+    const query=this.observePlayerQuery;
+    const queryAt=query?performance.now():0;
     this.controller.computeColliderMovement(this.playerCollider, desired);
+    if(query)query(performance.now()-queryAt);
     const corrected = this.controller.computedMovement();
     const current = this.playerBody.translation();
     this.playerBody.setNextKinematicTranslation({
@@ -264,7 +284,7 @@ export class MeridianPhysics {
       y: current.y + corrected.y,
       z: current.z + corrected.z,
     });
-    this.world.step();
+    this.stepObserved("player");
     return {
       movement: { x: corrected.x, y: corrected.y, z: corrected.z },
       grounded: this.controller.computedGrounded(),

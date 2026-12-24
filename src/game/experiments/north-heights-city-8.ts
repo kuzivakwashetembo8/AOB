@@ -5,12 +5,12 @@ import {northHeightsTrafficFeatures} from "./north-heights-ambient-traffic";
  * No generated South Ward, Rapier colliders, traffic, or game-session runtime.
  */
 import {
-  Color3, Color4, DirectionalLight, Engine, FreeCamera,
-  HemisphericLight, Scene, Vector3,
+  Color3, Color4, DirectionalLight, Engine, FreeCamera, FxaaPostProcess,
+  HemisphericLight, Scene, SceneInstrumentation, Vector3,
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import { configureLocalGameDecoders } from "@/game/core/local-decoders";
-import { buildNorthHeightsReconstruction, northHeightsGround } from "./north-heights-reconstruction-001";
+import { buildNorthHeightsReconstruction, northHeightsGround, type NorthHeightsGenerated } from "./north-heights-reconstruction-001";
 import { placeNorthHeightsTrees004 } from "./north-heights-trees-004";
 import {loadNorthHeightsStreetLamps012,planNorthHeightsStreetLamps012,type NorthHeightsLampRenderer012} from "./north-heights-street-lamps-012";
 import { createNorthHeightsSky, type NorthHeightsTime } from "./north-heights-sky-002";
@@ -46,12 +46,19 @@ import {loadNorthHeightsPedestrianCharacters001,type PedestrianCharacterRenderer
 import {PED002_NPC_TOTAL_BYTES} from "./north-heights-pedestrian-asset-manifest-002";
 import {NH012_SIMULATION_DT} from "@/game/traffic/nh012-lane-network";
 import {createNorthHeightsSedanTraffic009,type NH009SedanTraffic} from "./north-heights-sedan-traffic-009";
+import {loadFleetSources,disposeFleetSource} from "@/game/vehicles/cybertruck-glb";
+import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
+import type {RealLoadingLedger} from "@/lib/real-loading-ledger";
+import {PerformanceWindow,type ProfilePhase} from "@/game/performance/performance-window";
+import type {RuntimeMetrics} from "@/game/performance/performance-telemetry";
 import {assignNH013SedanPilot} from "@/game/traffic/nh013-sedan-pilot";
 import {assignNH013HatchbackPilot} from "@/game/traffic/nh013-hatchback-pilot";
 import {assignNH014TaxiPilot,NH014_TAXI_COUNT} from "@/game/traffic/nh014-taxi-pilot";
 import {assignNH015KangoPilot,NH015_KANGO_COUNT} from "@/game/traffic/nh015-kango-pilot";
 import {normalizeThirdPersonCameraDistance} from "@/ui/menus/settings-state";
-import {northHeightsHardwareScale006,northHeightsFrameLimit006} from "./north-heights-presentation-006";
+import {MobileGpuGate,MobileResolutionBudget} from "@/game/performance/mobile-render-budget";
+import {RenderPacer} from "@/game/performance/render-pacing";
+import {mobileFleetScale,northHeightsHardwareScale006,northHeightsFrameLimit006} from "./north-heights-presentation-006";
 import {touchCameraRadiansPerPixel} from "@/game/input/touch-camera-sensitivity";
 import {defaults,type Settings} from "@/ui/menus/settings-state";
 import {ProceduralVehicleAudio021} from "@/game/audio/vehicle/procedural-vehicle-audio-021";
@@ -100,6 +107,9 @@ export interface NorthHeightsInspection {
   setReeseAiming:(active:boolean)=>void;
   setFinchTalking:(active:boolean)=>void;
   getTrafficPopulation: () => {vehicles:number;pedestrians:number};
+  getRenderBudgetMetrics?:()=>Record<string,number|null>;
+  getPerformanceSample?:()=>RuntimeMetrics|null;
+  stopPerformanceSampling?:()=>void;
   dispose: () => void;
 }
 export async function createNorthHeightsCity8(
@@ -120,11 +130,29 @@ export async function createNorthHeightsCity8(
   onMapBuildings?: (buildings:readonly NorthHeightsMapBuilding011[])=>void,
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
+  diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean;fleetDrawBatches?:boolean;mobileBudget?:boolean;trafficShells?:boolean;gpuQueue?:boolean;adaptiveScale?:boolean;onRenderedFrame?:(at:number,lookLatencyMs:number|null)=>void;onRenderPause?:()=>void},
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
+  const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
+  const mobileBudget=diagnostics?.mobileBudget===true;
   configureLocalGameDecoders();
-  const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false }, true);
+  // Explicit mobile preview: avoid MSAA on the main framebuffer.
+  const engine = new Engine(canvas, !mobileBudget, { preserveDrawingBuffer: false, stencil: false }, !mobileBudget);
   const scene = new Scene(engine);
+  // Same context Babylon already owns; never create a second context.
+  let gpuGate:MobileGpuGate|null=null;
+  if(mobileBudget&&diagnostics?.gpuQueue!==false&&engine.webGLVersion===2){
+    const gl=canvas.getContext("webgl2");
+    if(gl)gpuGate=new MobileGpuGate(gl);
+  }
+  let adaptive:MobileResolutionBudget|null=null;
+  let smoothing:FxaaPostProcess|null=null;
+  let scalePending=false;
+  const perf=diagnostics?.runtime?new PerformanceWindow(diagnostics.detailed===true):null;
+  let perfInstrumentation=perf?new SceneInstrumentation(scene):null;
+  let playableDrawn=false,bootReady=false;
+  const profileStart=()=>diagnostics?.detailed&&perfInstrumentation&&playableDrawn&&!paused&&!document.hidden?performance.now():null;
+  const profileEnd=(kind:ProfilePhase,at:number|null)=>{if(at!==null)perf?.phase(kind,performance.now()-at);};
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
   // The engine is a lightweight controller until a real input gesture.
   // No AudioContext or audio asset is created during critical world loading.
@@ -135,7 +163,10 @@ export async function createNorthHeightsCity8(
   scene.fogDensity = 0.00115;
   scene.fogColor = new Color3(0.67,0.76,0.83);
   scene.shadowsEnabled = false;
+  // North Heights controls use analytic collision and canvas gestures, never Babylon mesh picks.
   scene.skipPointerMovePicking = true;
+  scene.skipPointerDownPicking = true;
+  scene.skipPointerUpPicking = true;
   scene.ambientColor = new Color3(0.66, 0.68, 0.73);
   const hemi = new HemisphericLight("nh001-hemi", new Vector3(0.3, 1, 0), scene);
   hemi.intensity = 1.15;
@@ -152,15 +183,17 @@ export async function createNorthHeightsCity8(
   // Sky is a camera-independent scene resource, never regenerated on looking up.
   scene.onBeforeRenderObservable.add(()=>{
    if(paused)return;
-   const dt=Math.min(.05,engine.getDeltaTime()/1000);
+   const dt=renderDt;
+   const profileAt=profileStart();
    atmosphere.advance(dt);
    const state=atmosphere.render;
    const lightning=precipitation.update(state,Boolean(interiorId));
    clouds.update(state,dt,settings.quality,lightning);
+   profileEnd("atmosphere",profileAt);
   });
   // Start conservatively; shared GTD graphics settings are applied immediately
   // after the route hydrates localStorage (not via a new preferences system).
-  engine.setHardwareScalingLevel(mobile ? 1.75 : 1.1);
+  engine.setHardwareScalingLevel(mobileBudget?1.5:mobile ? 1.75 : 1.1);
   const camera = new FreeCamera("nh001-fly-camera", new Vector3(0, 10, -20), scene);
   camera.minZ = 0.1;
   camera.maxZ = 10000;
@@ -170,11 +203,13 @@ export async function createNorthHeightsCity8(
   const keys = new Set<string>();
   let settings:Settings=defaults;
   let paused=false,uiBlocked=false,analog={x:0,y:0},keyboardUsed=false;
-  let renderLast=0;
+  const renderPacer=new RenderPacer();
+  let renderDt=1/60,pendingLookAt:number|null=null;
   let yaw = 0, pitch = 0, closed = false;
   let firstPersonCameraActive=false;
   let reeseAiming=false;
   let savedFirstPersonOrbit={yaw:Math.PI,pitch:0};
+  let buildingGeometry:NorthHeightsGenerated|null=null;
   let treeHandle: {dispose:()=>void;update:(camera:Vector3,dt:number)=>void} | null = null;
   let lampHandle:NorthHeightsLampRenderer012|null=null;
   let lampTime:NorthHeightsTime="dusk";
@@ -211,10 +246,12 @@ export async function createNorthHeightsCity8(
   let trafficWheelbase=2.8,trafficTrack=1.62;
   const ridingAgent=()=>ridingSedanId
     ?traffic?.agents.find(agent=>agent.id===ridingSedanId)??null:null;
+  const vehicleLabel=(agent:NH012Agent|null|undefined)=>fleetVehicle(agent?.modelId??"")?.name??"Sedan";
   const sedanRoadPosition=(agent:NH012Agent)=>{
+    const model=fleetVehicle(agent.modelId);
     const road=sampleTrafficVehicleRoadPose013({
       x:agent.x,z:agent.z,heading:agent.heading,
-      wheelbase:trafficWheelbase,track:trafficTrack,ground:northHeightsGround,
+      wheelbase:model?.wheelbase??trafficWheelbase,track:model?.track??trafficTrack,ground:northHeightsGround,
     });
     return {x:agent.x,y:road.y,z:agent.z};
   };
@@ -252,7 +289,7 @@ export async function createNorthHeightsCity8(
     const result=traffic.beginFinchTargetDrive003(ridingSedanId);
     if(!result.ok){onFeedback?.(result.reason);return false;}
     finchArrivedAnnounced=false;
-    onVehicleChange?.("Sedan · Finch route",ridingAgent()?.speed??0);
+    onVehicleChange?.(vehicleLabel(ridingAgent())+" · Finch route",ridingAgent()?.speed??0);
     onFeedback?.("Driving to Finch HQ · roadside destination selected");
     clearKeys();return true;
   };
@@ -274,7 +311,7 @@ export async function createNorthHeightsCity8(
     }
     const agent=ridingAgent();
     if(agent)onVehicleChange?.(traffic.isManualDriving(agent.id)
-      ?"Sedan · Manual":"Sedan · Autopilot",agent.speed);
+      ?vehicleLabel(agent)+" · Manual":vehicleLabel(agent)+" · Autopilot",agent.speed);
   };
   // Stage 6: directional input is continuous rather than junction-gated.
   // Steering is computed at 20Hz using actual signed velocity.
@@ -308,7 +345,7 @@ export async function createNorthHeightsCity8(
   };
   const clearKeys = () => {
     actor?.setCombatHeld(false);
-    keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;travelInput=null;keyboardTravelInput=null;
+    keys.clear();held.clear();analog={x:0,y:0};dragPointer=null;pendingLookAt=null;travelInput=null;keyboardTravelInput=null;
     // Lost focus, pause, and exit must clear ALL manual pedal requests.
     traffic?.setDriverBrake(null,false);
     traffic?.setDriverThrottle(null,0);
@@ -318,15 +355,21 @@ export async function createNorthHeightsCity8(
     if(paused||uiBlocked||dragPointer !== null) return;
     vehicleAudio.unlockFromGesture();
     dragPointer = event.pointerId; lastX = event.clientX; lastY = event.clientY;
+    event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
   };
   const pointerMove = (event: PointerEvent) => {
-    if(paused||dragPointer !== event.pointerId) return;
+    if(paused||uiBlocked||dragPointer !== event.pointerId) return;
     const dx = event.clientX - lastX, dy = event.clientY - lastY;
     lastX = event.clientX; lastY = event.clientY;
     const touch=event.pointerType==="touch"||event.pointerType==="pen";
     const gain=touch ? touchCameraRadiansPerPixel(settings.touchSensitivity) :
       .004*Math.max(.15,settings.sensitivity/50);
+    if(touch&&(dx!==0||dy!==0)&&pendingLookAt===null){
+      const now=performance.now();
+      pendingLookAt=event.timeStamp>=0&&event.timeStamp<=now?event.timeStamp:now;
+    }
+    event.preventDefault();
     yaw += dx*gain;
     if(mode==="walk"&&!ridingSedanId&&!machineView){
       headingYaw+=dx*gain;
@@ -339,14 +382,25 @@ export async function createNorthHeightsCity8(
     if (dragPointer === event.pointerId) dragPointer = null;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   };
+  const applyBudgetScale=()=>{
+    const rect=canvas.getBoundingClientRect();
+    const display={dpr:window.devicePixelRatio||1,coarse:mobile,
+      width:rect.width||innerWidth,height:rect.height||innerHeight};
+    const scale=mobileBudget?mobileFleetScale(settings,display,adaptive?.multiplier):
+      northHeightsHardwareScale006(settings,display);
+    if(Math.abs(engine.getHardwareScalingLevel()-scale)>.00001)engine.setHardwareScalingLevel(scale);
+    else engine.resize();
+  };
   const applyGraphics=()=>{
     if(closed)return;
-    const rect=canvas.getBoundingClientRect();
-    const dpr=window.devicePixelRatio||1;
-    engine.setHardwareScalingLevel(northHeightsHardwareScale006(settings,{
-      dpr,coarse:mobile,width:rect.width||innerWidth,height:rect.height||innerHeight,
-    }));
-    engine.resize();
+    if(mobileBudget&&settings.renderClarity==="Auto"&&diagnostics?.adaptiveScale===true)
+      adaptive??=new MobileResolutionBudget(1,1.15,1);
+    else adaptive=null;
+    scalePending=false;
+    applyBudgetScale();
+    const smooth=mobileBudget&&(settings.quality==="High"||settings.quality==="Ultra");
+    if(smooth&&!smoothing)smoothing=new FxaaPostProcess("North Heights edge smoothing",1,camera);
+    if(!smooth&&smoothing){smoothing.dispose(camera);smoothing=null;}
     // North Heights has no shadow generators yet; preserve South Ward's
     // saved preference for when shadow-casting is implemented.
     scene.shadowsEnabled=settings.shadows;
@@ -468,25 +522,29 @@ export async function createNorthHeightsCity8(
     const minY=finchLobbyMinimumCapsuleY006(limited.x,limited.z,northHeightsGround)
       ??northHeightsGround(limited.x,limited.z)+.92+.12;
     if(limited.x!==point.x||limited.z!==point.z||point.y<minY){
-      walk.physics.setPlayerPosition({x:limited.x,y:Math.max(minY,point.y),z:limited.z});
+      const target={x:limited.x,y:Math.max(minY,point.y),z:limited.z};
+      if(walk.floorResidency?.prepare(target)===false)return;
+      walk.physics.setPlayerPosition(target);
     }
   };
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerup", pointerUp);
   canvas.addEventListener("pointercancel", pointerUp);
+  canvas.addEventListener("lostpointercapture", pointerUp);
   window.addEventListener("keydown", keyDown, { passive: false });
   window.addEventListener("keyup", keyUp);
   window.addEventListener("blur", clearKeys);
   window.addEventListener("resize", resize);
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
+    if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;diagnostics?.onRenderPause?.();}
     if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
   };
   document.addEventListener("visibilitychange",soundVisibility);
   soundVisibility();
   scene.onBeforeRenderObservable.add(() => {
-    const dt=Math.min(.05,engine.getDeltaTime()/1000);
+    const dt=renderDt;
     if(paused)return;
     // Stage 5: the existing NH-012 agent accepts continuous signed manual
     // pedal authority. First movement input engages manual mode; release
@@ -521,6 +579,7 @@ export async function createNorthHeightsCity8(
       traffic?.setDriverThrottle(ridingSedanId,passengerThrottle);
     }
     if(traffic&&traffic3D){
+      const profileAt=profileStart();
       trafficAccumulator=Math.min(.15,trafficAccumulator+dt);
       let steps=0;
       while(trafficAccumulator>=NH012_SIMULATION_DT-1e-7&&steps<3){
@@ -529,6 +588,8 @@ export async function createNorthHeightsCity8(
         trafficAccumulator-=NH012_SIMULATION_DT;
         steps++;
       }
+      if(profileAt!==null)perf?.ticks("traffic",steps);
+      profileEnd("traffic_sim",profileAt);
       if(steps){
         // Physics blockers follow the SAME simulation pose as the LOD meshes.
         for(const agent of traffic.agents){
@@ -551,8 +612,18 @@ export async function createNorthHeightsCity8(
         walk.physics.setPlayerCollisionEnabled(false);liftCollisionDisabled=true;
       }
       walk.physics.setPlayerPosition(liftOverride);
-    }else if(liftCollisionDisabled&&!liftTraveling&&walk){
-      walk.physics.setPlayerCollisionEnabled(true);liftCollisionDisabled=false;
+      // Generic lift's last override already reports not traveling; it must
+      // publish the new deck before that frame's walking can resume.
+      if(!liftTraveling&&walk.floorResidency?.hasLiftPins){
+       if(!walk.floorResidency.finishLift(liftOverride))return;
+       walk.physics.setPlayerCollisionEnabled(true);liftCollisionDisabled=false;
+      }
+    }else if(!liftTraveling&&walk){
+      // Destination stays pinned until the final physical pose is safe, before
+      // reenabling the capsule. On failure do not allow unsupported walking.
+      if(walk.floorResidency?.hasLiftPins&&
+       !walk.floorResidency.finishLift(walk.physics.playerPosition()))return;
+      if(liftCollisionDisabled){walk.physics.setPlayerCollisionEnabled(true);liftCollisionDisabled=false;}
     }
     // Rooms exist as lightweight plans; actual Floor 3 furniture, lights and
     // Rapier props are mounted only when Reese occupies the destination.
@@ -562,6 +633,7 @@ export async function createNorthHeightsCity8(
       liftTraveling,
     );
     if(pedestrians){
+      const profileAt=profileStart();
       pedestrianAccumulator=Math.min(.15,pedestrianAccumulator+dt);
       let pedSteps=0;
       while(pedestrianAccumulator>=.05-1e-7&&pedSteps++<3){
@@ -570,7 +642,9 @@ export async function createNorthHeightsCity8(
           pedestrians.updateBlockTraffic(player,pedestrianCharacters.prepareAppearance);
         }
         pedestrians.step(.05);pedestrianAccumulator-=.05;
+        if(profileAt!==null)perf?.ticks("pedestrian",1);
       }
+      profileEnd("pedestrian_sim",profileAt);
       // Before Reese's next Rapier movement, register nearby NPC capsules.
       if(walk){
         walk.physics.syncNearbyPedestrians(pedestrians.agents
@@ -635,6 +709,7 @@ export async function createNorthHeightsCity8(
         if(dragPointer===null)yaw+=trafficHeadingDelta(rideLastHeading,agent.heading);
         rideLastHeading=agent.heading;
         const p=sedanRoadPosition(agent);
+        walk.floorResidency?.prepare({x:p.x,y:p.y+1,z:p.z});
         setCameraAt({x:p.x,y:p.y+1.0,z:p.z});
       }
     }else if((liftFrame?.traveling||genericLiftFrame?.traveling)&&mode==="walk"&&walk&&actor&&humanoid){
@@ -700,6 +775,7 @@ export async function createNorthHeightsCity8(
       const moveHeading=new Vector3(Math.sin(moveYaw),0,Math.cos(moveYaw));
       const moveSide=new Vector3(Math.cos(moveYaw),0,-Math.sin(moveYaw));
       // A fixed-step Rapier simulation, not naive camera clipping.
+      const profileAt=profileStart();
       physicsAccumulator=Math.min(.1,physicsAccumulator+dt);
       let last=walk.physics.playerPosition();
       while(physicsAccumulator>=1/60){
@@ -746,9 +822,18 @@ export async function createNorthHeightsCity8(
           });
         }
         physicsAccumulator-=1/60;
+        if(profileAt!==null)perf?.ticks("walk",1);
       }
+      profileEnd("walk_update",profileAt);
       // Same South Ward-style bounded third-person framing for walking.
       setCameraAt(last,dt);
+    }
+    // P2: ordinary camera orbit never changes residency. The explicitly
+    // detached Machine view is an active viewing location of its own; world
+    // physics still follows the unchanged player and occupied vehicle.
+    if(playableDrawn&&buildingGeometry?.buildingStream&&walk){
+      const center=machineView?camera.position:ridingAgent()??walk.physics.playerPosition();
+      buildingGeometry.buildingStream.update(center,!mobileBudget||(dragPointer===null&&pendingLookAt===null));
     }
     locationTick+=dt;
     if(locationTick>=.33){
@@ -768,9 +853,9 @@ export async function createNorthHeightsCity8(
             finchArrivedAnnounced=true;
             onFeedback?.("Arrived at Finch HQ · exit and walk to the lobby");
           }
-          onVehicleChange?.(traffic?.isManualDriving(agent.id)?"Sedan · Manual":
-            target==="arrived"?"Sedan · Finch HQ":
-            target==="enroute"?"Sedan · Finch route":"Sedan · Autopilot",agent.speed);
+          onVehicleChange?.(vehicleLabel(agent)+" · "+(traffic?.isManualDriving(agent.id)?"Manual":
+            target==="arrived"?"Finch HQ":
+            target==="enroute"?"Finch route":"Autopilot"),agent.speed);
         }
       }
       const near=!ridingSedanId&&mode==="walk"&&walk
@@ -782,6 +867,7 @@ export async function createNorthHeightsCity8(
     // OPT-02: render LOD after camera and actor have moved in this very frame,
     // avoiding one-frame stale full-detail promotion during rapid flight descent.
     if(traffic&&traffic3D){
+      const profileAt=profileStart();
       scene.updateTransformMatrix();
       // Residency follows the actual player or occupied Sedan, never the
       // detached/orbit camera. Camera projection remains a secondary LOD gate.
@@ -796,19 +882,22 @@ export async function createNorthHeightsCity8(
       const views=traffic3D.update(traffic.snapshot(),new Set(),camera,
         playerPosition?{x:playerPosition.x,z:playerPosition.z}:undefined,
         pinnedTrafficAgents);
-      visibleAuthenticCars=0;
-      visibleTrafficCars=views.vehicles3D;
+      visibleAuthenticCars=trafficVisualsEnabled?views.sourceGLBs:0;
+      visibleTrafficCars=trafficVisualsEnabled?views.vehicles3D:0;
       trafficRenderStats={resident:views.resident,culled:views.culled,
         full:views.full,medium:views.medium,distant:views.distant,
         renderMs:views.renderMs};
+      profileEnd("traffic_view",profileAt);
     }
     // NH-012 Stage 2: visual residency follows the controlled actor, never camera orbit.
     if(pedestrians&&pedestrianCharacters){
+      const profileAt=profileStart();
       const controlledVehicle=ridingAgent();
       const residencyPlayer=controlledVehicle
         ?sedanRoadPosition(controlledVehicle)
         :(walk?walk.physics.playerPosition():null);
       pedestrianCharacters.update(pedestrians,residencyPlayer);
+      profileEnd("pedestrian_view",profileAt);
     }
     if(dianeLevel&&dianeLabel){
       dianeLabel.update(dianeLevel.npcPosition,
@@ -821,16 +910,21 @@ export async function createNorthHeightsCity8(
         dianeLevel.stage==="follow"||dianeLevel.stage==="observe");
     }
     // Culling only; no per-frame GLB imports, meshes or physical actors.
-    lampHandle?.update(camera.position,dt);
-    // Tree residency follows the authoritative player, not the orbit camera.
+    const vegetationAt=profileStart();
+    // Local streetlight residency must not churn during a stationary camera
+    // orbit. Only detached Machine flight uses its own viewing location.
     const treePassenger=ridingAgent();
-    if(treePassenger){
-      const treePlayer=sedanRoadPosition(treePassenger);
+    const treePlayer=treePassenger?sedanRoadPosition(treePassenger):null;
+    const lampCenter=machineView?camera.position:treePlayer??(walk?walk.physics.playerPosition():camera.position);
+    lampHandle?.update(new Vector3(lampCenter.x,lampCenter.y,lampCenter.z),dt);
+    // Tree residency follows the authoritative player, not the orbit camera.
+    if(treePlayer){
       treeHandle?.update(new Vector3(treePlayer.x,treePlayer.y,treePlayer.z),dt);
     }else{
       const treeCenter=mode==="walk"&&walk?walk.physics.playerPosition():camera.position;
       treeHandle?.update(new Vector3(treeCenter.x,treeCenter.y,treeCenter.z),dt);
     }
+    profileEnd("vegetation",vegetationAt);
     // 20Hz sound telemetry, gated behind the actual unlocked AudioContext.
     // Query NH012's authoritative positions; never infer engine load from
     // Babylon wheel animation or spawn another car for positional audio.
@@ -882,11 +976,25 @@ export async function createNorthHeightsCity8(
     }
   });
   engine.runRenderLoop(() => {
-    if(closed||paused)return;
-    const now=performance.now(),fps=northHeightsFrameLimit006(settings.fps);
-    if(Number.isFinite(fps)&&now-renderLast<1000/fps-.5)return;
-    renderLast=now;
+    if(closed||paused||document.hidden||(mobileBudget&&!bootReady)){perf?.pause();renderPacer.reset();adaptive?.resetTiming();return;}
+    // Poll, never block, and keep input available while the GPU finishes.
+    if(playableDrawn&&gpuGate&&!gpuGate.canRender())return;
+    const now=performance.now();
+    const dt=renderPacer.next(now,northHeightsFrameLimit006(settings.fps));
+    if(dt===null)return;
+    if(scalePending){applyBudgetScale();scalePending=false;}
+    renderDt=dt;
+    const wasPlayable=playableDrawn;
     scene.render();
+    const finished=performance.now();
+    if(playableDrawn)gpuGate?.submitted();
+    if(wasPlayable){
+      if(adaptive?.observe(finished))scalePending=true;
+      diagnostics?.onRenderedFrame?.(finished,pendingLookAt===null?null:Math.max(0,finished-pendingLookAt));
+      if(perf&&perfInstrumentation)
+        perf.record(now,finished-now,Math.abs(ridingAgent()?.speed??lastTravelSpeed)>.05);
+    }else perf?.pause();
+    pendingLookAt=null;
   });
   const setActiveCharacter=(enabled:boolean)=>{
     if(!actor||!humanoid||!walk)return;
@@ -913,23 +1021,23 @@ export async function createNorthHeightsCity8(
     if(ridingSedanId){
       const agent=ridingAgent();
       if(!agent||!trafficSedanCanExit(agent.speed)){
-        onFeedback?.("Wait until the Sedan stops before exiting");return;
+        onFeedback?.("Wait until the vehicle stops before exiting");return;
       }
       const footprints=walk.physics.vehicleNoStepFootprintsNear(
         {x:agent.x,y:sedanRoadPosition(agent).y,z:agent.z},7);
       let exit:{x:number;y:number;z:number}|null=null;
-      for(const candidate of sedanExitCandidates(agent)){
+      for(const candidate of sedanExitCandidates(agent,agent.width,agent.length)){
         if(overlapsAnotherTrafficSedan(candidate,agent.id,traffic?.agents??[]))continue;
         if(insideBuildingFootprint(candidate,footprints))continue;
-        const support=walk.physics.probeGround({
-          x:candidate.x,y:northHeightsGround(candidate.x,candidate.z)+2.8,z:candidate.z,
-        },3.5);
+        const origin={x:candidate.x,y:northHeightsGround(candidate.x,candidate.z)+2.8,z:candidate.z};
+        if(walk.floorResidency?.prepare(origin,{...origin,y:origin.y-3.5})===false)continue;
+        const support=walk.physics.probeGround(origin,3.5);
         if(!support||support.normal.y<.65)continue;
         const p={x:candidate.x,y:support.y+.94,z:candidate.z};
-        if(!walk.physics.isPlayerPositionClear(p))continue;
+        if(walk.floorResidency?.prepare(p)===false||!walk.physics.isPlayerPositionClear(p))continue;
         exit=p;break;
       }
-      if(!exit){onFeedback?.("No safe exit beside this Sedan");return;}
+      if(!exit){onFeedback?.("No safe exit beside this vehicle");return;}
       // Restore the one accepted player capsule at the current Sedan's stop.
       walk.physics.setPlayerPosition(exit);
       walk.physics.setPlayerCollisionEnabled(true);
@@ -947,7 +1055,7 @@ export async function createNorthHeightsCity8(
       onModeChange?.("walk");
       onVehicleChange?.(null,0);
       updateLocation(true);
-      onFeedback?.("Exited Sedan · walk to Finch HQ lobby");
+      onFeedback?.("Exited vehicle · walk to Finch HQ lobby");
       return;
     }
     if(mode!=="walk"){onFeedback?.("Land before entering a vehicle");return;}
@@ -970,15 +1078,74 @@ export async function createNorthHeightsCity8(
       humanoid.root.setEnabled(false);
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");
-      onVehicleChange?.("Sedan · Autopilot",agent.speed);
+      onVehicleChange?.(vehicleLabel(agent)+" · Autopilot",agent.speed);
       onNearbyVehicleChange?.(false);
       updateLocation(true);
-      onFeedback?.("Sedan autopilot · ride along · exit when stopped");
+      onFeedback?.("Vehicle autopilot · ride along · exit when stopped");
       return;
     }
   };
   const controller: NorthHeightsInspection = {
     getTrafficPopulation:()=>({vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0}),
+    getRenderBudgetMetrics:()=>({
+      "game.distantCars":trafficRenderStats.distant,"game.detailedCars":trafficRenderStats.full,
+      "game.mobileBudget":mobileBudget?1:0,"game.fleetBatches":diagnostics?.fleetDrawBatches!==false?1:0,
+      "game.gpuGate":gpuGate?.enabled?1:0,"game.gpuSkippedRefreshes":gpuGate?.skipped??0,
+      "game.fxaa":smoothing?1:0,"game.adaptiveScale":adaptive?1:0,"game.renderScale":engine.getHardwareScalingLevel(),
+      "game.renderWidth":engine.getRenderWidth(),"game.renderHeight":engine.getRenderHeight(),
+      "game.fpsCap":Number.isFinite(northHeightsFrameLimit006(settings.fps))?northHeightsFrameLimit006(settings.fps):null,
+      "game.activeIndices":scene.getActiveIndices(),"game.activeMeshes":scene.getActiveMeshes().length,
+      "game.renderTargets":scene.customRenderTargets.length,
+      "game.transmissionPass":(scene as Scene&{_transmissionHelper?:unknown})._transmissionHelper?1:0,
+    }),
+    stopPerformanceSampling:()=>{if(walk){walk.physics.observeStep=undefined;walk.physics.observePlayerQuery=undefined;}perfInstrumentation?.dispose();perfInstrumentation=null;},
+    getPerformanceSample:()=>{
+      if(!perf||!perfInstrumentation||!playableDrawn||paused||document.hidden)return null;
+      const sample=perf.take();if(!sample)return null;
+      const at=performance.now();
+      const heap=(performance as Performance&{memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize;
+      const fpsCap=northHeightsFrameLimit006(settings.fps);
+      const metrics:RuntimeMetrics={...sample,draw_calls:perfInstrumentation.drawCallsCounter.current,
+       active_meshes:scene.getActiveMeshes().length,active_indices:scene.getActiveIndices(),
+       scene_meshes:scene.meshes.length,materials:scene.materials.length,textures:scene.textures.length,
+       rigid_bodies:walk?.physics.world.bodies.len()??null,colliders:walk?.physics.world.colliders.len()??null,
+       traffic_population:traffic?.population??0,traffic_visible:visibleTrafficCars,
+       traffic_render_candidates:trafficRenderStats.full+trafficRenderStats.medium+trafficRenderStats.distant,
+       pedestrian_population:pedestrians?.population??0,heap_used_bytes:heap??null,
+       render_width:engine.getRenderWidth(),render_height:engine.getRenderHeight(),
+       render_scale:engine.getHardwareScalingLevel(),fps_cap:Number.isFinite(fpsCap)?fpsCap:null,
+       quality:["Low","Medium","High","Ultra"].includes(settings.quality)?settings.quality:"unknown",shadows:settings.shadows};
+      if(diagnostics?.detailed){
+       const counts=walk?.staticCollisionCounts,weather=atmosphere.status;
+       const buildingStats=buildingGeometry?.buildingStream?.stats;
+       const residency=walk?.floorResidency?.stats,plan=walk?.upperFloorPlan;
+       const known=counts&&walk?walk.surfaceCount+counts.exterior+counts.ground+counts.shaft+counts.upper_floor+counts.roof:null;
+       Object.assign(metrics,{surface_colliders:walk?.surfaceCount??null,exterior_colliders:counts?.exterior??null,
+        ground_colliders:counts?.ground??null,shaft_colliders:counts?.shaft??null,
+        upper_floor_colliders:counts?.upper_floor??null,roof_colliders:counts?.roof??null,
+        planned_upper_floor_colliders:plan?.colliders??null,
+        resident_floor_groups:residency?.residentGroups??plan?.groups??null,
+        pinned_floor_groups:residency?.pinnedGroups??0,
+        floor_group_allocations:residency?.allocations??plan?.groups??null,
+        floor_group_releases:residency?.releases??0,
+        floor_topology_commits:residency?.commits??0,
+        other_colliders:known!==null&&walk?Math.max(0,walk.physics.world.colliders.len()-known):null,
+        vehicle_hulls:solidVehicleHandles.size,pedestrian_active:pedestrianCharacters?.active??0,
+        pedestrian_pooled:pedestrianCharacters?.pooled??0,pedestrian_skeletons:pedestrianCharacters?.skeletons??0,
+        pedestrian_loaded:pedestrianCharacters?.loadedAppearances??0,pedestrian_pending:pedestrianCharacters?.pendingAppearances??0,
+        building_detail_indices:buildingStats?.detailIndices??buildingGeometry?.buildingDetailIndices??null,
+        building_skyline_indices:buildingStats?.skylineIndices??0,
+        building_detail_blocks:buildingStats?.detailBlocks??buildingGeometry?.blocks??null,
+        building_resident_blocks:buildingStats?.residentBlocks??buildingGeometry?.blocks??null,
+        building_prepared_blocks:buildingStats?.preparedBlocks??0,
+        building_block_builds:buildingStats?.builds??0,building_block_releases:buildingStats?.releases??0,
+        world_seed:weather.worldSeed,weather_day:weather.dayIndex,weather_minute:weather.minuteOfDay,
+        weather_coverage:weather.coverage,weather_condition:weather.condition,
+        actor_mode:machineView?"machine":ridingSedanId?"vehicle":mode,layout_seed:503021,traffic_seed:120125});
+      }
+      metrics["observer_cpu_ms"]=Number(metrics["observer_cpu_ms"]??0)+performance.now()-at;
+      return metrics;
+    },
     press(control,down){
       if(paused||uiBlocked)return;
       if(down){vehicleAudio.unlockFromGesture();held.add(control);}
@@ -1020,14 +1187,16 @@ export async function createNorthHeightsCity8(
       if(pressed)onFeedback?.(northHeightsUnavailableAction007(action));
     },
     applySettings(next){
+      const graphicsChanged=next.quality!==settings.quality||next.renderClarity!==settings.renderClarity||
+        next.renderScalePercent!==settings.renderScalePercent||next.shadows!==settings.shadows;
       const characterChanged=settings.enableCharacter!==next.enableCharacter;
       settings=next;
       vehicleAudio.setSettings(next);
       if(characterChanged)setActiveCharacter(next.enableCharacter);
-      applyGraphics();
+      if(graphicsChanged)applyGraphics();
     },
     setPaused(value){
-      paused=value;
+      paused=value;if(value){perf?.pause();diagnostics?.onRenderPause?.();}
       vehicleAudio.setPaused(value);
       if(value){
         reeseAiming=false;
@@ -1037,7 +1206,7 @@ export async function createNorthHeightsCity8(
         if(walk&&!ridingSedanId&&!machineView)setCameraAt(walk.physics.playerPosition());
       }
       if(value){clearKeys();trafficAccumulator=0;}
-      else {renderLast=0;trafficAccumulator=0;engine.resize();}
+      else {renderPacer.reset();trafficAccumulator=0;}
     },
     reset() {
       reeseAiming=false;actor?.setAiming(false);
@@ -1148,11 +1317,12 @@ export async function createNorthHeightsCity8(
     dispose() {
       if (closed) return;
       closed = true;
-      engine.stopRenderLoop();
+      engine.stopRenderLoop();gpuGate?.reset();smoothing?.dispose(camera);smoothing=null;
       canvas.removeEventListener("pointerdown", pointerDown);
       canvas.removeEventListener("pointermove", pointerMove);
       canvas.removeEventListener("pointerup", pointerUp);
       canvas.removeEventListener("pointercancel", pointerUp);
+      canvas.removeEventListener("lostpointercapture", pointerUp);
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", clearKeys);
@@ -1178,17 +1348,20 @@ export async function createNorthHeightsCity8(
       traffic=null;syncBlockTraffic=null;
       lampHandle?.dispose();lampHandle=null;
       treeHandle?.dispose();
+      buildingGeometry?.buildingStream?.dispose();buildingGeometry=null;
       actor?.dispose();
       humanoid?.disposeDriverContact();
       humanoid?.root.dispose(false,true);
       walk?.dispose();
+      perfInstrumentation?.dispose();
       precipitation.dispose();clouds.dispose();sky.dispose(); scene.dispose(); engine.dispose();
     },
   };
   const started = performance.now();
   try {
     status("Generating North Heights · native roads, towers, terraces and facades");
-    const world = buildNorthHeightsReconstruction(scene,mobile);
+    const world = buildNorthHeightsReconstruction(scene,mobile,diagnostics?.streamBuildings?footSpawn:undefined);
+    buildingGeometry=world;
     onMapBuildings?.(world.lotSpecs.map(l=>({
       id:l.id,x:l.position.x,z:l.position.z,
       width:l.overrides?.width??12,depth:l.overrides?.depth??12,
@@ -1216,12 +1389,17 @@ export async function createNorthHeightsCity8(
       console.error("[NH-REBUILD-004] Tree GLB failed to load",cause);
     }
     status("Building Rapier terrain, pavement and "+world.count+" blocking building colliders");
-    walk=await createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn);
+    walk=await createNorthHeightsWalk005(scene,world.lotSpecs,footSpawn,{
+      residentUpperFloors:diagnostics?.residentUpperFloors===true,
+      onResidencyError:()=>onFeedback?.("Upper-floor collision unavailable; movement held for safety"),
+    });
     if(closed){walk.dispose();walk=null;return controller;}
-    finchLobby=createFinchLobby004(scene,world.lotSpecs,northHeightsGround,walk.physics);
+    const prepareLift=walk.floorResidency?(id:string,from:number,to:number)=>
+      walk?.floorResidency?.pinLift(id,from,to)??false:undefined;
+    finchLobby=createFinchLobby004(scene,world.lotSpecs,northHeightsGround,walk.physics,prepareLift);
     finchSuite=createFinchSuite005(scene,world.lotSpecs,northHeightsGround,walk.physics);
     buildingLifts=createNorthHeightsBuildingLifts019(
-      scene,world.lotSpecs,northHeightsGround,walk.physics);
+      scene,world.lotSpecs,northHeightsGround,walk.physics,prepareLift);
     console.info("[NH-LIFT-019] generic lift shafts",buildingLifts.count);
     let vehicleObstacles:ReturnType<typeof createNorthHeightsSolidField017>|undefined;
     if(trafficFeatures.vehicles){
@@ -1237,7 +1415,7 @@ export async function createNorthHeightsCity8(
       const solidWidth=Math.max(...measuredSedanHull.map(p=>p.x))-Math.min(...measuredSedanHull.map(p=>p.x));
       const solidLength=Math.max(...measuredSedanHull.map(p=>p.z))-Math.min(...measuredSedanHull.map(p=>p.z));
       const solidField=createNorthHeightsSolidField017({
-        sedanHull:measuredSedanHull,
+        sedanHull:measuredSedanHull,useVehicleDimensions:traffic.blockLocal,
         buildings:world.lotSpecs,trees:treeHandle?world.treeLocations:[],
         lamps:planNorthHeightsStreetLamps012(world.treeLocations),
         cars:()=>traffic?.agents??[],
@@ -1261,14 +1439,14 @@ export async function createNorthHeightsCity8(
           if(solidVehicleHandles.has(agent.id))continue;
           const p=sedanRoadPosition(agent);
           solidVehicleHandles.set(agent.id,walk.physics.addSolidTrafficVehicle(
-            {...p,heading:agent.heading},solidLength,solidWidth));
+            {...p,heading:agent.heading},agent.length,agent.width,fleetVehicle(agent.modelId)?.height));
         }
       };
       if(traffic.blockLocal){
         syncBlockTraffic=()=>{
           if(!traffic||!walk)return;
           const player=ridingAgent()??walk.physics.playerPosition();
-          traffic.updateBlockTraffic(player,ridingSedanId,solidLength,solidWidth);
+          traffic.updateBlockTraffic(player,ridingSedanId);
           registerTrafficHulls();
         };
         syncBlockTraffic();
@@ -1288,18 +1466,29 @@ export async function createNorthHeightsCity8(
         calibratedBody:{length:solidLength,width:solidWidth,hullVertices:measuredSedanHull.length},
         simulationOwner:"NH012",visualOwner:"GEN-VEH-009",
       });
-      traffic3D=createNorthHeightsSedanTraffic009(scene,traffic.graph);
+      // Load the eight final ambient sources exactly once per district.
+      // The intentionally disabled legacy mission keeps its original renderer.
+      status("Loading final North Heights traffic fleet");
+      const fleetSources=traffic.blockLocal?await loadFleetSources(scene,diagnostics?.ledger,mobileBudget,diagnostics?.trafficShells):undefined;
+      if(closed){for(const source of fleetSources?.values()??[])disposeFleetSource(source);return controller;}
+      traffic3D=fleetSources
+        ?createNorthHeightsSedanTraffic009(scene,traffic.graph,fleetSources,diagnostics?.ledger,trafficVisualsEnabled,diagnostics?.fleetDrawBatches!==false,mobileBudget&&diagnostics?.trafficShells===true)
+        :trafficVisualsEnabled
+          ?createNorthHeightsSedanTraffic009(scene,traffic.graph)
+          :createNorthHeightsSedanTraffic009(scene,traffic.graph,undefined,undefined,false);
       // Use the SAME measured source axles as GEN-VEH-009 for rider camera height.
       const front=sourceWheelFit007("sedan","frontLeft");
       const rear=sourceWheelFit007("sedan","rearLeft");
       const other=sourceWheelFit007("sedan","frontRight");
       trafficWheelbase=Math.abs((front.center[2]??0)-(rear.center[2]??0));
       trafficTrack=Math.abs((front.center[0]??0)-(other.center[0]??0));
-      console.info("[GEN-VEH-009] Accepted source-native sedan traffic",{
-         liveSedans:traffic.population,blockLocal:traffic.blockLocal,
-         vehicleViews:traffic.population,renderModel:"sedan",dots:0,movingGLBs:0,
+      const initialTrafficViews=traffic3D.update(traffic.snapshot(),new Set());
+      console.info("[GEN-VEH-009] Accepted source-native traffic",{
+         liveCars:traffic.population,blockLocal:traffic.blockLocal,
+         vehicleViews:initialTrafficViews.vehicles3D,
+         renderModel:fleetSources?"final eight-car source fleet":"sedan",
+         dots:0,movingGLBs:initialTrafficViews.sourceGLBs,
       });
-      traffic3D.update(traffic.snapshot(),new Set());
       console.info("[NH-012] directed lane traffic initialized",{
         nodes:traffic.graph.nodes.size,directedLanes:traffic.graph.edges.size,
         turns:traffic.graph.connectors.size,agents:traffic.population,
@@ -1374,28 +1563,18 @@ export async function createNorthHeightsCity8(
     yaw=initialYaw;pitch=initialPitch;
     const spawn=walk.physics.playerPosition();
     setCameraAt(spawn);
+    buildingGeometry?.buildingStream?.update(spawn,false);
     treeHandle?.update(new Vector3(spawn.x,spawn.y,spawn.z),1);
     updateLocation(true);
-    status("North Heights WALK physics ready · "+world.count+
-      " original buildings · "+world.streetCount+" connected street axes · "+
-      (pedestrians?.population??0)+" pedestrians · "+
-      (world.instanceCount+treeInstances).toLocaleString()+" geometry instances · "+
-      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / accepted source-native sedans, deterministic paint variation, zero dots, no traffic GLB swapping · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
-      " · "+Math.round(performance.now()-started)+" ms");
-    // Loading completes only after the initialized world actually draws.
-    scene.onAfterRenderObservable.addOnce(()=>{
-      if(closed)return;
-      onFirstPlayableFrame?.();
-      if(trafficFeatures.finch)void finchSuite?.loadFinch();
-      // Never hold the gameplay-ready signal for either GLB. The accepted
-      // mobile/desktop simulation starts independently of lighting assets.
-      void loadNorthHeightsStreetLamps012(scene,northHeightsGround,mobile,world.treeLocations)
+    const loadLamps=async()=>{
+      return loadNorthHeightsStreetLamps012(scene,northHeightsGround,mobile,world.treeLocations)
         .then(renderer=>{
           if(closed){renderer.dispose();return;}
           lampHandle=renderer;
           solidField?.activateLampPoles();
           renderer.setTime(lampTime);
-          renderer.update(camera.position,1);
+          const player=ridingAgent()??(walk?walk.physics.playerPosition():null);
+          renderer.update(!machineView&&player?new Vector3(player.x,northHeightsGround(player.x,player.z),player.z):camera.position,1);
           console.info("[NH-LAMP-012] Owner GLB streetlight grid active",{
             planned:renderer.total,sourceMeshes:renderer.sources,
             geometryLoading:"complete",instances:"distance culled",
@@ -1404,6 +1583,33 @@ export async function createNorthHeightsCity8(
         }).catch(error=>{
           if(!closed)console.error("[NH-LAMP-012] Owner GLB streetlights unavailable",error);
         });
+    };
+    if(mobileBudget){
+      // Complete the initial lamp import while the loading overlay is still
+      // visible. Never render partially built worlds or queue offscreen
+      // startup work ahead of the player's first swipe.
+      status("Preparing North Heights streetlights");
+      await loadLamps();
+      if(closed)return controller;
+    }
+    status("North Heights WALK physics ready · "+world.count+
+      " original buildings · "+world.streetCount+" connected street axes · "+
+      (pedestrians?.population??0)+" pedestrians · "+
+      (world.instanceCount+treeInstances).toLocaleString()+" geometry instances · "+
+      treeCount+" GLB trees · "+(traffic?.population??0)+ " logical traffic agents / final block-local source fleet, deterministic paint variation, zero dots · 0 parked GLB vehicle loads · "+actorCount+" character meshes · "+walk.buildingCount+" solid buildings · "+walk.surfaceCount+" walkable ground layers"+(treeError?" · TREE IMPORT FAILED: "+treeError:"")+
+      " · "+Math.round(performance.now()-started)+" ms");
+    // Loading completes only after the initialized world actually draws.
+    scene.onAfterRenderObservable.addOnce(()=>{
+      if(closed)return;
+      playableDrawn=true;
+      if(perf&&perfInstrumentation&&walk){
+        walk.physics.observeStep=(ms,cause)=>{if(!document.hidden&&!paused)perf.physicsStep(ms,cause);};
+        if(diagnostics?.detailed)walk.physics.observePlayerQuery=ms=>{if(!document.hidden&&!paused)perf.playerQuery(ms);};
+      }
+      onFirstPlayableFrame?.();
+      if(trafficFeatures.finch)void finchSuite?.loadFinch();
+      // Exact profile continues the accepted post-ready streetlamp streaming.
+      if(!mobileBudget)void loadLamps();
       // Do not extend North Heights' critical first-playable load with 60 GLBs.
       // Pedestrians without a loaded valid GLB remain visually absent.
       if(!trafficFeatures.pedestrians||pedestrianLoading||pedestrianCharacters)return;
@@ -1424,6 +1630,7 @@ export async function createNorthHeightsCity8(
           onFeedback?.("Pedestrian models unavailable; no substitute visuals rendered");
         }).finally(()=>{pedestrianLoading=false;});
     });
+    bootReady=true;
   } catch (error) {
     status("North Heights reconstruction failed: "+(error instanceof Error?error.message:String(error)));
     console.error("[NH-REBUILD-001] procedural generation failed",error);

@@ -10,7 +10,7 @@ import type {BuildingSpec} from "@/game/world-generation/schema";
 
 export const NH017_SEDAN_LENGTH=4.75;
 export const NH017_SEDAN_WIDTH=1.85;
-export type NH017Car=Readonly<{id:string;x:number;z:number;heading:number}>;
+export type NH017Car=Readonly<{id:string;x:number;z:number;heading:number;length?:number;width?:number}>;
 export type NH017Pole=Readonly<{x:number;z:number;radius:number}>;
 export type NH017Point=Readonly<{x:number;z:number}>;
 /** Narrow-phase SAT uses the actual local Sedan silhouette. Unlike a simple
@@ -72,7 +72,7 @@ export function nh017CircleOverlapsCar(
 }
 export function nh017PersonInsideCar(
   p:NH017Point,car:NH017Car,radius=.35,
-):boolean{return nh017CircleOverlapsCar(p,radius,car);}
+):boolean{return nh017CircleOverlapsCar(p,radius,car,car.length,car.width);}
 export function createNorthHeightsSolidField017(args:{
   buildings:readonly BuildingSpec[];
   trees:readonly {x:number;z:number;size:number}[];
@@ -81,11 +81,15 @@ export function createNorthHeightsSolidField017(args:{
   people?:()=>readonly {x:number;z:number;state:string}[];
   player?:()=>NH017Point|null;
   sedanHull?:readonly NH017Point[];
+  useVehicleDimensions?:boolean;
 }){
   const buildingClear=stage6SolidBuildingCheck(stage6BuildingBlockers(args.buildings));
   const carHull=args.sedanHull??rectangularHull(NH017_SEDAN_LENGTH,NH017_SEDAN_WIDTH);
   const actualRadius=Math.max(...carHull.map(p=>Math.hypot(p.x,p.z)));
-  const carWorld=(p:SedanStage6Pose)=>nh018WorldHull(carHull,p);
+  const dimensions=(car?:NH017Car)=>({length:car?.length??NH017_SEDAN_LENGTH,width:car?.width??NH017_SEDAN_WIDTH});
+  const radiusFor=(length:number,width:number)=>args.useVehicleDimensions?Math.hypot(length/2,width/2):actualRadius;
+  const carWorld=(p:SedanStage6Pose,length=NH017_SEDAN_LENGTH,width=NH017_SEDAN_WIDTH)=>
+    nh018WorldHull(args.useVehicleDimensions?rectangularHull(length,width):carHull,p);
   const staticGrid=new Map<string,NH017Pole[]>();
   const register=(p:NH017Pole)=>{
     const bucket=staticGrid.get(key(p.x,p.z))??[];
@@ -110,7 +114,7 @@ export function createNorthHeightsSolidField017(args:{
   }
   function isCarClear(pose:SedanStage6Pose,length:number,width:number,excludeId:string):boolean{
     if(!buildingClear(pose,length,width))return false;
-    const outline=carWorld(pose);
+    const outline=carWorld(pose,length,width);
     const extent=Math.max(Math.hypot(length/2,width/2),actualRadius)+.6;
     const lowX=Math.floor((pose.x-extent)/CELL),highX=Math.floor((pose.x+extent)/CELL);
     const lowZ=Math.floor((pose.z-extent)/CELL),highZ=Math.floor((pose.z+extent)/CELL);
@@ -121,8 +125,9 @@ export function createNorthHeightsSolidField017(args:{
     }
     for(const other of args.cars()){
       if(other.id===excludeId)continue;
-      if(Math.hypot(other.x-pose.x,other.z-pose.z)>extent+actualRadius)continue;
-      if(nh018PolygonsOverlap(outline,carWorld(other)))return false;
+      const size=dimensions(other);
+      if(Math.hypot(other.x-pose.x,other.z-pose.z)>extent+radiusFor(size.length,size.width))continue;
+      if(nh018PolygonsOverlap(outline,carWorld(other,size.length,size.width)))return false;
     }
     // The same solid chassis must not be driven ONTO a stationary Voight.
     // Kinematic Rapier actors alone cannot push two kinematic bodies apart.
@@ -145,8 +150,9 @@ export function createNorthHeightsSolidField017(args:{
         for(const pole of staticGrid.get(ix+":"+iz)??[])
           if(Math.hypot(p.x-pole.x,p.z-pole.z)<radius+pole.radius)return false;
     for(const car of args.cars()){
-      if(Math.hypot(car.x-p.x,car.z-p.z)>NH017_SEDAN_LENGTH/2+radius+1)continue;
-      if(nh018CircleOverlapsHull(p,radius,carWorld(car)))return false;
+      const size=dimensions(car);
+      if(Math.hypot(car.x-p.x,car.z-p.z)>radiusFor(size.length,size.width)+radius+1)continue;
+      if(nh018CircleOverlapsHull(p,radius,carWorld(car,size.length,size.width)))return false;
     }
     return true;
   }
@@ -169,11 +175,13 @@ export function createNorthHeightsSolidField017(args:{
   }
   /** Identify impacted traffic, leaving tree, lamp and wall contact static. */
   function carImpactAt(pose:SedanStage6Pose,excludeId:string):(NH017Car&{nx:number;nz:number})|null{
-    const outline=carWorld(pose);
+    const size=dimensions(args.cars().find(a=>a.id===excludeId));
+    const outline=carWorld(pose,size.length,size.width);
     for(const other of args.cars()){
       if(other.id===excludeId)continue;
-      if(Math.hypot(other.x-pose.x,other.z-pose.z)>actualRadius*2)continue;
-      const otherHull=carWorld(other);
+      const otherSize=dimensions(other);
+      if(Math.hypot(other.x-pose.x,other.z-pose.z)>radiusFor(size.length,size.width)+radiusFor(otherSize.length,otherSize.width))continue;
+      const otherHull=carWorld(other,otherSize.length,otherSize.width);
       if(nh018PolygonsOverlap(outline,otherHull)){
         const normal=impactNormal(outline,otherHull,other.x-pose.x,other.z-pose.z);
         return {...other,...normal};

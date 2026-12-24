@@ -49,14 +49,14 @@ export function sedanExitCandidates(
 export function overlapsAnotherTrafficSedan(
   point:{x:number;z:number},
   selectedId:string,
-  cars:readonly {id:string;x:number;z:number;heading:number}[],
+  cars:readonly {id:string;x:number;z:number;heading:number;length?:number;width?:number}[],
 ):boolean{
   for(const car of cars){
     if(car.id===selectedId)continue;
     const x=point.x-car.x,z=point.z-car.z;
     const lateral=x*Math.cos(car.heading)-z*Math.sin(car.heading);
     const longitudinal=x*Math.sin(car.heading)+z*Math.cos(car.heading);
-    if(Math.abs(lateral)<1.85/2+.49&&Math.abs(longitudinal)<4.75/2+.49)
+    if(Math.abs(lateral)<(car.width??1.85)/2+.49&&Math.abs(longitudinal)<(car.length??4.75)/2+.49)
       return true;
   }
   return false;

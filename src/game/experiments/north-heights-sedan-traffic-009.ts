@@ -1,11 +1,13 @@
-/** GEN-VEH-009 — Every moving NH-012 agent is ONE owner-accepted source
- * sedan. This renderer owns no additional model family, GLB import, fallback
- * silhouette, diagnostic dot, vehicle physics actor, or new route.
- * The original 4 rim/tire assemblies and 24 glazing primitives remain native.
+/** GEN-VEH-009 — the accepted source-native sedan batches remain unchanged.
+ * Block-local Cybertruck agents render the approved GLB on the same snapshot,
+ * residency and road-pose path, without any additional simulation or physics.
  */
 import {
  Camera,Color3,Matrix,Mesh,MeshBuilder,Quaternion,Scene,StandardMaterial,Vector3
 } from "@babylonjs/core";
+import {instantiateFleetVehicle,disposeFleetSource,type CybertruckView,type FleetSources} from "@/game/vehicles/cybertruck-glb";
+import {fleetVehicle} from "@/game/vehicles/nh-fleet-vehicles";
+import type {RealLoadingLedger} from "@/lib/real-loading-ledger";
 import type {NH012TrafficSnapshot} from "@/game/traffic/nh012-traffic-simulator";
 import type {TrafficGraph012} from "@/game/traffic/nh012-lane-network";
 import {
@@ -29,6 +31,7 @@ const parts:readonly SevenSourceBody007[]=[
 ];
 const up=Vector3.Up(),right=Vector3.Right();
 type Bucket009={mesh:Mesh;matrix:Float32Array;count:number};
+type RoadPose=ReturnType<typeof sampleTrafficVehicleRoadPose013>;
 /** Signed ground distance projected onto the Sedan's forward axle axis.
  * Unlike unsigned displacement, reversing rolls BOTH source tyre and rim
  * backwards; a purely in-place turn contributes no fake tyre rotation. */
@@ -43,12 +46,15 @@ export function sedanSignedWheelTravel009(
 export interface NH009SedanTraffic{
  update(snapshot:NH012TrafficSnapshot,exclude:ReadonlySet<string>,camera?:Camera,
    activityCentre?:Readonly<{x:number;z:number}>,pinned?:ReadonlySet<string>):{
-   vehicles3D:number;sourceGLBs:0;lowDetail:number;defaultFleet:number;dots:0;
+   vehicles3D:number;sourceGLBs:number;lowDetail:number;defaultFleet:number;dots:0;
    resident:number;culled:number;full:number;medium:number;distant:number;renderMs:number;
  };
  dispose():void;
 }
-export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph012):NH009SedanTraffic{
+export function createNorthHeightsSedanTraffic009(
+ scene:Scene,graph:TrafficGraph012,fleetSources?:FleetSources,startupAudit?:RealLoadingLedger,
+ trafficVisualsEnabled=true,fleetDrawBatches=true,reuseTraffic=false,
+):NH009SedanTraffic{
  const source=sourceRecord007(NH009_SEDAN_MODEL);
  if(!hasNativeBody007(NH009_SEDAN_MODEL)||!hasNativeWheels007(NH009_SEDAN_MODEL)||
    !source?.body?.['glass']||!source?.body?.['paint']||
@@ -103,7 +109,14 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
    if(entry.count>=NH009_SEDAN_COUNT)throw Error("GEN-VEH-009 thin instance overflow");
    world.copyToArray(entry.matrix,entry.count*16);entry.count++;
  }
- const positions=new Map<string,{x:number;z:number;spin:number;tick:number}>();
+ const positions=new Map<string,{x:number;z:number;heading:number;spin:number;tick:number;pose?:RoadPose;model:string}>();
+ // A single source container is preloaded by the live block-local city.
+ // Instances share its geometry/materials and survive temporary camera culls.
+ const fleetViews=new Map<string,CybertruckView>();
+ // A departing block car can leave hundreds of rigid parts behind. Keep at
+ // most one disabled view per model and reuse only an exact paint match.
+ const retired=new Map<string,{paint:string;view:CybertruckView}>();
+ const identityByView=new WeakMap<CybertruckView,{model:string;paint:string}>();
  // Render residency is independent of logical existence, route progression,
  // reservations and Rapier collision ownership. Policy radii are provisional
  // tuning hypotheses; benchmark before treating them as final platform values.
@@ -124,47 +137,69 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
   }
   let lastCamera={x:NaN,y:NaN,z:NaN};
   let lastCameraAt=0;
+  const lastForward=new Vector3(NaN,NaN,NaN);
+  let lastFov=NaN,lastWidth=0,lastHeight=0,lastHadCamera=false,lastHadCentre=false,lastPinned="";
+  const identity=Matrix.Identity(),location=new Vector3(),screen=new Vector3();
   let lastActivityCentre={x:NaN,z:NaN};
   let lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
-  function visibilityTier(a:{x:number;z:number},poseY:number,camera?:Camera) {
-    if(!camera)return 0;
-    const location=new Vector3(a.x,poseY+1,a.z);
-    const forward=camera.getForwardRay().direction;
-    const delta=location.subtract(camera.position), distance=delta.length();
-    if(distance<=.01)return 0;
-    if(Vector3.Dot(delta,forward)<-6)return -1;
-    // Projection-space street visibility, not a fixed radial 58m cut-off.
-    const engine=scene.getEngine(),viewport=camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight());
-    const screen=Vector3.Project(location,Matrix.Identity(),scene.getTransformMatrix(),viewport);
-    const margin=Math.min(engine.getRenderWidth(),engine.getRenderHeight())*.35;
-    if(screen.x < -margin||screen.y < -margin||
-       screen.x > engine.getRenderWidth()+margin||screen.y > engine.getRenderHeight()+margin)return -1;
-    const apparent=(wheelbase+1)*engine.getRenderHeight()/(2*Math.tan(camera.fov/2)*distance);
-    const deltaSeconds=Math.max(.001,(performance.now()-lastCameraAt)/1000);
-    const rapidDescent=Number.isFinite(lastCamera.y)&&
-      (lastCamera.y-camera.position.y)/deltaSeconds>5;
-    return apparent>(rapidDescent?14:42)?0:apparent>10?1:2;
+  // Camera inputs are invariant for every car in one presentation pass.
+  // The previous per-car ray/viewport/matrix allocations and clock reads were
+  // redundant. A stationary camera rotation must also invalidate visibility.
+  function visibilityContext(camera:Camera,forward:Vector3,width:number,height:number,now:number){
+   return {camera,forward,width,height,viewport:camera.viewport.toGlobal(width,height),
+    transform:scene.getTransformMatrix(),margin:Math.min(width,height)*.35,
+    pixelScale:(wheelbase+1)*height/(2*Math.tan(camera.fov/2)),
+    rapidDescent:Number.isFinite(lastCamera.y)&&(lastCamera.y-camera.position.y)/Math.max(.001,(now-lastCameraAt)/1000)>5};
   }
- let tick=-1;
- let last={vehicles3D:0,sourceGLBs:0 as const,lowDetail:0,defaultFleet:0,dots:0 as const,
+  function visibilityTier(a:{x:number;z:number},poseY:number,view?:ReturnType<typeof visibilityContext>) {
+    if(!view)return 0;
+    location.set(a.x,poseY+1,a.z);
+    const dx=a.x-view.camera.position.x,dy=poseY+1-view.camera.position.y,dz=a.z-view.camera.position.z;
+    const distance=Math.hypot(dx,dy,dz);
+    if(distance<=.01)return 0;
+    if(dx*view.forward.x+dy*view.forward.y+dz*view.forward.z < -6)return -1;
+    Vector3.ProjectToRef(location,identity,view.transform,view.viewport,screen);
+    if(screen.x < -view.margin||screen.y < -view.margin||
+       screen.x > view.width+view.margin||screen.y > view.height+view.margin)return -1;
+    const apparent=view.pixelScale/distance;
+    return apparent>(view.rapidDescent?14:42)?0:apparent>10?1:2;
+  }
+ let tick=-1,initialInstance=0;
+ let last={vehicles3D:0,sourceGLBs:0,lowDetail:0,defaultFleet:0,dots:0 as const,
    resident:0,culled:0,full:0,medium:0,distant:0,renderMs:0};
  return {
   update(snapshot,_exclude,camera,activityCentre,pinned=new Set<string>()){
     const moved=camera?Math.hypot(camera.position.x-lastCamera.x,camera.position.y-lastCamera.y,camera.position.z-lastCamera.z):0;
     const centreMoved=activityCentre&&Number.isFinite(lastActivityCentre.x)
       ?Math.hypot(activityCentre.x-lastActivityCentre.x,activityCentre.z-lastActivityCentre.z):Infinity;
-    if(snapshot.tick===tick && (!camera||moved<.45) && (!activityCentre||centreMoved<.45))return last;
+    const engine=scene.getEngine(),width=engine.getRenderWidth(),height=engine.getRenderHeight();
+    const forward=camera?.getForwardRay().direction;
+    const pinKey=[...pinned].sort().join("|");
+    const viewStable=!camera||!!forward&&(moved<.45&&Vector3.DistanceSquared(forward,lastForward)<.000004&&
+      camera.fov===lastFov&&width===lastWidth&&height===lastHeight);
+    if(snapshot.tick===tick&&lastHadCamera===!!camera&&lastHadCentre===!!activityCentre&&viewStable&&
+      pinKey===lastPinned&&(!activityCentre||centreMoved<.45))return last;
     const renderStarted=performance.now();
+    const view=camera&&forward?visibilityContext(camera,forward,width,height,renderStarted):undefined;
     sedanFleetAudit009(snapshot);
     // Departed block agents must not leave per-ID wheel or residency state.
     if(snapshot.blockLocal){
       const live=new Set(snapshot.agents.map(a=>a.id));
       for(const id of positions.keys())if(!live.has(id))positions.delete(id);
       for(const id of residentAgents)if(!live.has(id))residentAgents.delete(id);
+      for(const [id,view] of fleetViews)if(!live.has(id)){
+       const spec=identityByView.get(view);
+       if(spec&&!retired.has(spec.model)){
+         view.anchor.setEnabled(false);
+         retired.set(spec.model,{paint:spec.paint,view});
+       }else view.dispose();
+       fleetViews.delete(id);
+      }
     }
     tick=snapshot.tick;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
     for(const b of buckets.values())b.count=0;
+    let sourceGLBs=0;
     if(!activityCentre)residentAgents.clear();
     for(const a of snapshot.agents){
       const previous=positions.get(a.id);
@@ -175,26 +210,64 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
         if(eligible)residentAgents.add(a.id);else residentAgents.delete(a.id);
       }
       if(!eligible){
+        fleetViews.get(a.id)?.anchor.setEnabled(false);
         // Refresh logical position without accumulating wheel rotation while
         // absent. Re-entry resumes from the current pose without a spin jump.
-        positions.set(a.id,{x:a.x,z:a.z,spin:previous?.spin??0,tick:snapshot.tick});
+        positions.set(a.id,{x:a.x,z:a.z,heading:a.heading,model:a.modelId,spin:previous?.spin??0,tick:snapshot.tick});
         lastCounts.culled++;
         continue;
       }
       lastCounts.resident++;
+      let truck=fleetViews.get(a.id);
+      if(snapshot.blockLocal&&!truck){
+        const model=fleetVehicle(a.modelId),source=fleetSources?.get(a.modelId);
+        if(!model||!source)throw Error("Missing final traffic GLB: "+a.modelId);
+        const make=()=>instantiateFleetVehicle(scene,source,"nh-fleet:"+a.id,model,a.paintId,fleetDrawBatches);
+        const cached=retired.get(model.id);
+        if(cached&&cached.paint===a.paintId){
+          retired.delete(model.id);
+          truck=cached.view;
+          truck.anchor.name="nh-fleet:"+a.id;
+          truck.setWheelPose(0,0);
+        }else truck=startupAudit?startupAudit.measure("fleet:instance:"+model.id+":"+(initialInstance++),
+          model.name+" · initial vehicle instantiation","asset",make):make();
+        if(reuseTraffic)identityByView.set(truck,{model:a.modelId,paint:a.paintId});
+        fleetViews.set(a.id,truck);
+      }
       const longitudinalTravel=previous
         ?sedanSignedWheelTravel009(previous,{x:a.x,z:a.z,heading:a.heading}):0;
       const spin=(previous?.spin??0)+(previous?.tick===snapshot.tick
-        ?0:longitudinalTravel/front.radius);
-      positions.set(a.id,{x:a.x,z:a.z,spin,tick:snapshot.tick});
+        ?0:longitudinalTravel/(truck?.radius??front.radius));
+
       const color=a.id==="NH012:gtd-veh006-mercer-range-rover:WHITE:0"
         ?"#D7A83E":sedanPaint009(a.id);
-      const pose=sampleTrafficVehicleRoadPose013({
-        x:a.x,z:a.z,heading:a.heading,wheelbase,track,ground:northHeightsGround
+      const samePose=previous?.x===a.x&&previous.z===a.z&&previous.heading===a.heading&&previous.model===a.modelId;
+      const pose=samePose&&previous?.pose?previous.pose:sampleTrafficVehicleRoadPose013({
+        x:a.x,z:a.z,heading:a.heading,wheelbase:truck?.wheelbase??wheelbase,
+        track:truck?.track??track,ground:northHeightsGround
       });
+      positions.set(a.id,{x:a.x,z:a.z,heading:a.heading,model:a.modelId,spin,tick:snapshot.tick,pose});
+      const tier=visibilityTier(a,pose.y,view);
+      if(tier<0){truck?.anchor.setEnabled(false);lastCounts.culled++;continue;}
+      if(truck){
+        const steer=typeof a.manualSteer==="number"
+          ?a.manualSteer*.52/(1+Math.abs(a.speed)*.095)
+          :a.connectorId
+            ?Math.max(-.8,Math.min(.8,trafficTurnSteering013(a,graph,truck.wheelbase)*1.6)):0;
+        if(truck.anchor.rotationQuaternion!==pose.rotation||truck.anchor.position.x!==a.x||truck.anchor.position.z!==a.z){
+          truck.anchor.position.set(a.x,pose.y,a.z);
+          truck.anchor.rotationQuaternion=pose.rotation;
+        }
+        const far=truck.setDistance?.(camera?Vector3.Distance(camera.position,truck.anchor.position):Infinity,pinnedAgent);
+        if(!far)truck.setWheelPose(spin,steer);
+        // AB diagnostic: keep source admission and pose updates identical;
+        // only suppress mesh submission in the hidden-visuals cohort.
+        truck.anchor.setEnabled(trafficVisualsEnabled);
+        if(far)lastCounts.distant++;
+        else {sourceGLBs++;lastCounts.full++;}
+        continue;
+      }
       const world=Matrix.Compose(Vector3.One(),pose.rotation,new Vector3(a.x,pose.y,a.z));
-      const tier=visibilityTier(a,pose.y,camera);
-      if(tier<0){lastCounts.culled++;continue;}
       if(tier===2){
         write(distantPart("body",color),world);
         write(distantPart("cabin",color),world);
@@ -232,20 +305,25 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
     for(const b of buckets.values()){
       b.mesh.thinInstanceCount=b.count;
       if(b.count){
-        b.mesh.setEnabled(true);
+        b.mesh.setEnabled(trafficVisualsEnabled);
         b.mesh.thinInstanceBufferUpdated("matrix");
         b.mesh.thinInstanceRefreshBoundingInfo();
       }else b.mesh.setEnabled(false);
     }
     if(camera){
       lastCamera={x:camera.position.x,y:camera.position.y,z:camera.position.z};
-      lastCameraAt=performance.now();
+      lastCameraAt=renderStarted;
+      if(forward)lastForward.copyFrom(forward);
+      lastFov=camera.fov;lastWidth=width;lastHeight=height;
     }
+    lastHadCamera=!!camera;lastHadCentre=!!activityCentre;lastPinned=pinKey;
     if(activityCentre)lastActivityCentre={x:activityCentre.x,z:activityCentre.z};
     lastCounts.renderMs=performance.now()-renderStarted;
+    startupAudit=undefined;
     last={vehicles3D:lastCounts.full+lastCounts.medium+lastCounts.distant,
-      sourceGLBs:0,lowDetail:lastCounts.medium+lastCounts.distant,
-      defaultFleet:snapshot.count,dots:0,resident:lastCounts.resident,
+      sourceGLBs,lowDetail:lastCounts.medium+lastCounts.distant,
+      defaultFleet:snapshot.blockLocal?0:snapshot.count,
+      dots:0,resident:lastCounts.resident,
       culled:lastCounts.culled,full:lastCounts.full,medium:lastCounts.medium,
       distant:lastCounts.distant,renderMs:lastCounts.renderMs};
     return last;
@@ -253,6 +331,12 @@ export function createNorthHeightsSedanTraffic009(scene:Scene,graph:TrafficGraph
   dispose(){
      for(const bucket of buckets.values())bucket.mesh.dispose(false,false);
      for(const material of materials)material.dispose();
+     for(const view of fleetViews.values())view.dispose();
+     fleetViews.clear();
+     for(const entry of retired.values())entry.view.dispose();
+     retired.clear();
+     for(const source of fleetSources?.values()??[])disposeFleetSource(source);
+     fleetSources?.clear();
      buckets.clear();positions.clear();residentAgents.clear();
    }
  };

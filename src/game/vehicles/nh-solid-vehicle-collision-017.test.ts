@@ -22,6 +22,16 @@ describe("NH-SOLID-017 physical contacts",()=>{
     expect(field.isCarClear(sedan("parked",0,0),NH017_SEDAN_LENGTH,NH017_SEDAN_WIDTH,"parked")).toBe(true);
   });
 
+  it("aligns individual fleet collision footprints rather than the common Sedan hull",()=>{
+    const parked={...sedan("long",0,0),length:5.68,width:2.72};
+    const field=createNorthHeightsSolidField017({
+      buildings:[],trees:[],lamps:[],cars:()=>[parked],useVehicleDimensions:true,
+    });
+    expect(field.isCarClear(sedan("wide",2.1,0),4.79,2.08,"wide")).toBe(false);
+    expect(field.isCarClear(sedan("wide",2.6,0),4.79,2.08,"wide")).toBe(true);
+    expect(field.isCarClear(sedan("wide",0,5.1),4.79,2.08,"wide")).toBe(false);
+    expect(field.isCarClear(sedan("wide",0,5.5),4.79,2.08,"wide")).toBe(true);
+  });
   it("collides with a trunk/pole rather than the tree canopy or light cone",()=>{
     const field=createNorthHeightsSolidField017({
       buildings:[],trees:[{x:0,z:0,size:1}],

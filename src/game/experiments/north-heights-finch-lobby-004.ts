@@ -35,7 +35,8 @@ export interface FinchLobby004{
 }
 
 export function createFinchLobby004(scene:Scene,lots:readonly BuildingSpec[],
- ground:(x:number,z:number)=>number,physics:MeridianPhysics):FinchLobby004{
+ ground:(x:number,z:number)=>number,physics:MeridianPhysics,
+ prepareTravel?:(buildingId:string,from:number,to:number)=>boolean):FinchLobby004{
  const building=lots.find(l=>l.id==="NH-04-06-L2");
  if(!building)throw Error("AOB-004 Finch headquarters does not exist");
  const shaft=finchShaft004(building);
@@ -119,6 +120,7 @@ export function createFinchLobby004(scene:Scene,lots:readonly BuildingSpec[],
   if(mode!=="idle"||!available||!personInCar||closed)return false;
   const next=selectedFloor??(floor===1?53:1);
   if(!Number.isInteger(next)||next<1||next>53||next===floor)return false;
+  if(prepareTravel&&!prepareTravel(building.id,floor,next))return false;
   target=next;travelStart=heightFraction;travelElapsed=0;
   travelDuration=Math.max(1.5,FINCH_ELEVATOR_TRAVEL_SECONDS_004*Math.abs(target-floor)/52);
   mode="closing";available=false;return true;

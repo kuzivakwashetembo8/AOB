@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import {handlePerformanceAB} from "./lib/server/performance-ab-log";
 import {handleStartupTelemetry} from "./lib/server/startup-telemetry-ingest";
 import {handleObs106Telemetry} from "./lib/server/obs106-telemetry-ingest";
 
@@ -49,6 +50,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      if(new URL(request.url).pathname==="/api/performance-ab")
+        return await handlePerformanceAB(request);
       if(new URL(request.url).pathname==="/api/telemetry/obs106")
         return await handleObs106Telemetry(request);
       if(new URL(request.url).pathname==="/api/telemetry/startup")

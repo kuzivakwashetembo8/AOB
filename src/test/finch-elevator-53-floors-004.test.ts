@@ -39,13 +39,19 @@ describe("AOB-004 full-height Finch HQ elevator",()=>{
    active++;let disposed=false;
    return {dispose:()=>{if(!disposed){active--;disposed=true;}}};
   }} as unknown as MeridianPhysics;
-  const lift=createFinchLobby004(scene,[lot],ground,physics);
+  let permit=false;const requested:number[][]=[];
+  const lift=createFinchLobby004(scene,[lot],ground,physics,(_id,from,to)=>{
+   requested.push([from,to]);return permit;
+  });
   const shaft=finchShaft004(lot)!;
   let p={x:shaft.x,y:ground()+shaft.bottomFloorOffset+.92,z:shaft.z};
   let first=lift.update(p,.05);
   expect(first.state.available).toBe(true);
   expect(first.state.direction).toBe("up");
+  expect(lift.requestTravel()).toBe(false);
+  permit=true;
   expect(lift.requestTravel()).toBe(true);
+  expect(requested).toEqual([[1,53],[1,53]]);
   const original=p.y;
   let topReached=false,upTicks=0;
   for(let i=0;i<400;i++){
@@ -58,6 +64,7 @@ describe("AOB-004 full-height Finch HQ elevator",()=>{
   expect(p.y-original).toBeCloseTo(shaft.topFloorOffset-shaft.bottomFloorOffset,1);
   expect(lift.update(p,.05).state.direction).toBe("down");
   expect(lift.requestTravel()).toBe(true);
+  expect(requested.at(-1)).toEqual([53,1]);
   let downReached=false;
   for(let i=0;i<400;i++){
    const frame=lift.update(p,.05);

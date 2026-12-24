@@ -2240,3 +2240,9 @@ html[data-display="standalone"] body > * {
 }
 .desktop-controls.touch-controls>.joystick,
 .desktop-controls.touch-controls>.touch-actions{pointer-events:auto;}
+
+/* Non-interactive HUD metadata must not swallow canvas POV drags. The
+   header spans the screen even when its text occupies only the right edge. */
+.hud > .gtd-auto-header { pointer-events: none; }
+.hud > .gtd-auto-header :is(button, input, select, a, [role="button"]) { pointer-events: auto; }
+.hud > .gtd-auto-header.is-hidden :is(button, input, select, a, [role="button"]) { pointer-events: none; }

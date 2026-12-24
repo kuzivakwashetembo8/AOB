@@ -34,3 +34,6 @@ dist-ssr
 # OFFLINE-001 generated, pinned build-time runtime resources (not unverified source binaries)
 public/offline001/
 .offline001/
+
+# PERF-004 source-derived build outputs
+public/GLBs/PerformanceFleet/
