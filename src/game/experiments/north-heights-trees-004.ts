@@ -54,7 +54,7 @@ export function planNorthHeightsTrees004(
  * thin-instance buffer, regardless of how many urban planting positions exist.
  */
 export async function placeNorthHeightsTrees004(
-  scene:Scene, placements:readonly TreeLocation[],mobile=false,
+  scene:Scene, placements:readonly TreeLocation[],mobile=false,viewRadius?:()=>number,
 ):Promise<{trees:number;meshInstances:number;sourceMeshes:number;
   update:(camera:Vector3,dt:number)=>void;dispose:()=>void}>{
   const imported=await SceneLoader.ImportMeshAsync("","/GLBs/Infrastructure/","tree_low_poly_lowpoly.glb",scene);
@@ -100,12 +100,13 @@ export async function placeNorthHeightsTrees004(
         place.z-(-Math.sin(angle)*midX+Math.cos(angle)*midZ)*scale,
       ));
   });
-  const residencyRadius=mobile?125:180;
+
   const spatialIndex=new NorthHeightsTreeSpatialIndex004(placements,48);
   const matrixArrays=matrices.map(matrix=>matrix.toArray());
   let disposed=false;
   function refresh(center:Vector3){
     if(disposed)return;
+    const residencyRadius=viewRadius?.()??(mobile?125:180);
     const delta=spatialIndex.update(center,residencyRadius,residencyRadius+24,24);
     if(!delta.changed)return;
     // Rebuild GPU buffers only when player-centred cell residency changes.

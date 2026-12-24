@@ -204,7 +204,7 @@ async function sourceGroup(scene:Scene,kind:NorthHeightsLampKind012,
 
 export async function loadNorthHeightsStreetLamps012(
   scene:Scene,ground:(x:number,z:number)=>number,mobile:boolean,
-  trees:readonly Tree[]=NO_TREES,
+  trees:readonly Tree[]=NO_TREES,viewRadius?:()=>number,
 ):Promise<NorthHeightsLampRenderer012>{
   const locations=planNorthHeightsStreetLamps012(trees);
   const groups:Group[]=[];
@@ -237,8 +237,10 @@ export async function loadNorthHeightsStreetLamps012(
   });
   let time:NorthHeightsTime="dusk",disposed=false;
   const visibilityGate=createNorthHeightsVisibilityGate015();
-  const maxRadius=mobile?128:172;
+  let maxRadius=mobile?128:172;
   const refresh=(camera:Vector3)=>{
+    const radius=viewRadius?.()??maxRadius;
+    if(radius!==maxRadius){maxRadius=radius;visibilityGate.invalidate();}
     if(disposed||!visibilityGate.shouldRefresh(camera))return;
     const maxSquared=maxRadius**2;
     const visible:{pose:NorthHeightsLampPlacement012;height:number;distance:number}[]=[];

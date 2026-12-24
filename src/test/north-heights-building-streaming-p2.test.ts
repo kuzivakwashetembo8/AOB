@@ -1,3 +1,4 @@
+import {buildingRadius,normalizeBuildingRange} from "@/game/renderer/building-range";
 import {describe,expect,it,vi} from "vitest";
 import {Mesh,NullEngine,Scene} from "@babylonjs/core";
 import {buildNorthHeightsReconstruction} from "@/game/experiments/north-heights-reconstruction-001";
@@ -30,6 +31,9 @@ function indices(scene:Scene,prefix:string){
 }
 
 describe("NH P2 player-centred building geometry",()=>{
+ it("keeps existing saves on Near and bounds the larger windows",()=>{
+  expect([undefined,null,"invalid",0,"Near","Extended","Far"].map(v=>buildingRadius(normalizeBuildingRange(v)))).toEqual([1,1,1,1,1,2,3]);
+ });
  it("keeps the exact lot map, road meshes, textures, and full-detail material transforms; releases building detail outside the prepared area",()=>{
   const engine=new NullEngine(),baselineScene=new Scene(engine),candidateScene=new Scene(engine);
   try{
@@ -49,7 +53,8 @@ describe("NH P2 player-centred building geometry",()=>{
    expect(initial.detailIndices).toBeLessThanOrEqual(baseline.buildingDetailIndices*.3);
    expect(initial.detailIndices).toBe(indices(candidateScene,"nh-p2:detail:"));
    expect(initial.skylineIndices).toBe(indices(candidateScene,"nh-p2:skyline:"));
-   expect(initial.skylineIndices).toBeGreaterThan(0);
+   expect(initial.skylineIndices).toBe(0);
+   expect(candidateScene.meshes.some(m=>m.name.startsWith("nh-p2:skyline:"))).toBe(false);
    expect(initial.detailIndices+initial.skylineIndices).toBeLessThan(baseline.buildingDetailIndices);
    console.info("[NH-P2-TEST] Generated building index counts",JSON.stringify({
     baselineDetail:baseline.buildingDetailIndices,nearDetail:initial.detailIndices,skyline:initial.skylineIndices,
@@ -98,6 +103,23 @@ describe("NH P2 player-centred building geometry",()=>{
    stream.update(FINCH_START_005.spawn,false);
    expect(stream.stats.detailIndices).toBe(initial.detailIndices);
    expect(stream.stats.skylineIndices).toBe(initial.skylineIndices);
+   // Apply distance changes to a stationary player, then shrink and
+   // verify that no far cells survive in the submitted detail buffers.
+   const center={x:32,z:32};
+   stream.update(center,false,1);
+   const near=stream.stats;
+   stream.update(center,false,2);
+   expect(stream.stats.detailBlocks).toBe(25);
+   expect(stream.stats.detailIndices).toBeGreaterThan(near.detailIndices);
+   stream.update(center,false,3);
+   expect(stream.stats.detailBlocks).toBe(49);
+   expect(stream.stats.skylineIndices).toBe(0);
+   stream.update({x:319,z:319},false);
+   expect(stream.stats.detailBlocks).toBe(16);
+   stream.update(center,false,1);
+   expect(stream.stats.detailBlocks).toBe(9);
+   expect(stream.stats.residentBlocks).toBeLessThanOrEqual(25);
+   expect(indices(candidateScene,"nh-p2:detail:")).toBe(near.detailIndices);
    const invalid=stream.stats;stream.update({x:NaN,z:0});expect(stream.stats).toEqual(invalid);
    stream.dispose();stream.dispose();
    expect(candidateScene.meshes.some(m=>m.name.startsWith("nh-p2:"))).toBe(false);

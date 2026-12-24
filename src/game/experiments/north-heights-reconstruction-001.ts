@@ -415,7 +415,7 @@ function addFacade(city: InstancedCity, lot:Lot, x:number,z:number,base:number,
   facade("z",1);facade("z",-1);facade("x",1);facade("x",-1);
   // All facade bays are closed glazing. No pedestrian portal or visible entrance is generated.
 }
-function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean, skyline=false) {
+function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean) {
   const x=lot.x,z=lot.z,y=northHeightsGround(x,z),w=lot.width,d=lot.depth;
   const style=lot.family, height=lot.floors*lot.floorHeight;
   const wall=style==="glass" ? ["office-b","office-c","office-a"][lot.accent]! :
@@ -429,32 +429,6 @@ function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean, skyline=fals
   // portal impossible to step through. Keep a shallow 0.19m foundation:
   // accessible from normal terrain/sidewalk by the existing Rapier autostep.
   city.box("concrete",x,y+.095,z,w+1.8,.19,d+1.8);
-  if(skyline){
-    // Distant silhouette only: exact footprint, height and roof crown, with
-    // coarse material bands. No invisible floor slabs or lift shaft geometry.
-    // A solid backing avoids looking through the entire distant building.
-    const base=y+.8;
-    city.box(wall,x,base+height/2,z,w,height,d);
-    const pane=(podium?["glass","glass-mid","glass-dark"]:["glass-warm","glass-dark","glass-mid"])[lot.accent]!;
-    const frame=podium?"mullion":wall;
-    for(const side of ["x","z"] as const)for(const sign of [-1,1]){
-      const length=side==="z"?w:d;
-      const faceX=side==="z"?x:x+sign*(w/2+.035);
-      const faceZ=side==="z"?z+sign*(d/2+.035):z;
-      city.box(pane,faceX,base+height/2,faceZ,side==="z"?length-.5:.045,
-        height-.24,side==="z"?.045:length-.5);
-      // At distance a few representative bands preserve the facade's character.
-      const stride=Math.max(2,Math.ceil(lot.floors/5));
-      for(let f=stride;f<lot.floors;f+=stride){
-        city.box(frame,faceX+ (side==="x"?sign*.05:0),base+f*lot.floorHeight,faceZ+(side==="z"?sign*.05:0),
-          side==="z"?length:.16,podium?.38:.62,side==="z"?.16:length);
-      }
-      for(const offset of [-length/4,length/4]){
-        city.box(frame,faceX+(side==="z"?offset:sign*.05),base+height/2,faceZ+(side==="x"?offset:sign*.05),
-          .16,height,.16);
-      }
-    }
-  }else{
   // Physically empty rooms, no dark central cuboid, no furniture. One shared
   const shaft=northHeightsBuildingShaft019({id:lot.id,position:{x,z},
    overrides:{width:w,depth:d,floors:lot.floors,floorHeight:lot.floorHeight}});
@@ -505,7 +479,6 @@ function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean, skyline=fals
     // The shared facade-glass plane is now the single source of truth.
   }
   addFacade(city,lot,x,z,y+.8,height,w,d,style,lot.accent,mobile,wall);
-  }
   // Distinct roof silhouettes: parapets, crowns, elevator headhouses and
   // rooftop mechanics; not a flat repeated UV texture across whole skyline.
   const top = y+height+.8;
@@ -526,7 +499,7 @@ function buildBuilding(city:InstancedCity, lot:Lot, mobile:boolean, skyline=fals
   } else {
     city.box("roof-light",x+2,roofLevel+.9,z-2,Math.min(5,w*.22),1.8,Math.min(7,d*.24));
   }
-  if(style==="estate"&&!skyline) {
+  if(style==="estate") {
     city.box("grass-light",x,y+.40,z+d*.67,w*.78,.30,5);
     city.box("metal",x, y+2.2,z+d/2+3.1,w*.55,1.7,.13);
   }
@@ -599,50 +572,46 @@ class BuildingBatchesP2{
 }
 export class NorthHeightsBuildingStreamP2{
   private readonly lotsByCell=new Map<number,Lot[]>();
-  private readonly skyline=new Map<number,BuildingMatrices>();
+  private radius:1|2|3=1;
   private readonly resident=new Map<number,BuildingMatrices>();
   private readonly detailBatches:BuildingBatchesP2;
-  private readonly skylineBatches:BuildingBatchesP2;
   private center:BlockCell|null=null;
   private near:number[]=[];
   private warm:number[]=[];
   private detailIndices=0;
-  private skylineIndices=0;
   private builds=0;
   private releases=0;
   private disposed=false;
   constructor(private readonly scene:Scene,private readonly materials:InstancedCity,
     lots:readonly Lot[],private readonly mobile:boolean,spawn:BlockPoint){
     this.detailBatches=new BuildingBatchesP2(scene,materials,"nh-p2:detail:");
-    this.skylineBatches=new BuildingBatchesP2(scene,materials,"nh-p2:skyline:");
     for(const lot of lots){
       const cell=cellAt(lot,null),key=blockKey(cell.ix,cell.iz);
       const group=this.lotsByCell.get(key)??[];
       group.push(lot);this.lotsByCell.set(key,group);
     }
-    // Only a cheap silhouette recipe is prepared for the whole map.
-    for(const key of this.lotsByCell.keys())this.skyline.set(key,this.compile(key,true));
     this.update(spawn,false);
   }
-  private compile(key:number,skyline:boolean){
+  private compile(key:number){
     const recipe=new InstancedCity(this.scene,this.materials);
-    for(const lot of this.lotsByCell.get(key)??[])buildBuilding(recipe,lot,this.mobile,skyline);
+    for(const lot of this.lotsByCell.get(key)??[])buildBuilding(recipe,lot,this.mobile);
     return recipe.takeMatrices();
   }
   private prepare(key:number){
-    if(!this.resident.has(key)){this.resident.set(key,this.compile(key,false));this.builds++;}
+    if(!this.resident.has(key)){this.resident.set(key,this.compile(key));this.builds++;}
   }
-  update(point:BlockPoint,prepareWarm=true):void{
+  update(point:BlockPoint,prepareWarm=true,radius:1|2|3=this.radius):void{
     if(this.disposed||!Number.isFinite(point.x)||!Number.isFinite(point.z))return;
     const center=cellAt(point,this.center);
-    if(center.ix!==this.center?.ix||center.iz!==this.center?.iz){
+    if(center.ix!==this.center?.ix||center.iz!==this.center?.iz||radius!==this.radius){
+      this.radius=radius;
       this.center=center;
-      this.near=blockRing(center,1);
+      this.near=blockRing(center,radius);
       const nearSet=new Set(this.near);
-      const retained=blockRing(center,2),retainSet=new Set(retained);
+      const retained=blockRing(center,radius+1),retainSet=new Set(retained);
       this.warm=retained.filter(key=>!nearSet.has(key));
-      // Release CPU preparation outside the 5x5 window. Replacement of the
-      // two GPU buffer families below releases the prior active instance data.
+      // One CPU-only ring anticipates movement. Beyond the visible blocks
+      // there is no building geometry, exposing the live sky at every hour.
       for(const key of this.resident.keys())if(!retainSet.has(key)){
         this.resident.delete(key);this.releases++;
       }
@@ -651,9 +620,7 @@ export class NorthHeightsBuildingStreamP2{
       // scene before the next draw; never reveal an empty cell.
       for(const key of this.near)this.prepare(key);
       const visibleDetail=this.near.map(key=>this.resident.get(key)!);
-      const distant=[...this.skyline.entries()].filter(([key])=>!nearSet.has(key)).map(([,v])=>v);
       this.detailIndices=this.detailBatches.replace(combineMatrices(visibleDetail));
-      this.skylineIndices=this.skylineBatches.replace(combineMatrices(distant));
     }
     if(prepareWarm&&this.resident.size<this.near.length+this.warm.length){
       // At most one quiet CPU-only recipe per rendered frame. The nearest
@@ -669,15 +636,15 @@ export class NorthHeightsBuildingStreamP2{
     }
   }
   get stats():BuildingStreamStatsP2{
-    return {detailIndices:this.detailIndices,skylineIndices:this.skylineIndices,
+    return {detailIndices:this.detailIndices,skylineIndices:0,
       detailBlocks:this.near.length,preparedBlocks:this.resident.size-this.near.length,
       residentBlocks:this.resident.size,builds:this.builds,releases:this.releases};
   }
   dispose(){
     if(this.disposed)return;
-    this.disposed=true;this.detailBatches.dispose();this.skylineBatches.dispose();
-    this.resident.clear();this.skyline.clear();this.lotsByCell.clear();
-    this.near=[];this.warm=[];this.detailIndices=0;this.skylineIndices=0;
+    this.disposed=true;this.detailBatches.dispose();
+    this.resident.clear();this.lotsByCell.clear();
+    this.near=[];this.warm=[];this.detailIndices=0;
   }
 }
 /** South Ward's two-lane centre dash: one mark per road span, never over junctions. */
@@ -779,7 +746,7 @@ export function buildNorthHeightsReconstruction(scene:Scene, mobile:boolean,
   const staticInstances=city.commit();
   const buildingStream=streamSpawn?new NorthHeightsBuildingStreamP2(scene,city,lots,mobile,streamSpawn):null;
   const buildingDetailIndices=buildingStream?.stats.detailIndices??baselineDetailIndices;
-  const instances=staticInstances+(buildingStream?(buildingDetailIndices+buildingStream.stats.skylineIndices)/BOX_INDICES:0);
+  const instances=staticInstances+(buildingStream?buildingDetailIndices/BOX_INDICES:0);
   const treeLocations=parkPlan;
   const trees=treeLocations.length;
   console.info("[NH-REBUILD-004] owner tree positions planned",{

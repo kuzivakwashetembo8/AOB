@@ -63,6 +63,12 @@ export const tasks: Check[] = [
 ];
 export const shipped: Check[] = [
   {
+    title: "Share one visibility distance across the city",
+    summary: "Keep nearby detail as streets, buildings, greenery and traffic fade into the sky together.",
+    criteria: "Follow the player and match the current sky at all three distances. Keep the map and collisions intact.",
+    evidence: "Web preview · Changing World visibility while stationary moved the horizon across the intersection at Near (60 m), Extended (124 m) and Far (188 m).",
+  },
+  {
     title: "Simplify distant traffic",
     summary: "Use lightweight vehicles at distance and detailed models up close.",
     criteria: "Load both representations for all eight models in North Heights.",
