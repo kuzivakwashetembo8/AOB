@@ -626,8 +626,9 @@ export function createReesePlayer001(scene:Scene,
     else for(let side=0;side<2;side++){
      let height=Infinity;
      for(let i=0;i<footGroundContactOffsets.length;i++){
-      if(keyOf(footGroundContactOffsets[i].bone.name).startsWith(side===0?"left":"right"))
-       height=Math.min(height,rotatedSoleYs[i]-anchor.position.y-fitGroundCorrection);
+      const contact=footGroundContactOffsets[i],soleY=rotatedSoleYs[i];
+      if(contact&&soleY!==undefined&&keyOf(contact.bone.name).startsWith(side===0?"left":"right"))
+       height=Math.min(height,soleY-anchor.position.y-fitGroundCorrection);
      }
      if(height>.075&&Number.isFinite(height))footLifted[side]=true;
      else if(height<=.035&&footLifted[side]){
