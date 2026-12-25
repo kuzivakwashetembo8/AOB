@@ -1,7 +1,7 @@
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
-import {X,Hand,Crosshair,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
+import {X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {FINCH_INTRO_005,finchMissionVisit005} from "@/game/experiments/north-heights-finch-intro-005";
 import {DIANE_DIALOGUE_REPORT_001,DIANE_DIALOGUE_FAILED_009,DIANE_START_HINT_001,readDianeProgress001,dianeObjective001,type DianeMissionView001}
@@ -383,7 +383,7 @@ function NorthHeightsPreview(){
     health:100,reputation:0,heat:0,speed:vehicleSpeed,vehicle,
     meridianTime:clock,meridianMinuteOfDay:Math.floor(meridianMinute),
     meridianTimeScale:meridianSpeed,interiorState:inside?"inside":"outside",
-    flying:machineView,
+    flying:machineView||mode==="fly",
   };
   return(
     <main className={"game-shell game-viewport relative h-[100dvh] w-full overflow-hidden bg-[#07111c] text-white"+
@@ -458,7 +458,7 @@ function NorthHeightsPreview(){
          aria-label="Machine Camera Activate · Disable to return to John">
          Machine Camera Activate · Disable to return to John
        </div>}
-      {ready&&!paused&&!vehicle&&!machineView&&<Button type="button" variant="control"
+      {ready&&!paused&&!vehicle&&!machineView&&settings.enableCharacter&&<Button type="button" variant="control"
          data-testid="lms-first-person-toggle"
          aria-label={settings.firstPersonShooting?"Switch to third-person view":"Switch to first-person shooting view"}
          title={settings.firstPersonShooting?"Return to third-person view":"Enable first-person shooting view"}
@@ -468,14 +468,14 @@ function NorthHeightsPreview(){
          onClick={()=>{setAimGuideActive(false);const next={...settings,firstPersonShooting:!settings.firstPersonShooting};save(next);controller.current?.applySettings(next);}}>
          <Camera size={18}/>
        </Button>}
-      {ready&&!paused&&!vehicle&&<Button type="button" variant="control"
+      {ready&&!paused&&!vehicle&&mode==="walk"&&<Button type="button" variant="control"
          data-testid="aob-machine-camera" aria-label={machineView?"Return to Reese":"Activate Machine camera"}
          title={machineView?"Return to Reese":"The Machine · Surveillance POV"}
          className="gtd-machine-camera-always flex items-center justify-center border border-white/20 bg-black/55"
          onClick={()=>setMachineView(controller.current?.toggleMachineCamera()??false)}>
          <Camera size={18}/>
        </Button>}
-      {ready&&!paused&&!vehicle&&<Button type="button" variant="control"
+      {ready&&!paused&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
          data-testid="reese-hand-selector"
          aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
          title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
@@ -536,13 +536,21 @@ function NorthHeightsPreview(){
       />}
       {ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
         <div className="aob010-context-actions" aria-label="Contextual vehicle and elevator controls">
+          {!settings.enableCharacter&&!vehicle&&!activeLift?.available&&
+            <Button type="button" variant="control" data-testid="ual-flight"
+              className="aob-game-glass-panel aob010-context-button"
+              aria-pressed={mode==="fly"} aria-label={mode==="fly"?"Land UAL Soldier":"Activate UAL flight"}
+              title={mode==="fly"?"Land (V)":"Fly (V) · Space to rise · Ctrl to descend"}
+              onClick={()=>controller.current?.action("fly",true)}>
+              {mode==="fly"?<ArrowDownToLine size={25}/>:<Rocket size={25}/>}
+            </Button>}
           {activeLift&&<Button type="button" variant="control"
             className="aob-game-glass-panel aob010-context-button"
             data-testid="aob005-lift-independent" aria-label="Open elevator floor keypad"
             title="Choose elevator floor" onClick={()=>setKeypadDismissedId(null)}>
               <ListOrdered size={21}/>
             </Button>}
-          {(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
+          {mode==="walk"&&(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
             (!activeLift?.available||keypadDismissedId===activeLift.buildingId)&&
             <Button type="button" variant="control"
               data-testid="aob010-vehicle-context" className="aob-game-glass-panel aob010-context-button"
@@ -563,13 +571,13 @@ function NorthHeightsPreview(){
           if(ok)setKeypadDismissedId(activeLift.buildingId);
          }}/>}
       {touchVisible&&!paused&&!mapOpen&&<TouchControls settings={settings} send={send}
-        driving={vehicle!==null} flying={machineView} armed={heldItem!=="hand"}
-        combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
+        driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
+        combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25} onAction={()=>undefined}/>}
       {desktopVisible&&!paused&&!mapOpen&&<DesktopControls send={send} onAction={()=>undefined}
-        driving={vehicle!==null} flying={machineView} armed={heldItem!=="hand"}
-        combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
+        driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
+        combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25}/>}
       {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}

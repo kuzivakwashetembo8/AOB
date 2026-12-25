@@ -1,3 +1,4 @@
+import {MotionSounds} from "../character/motion-sounds";
 import {crashOffset,decodeCarSounds,engineLoops,engineMix} from "./car-sounds";
 import {ShoeSteps} from "../character/shoe-steps";
 import {FOOT_PROFILES,type CharacterCue} from "../character/character-audio-001";
@@ -141,6 +142,7 @@ export class ProceduralVehicleAudio021 {
   private carBank:AudioBuffer|null=null;
   private nextCrash=0;
   private nextPlayerCrash=0;
+  private motion:MotionSounds|null=null;
   private shoes:ShoeSteps|null=null;
   private automaticFireSource:AudioBufferSourceNode|null=null;
   private automaticFireGain:GainNode|null=null;
@@ -194,6 +196,7 @@ export class ProceduralVehicleAudio021 {
           if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
         }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
         this.applyVolume();
+        this.motion=new MotionSounds(ctx,this.playerBus,buffer);
       }
       if(this.ctx?.state==="suspended"){
         void this.ctx.resume().then(()=>{
@@ -208,8 +211,8 @@ export class ProceduralVehicleAudio021 {
   setSettings(next:ProceduralVehicleSoundSettings021):void{
     this.volume=next;if(next.muted)this.stopAutomaticFire();this.applyVolume();
   }
-  setPaused(value:boolean):void{this.paused=value;if(value)this.stopAutomaticFire();this.applyVolume();}
-  setHidden(value:boolean):void{this.hidden=value;if(value)this.stopAutomaticFire();this.applyVolume();}
+  setPaused(value:boolean):void{this.paused=value;if(value)this.quietMotion();if(value)this.stopAutomaticFire();this.applyVolume();}
+  setHidden(value:boolean):void{this.hidden=value;if(value)this.quietMotion();if(value)this.stopAutomaticFire();this.applyVolume();}
   private applyVolume():void{
     const ctx=this.ctx,bus=this.masterBus;
     if(!ctx||!bus)return;
@@ -220,12 +223,23 @@ export class ProceduralVehicleAudio021 {
     fade(bus.gain,audible?master*effects*.42:0,ctx.currentTime,.06);
   }
   /** Character transients share the existing unlocked effects mixer. */
-  playCharacterCue(cue:CharacterCue):void{
+  updateMotion(reese:boolean,speed:number,fall:number,flight:boolean){
+    if(this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted)
+      this.motion?.update(reese,speed,fall,flight);
+  }
+  quietMotion(){this.motion?.quiet();}
+  vehicleMotion(enter:boolean){
+    if(this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted)
+      this.motion?.vehicle(enter);
+  }
+  playCharacterCue(cue:CharacterCue,distanceGain=1):void{
     const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
     if(!ctx||!noise||!bus||!this.isUnlocked||this.paused||this.hidden||this.volume.muted)return;
     try{
       const profile=FOOT_PROFILES[cue.surface];
-      const level=profile.level*(cue.kind==="step"?.5:1);
+      const level=profile.level*(cue.kind==="step"?.5:1)*distanceGain;
+      if(cue.kind==="land")this.motion?.impact(cue.strength);
+      else this.motion?.rustle(cue.strength*distanceGain);
       if(cue.kind==="step"&&this.shoes){
         this.shoes.play(ctx,bus,cue,level);
         return;
@@ -429,8 +443,9 @@ export class ProceduralVehicleAudio021 {
     this.playerBus?.disconnect();
     this.trafficBus?.disconnect();
     this.masterBus?.disconnect();
+    this.motion?.dispose();
     if(this.ctx){void this.ctx.close().catch(()=>{});}
-    this.ctx=null;this.noise=null;this.shoes=null;this.carBank=null;this.playerBus=null;
+    this.motion=null;this.ctx=null;this.noise=null;this.shoes=null;this.carBank=null;this.playerBus=null;
     this.trafficBus=null;this.masterBus=null;this.enabled=false;
   }
 }

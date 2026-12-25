@@ -19,10 +19,10 @@ describe("NH-007 shared settings and controls",()=>{
     expect(northHeightsUnavailableAction007("vehicle")).toMatch(/No drivable vehicle/);
   });
   it("uses one Rapier player with two switchable actual GLB visual actors",()=>{
-    expect(engine).toContain("loadMeridiaCharacterTrial(scene)");
+    expect(engine).toContain("loadMeridiaCharacterTrial(scene,true)");
     expect(engine).toContain("createReesePlayer001(scene)");
-    expect(engine).toContain("actor.anchor.setEnabled(enabled)");
-    expect(engine).toContain("humanoid.root.setEnabled(!enabled)");
+    expect(engine).toContain("actor.setDrivingHidden(!!ridingSedanId&&enabled)");
+    expect(engine).toContain("humanoid.root.setEnabled(!ridingSedanId||enabled)");
     // A.O.B: former G key toggles camera-only Machine surveillance, not character flight.
     expect(engine).toContain("controller.toggleMachineCamera()");
     expect(engine).toContain("machineView=!machineView");

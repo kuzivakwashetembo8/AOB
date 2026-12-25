@@ -26,6 +26,7 @@ export interface NorthHeightsWalk005 {
     speed:number;
     verticalVelocity:number;
   };
+  transfer(position:{x:number;y:number;z:number}):boolean;
   reset(x:number,z:number):void;
   dispose():void;
 }
@@ -175,6 +176,12 @@ export async function createNorthHeightsWalk005(
     return {
       physics,buildingCount,surfaceCount,staticCollisionCounts,upperFloorPlan,...(floorResidency?{floorResidency}:{}),
       reset,
+      transfer(position){
+        if(floorResidency&&!floorResidency.prepare(position))return false;
+        verticalVelocity=0;grounded=false;jumpHeld=false;
+        physics.setPlayerPosition(position);
+        return true;
+      },
       step(input){
         if(disposed)throw Error("NH-005: physics stepped after disposal");
         const dt=Math.min(1/30,Math.max(0,input.dt));

@@ -30,8 +30,14 @@ export class ShoeSteps {
     source.playbackRate.value = .96 + (cue.strength - .55) * .42 + cue.side * .018;
     tone.type = "lowpass";
     tone.Q.value = -.5;
-    tone.frequency.value = soft ? 3800 : cue.surface === "asphalt" ? 5200 :
-      cue.surface === "pavement" ? 6500 : 7900;
+    if(cue.surface==="metal"||cue.surface==="wood"){
+      tone.type="peaking";
+      tone.frequency.value=cue.surface==="metal"?2700:360;
+      tone.Q.value=2.4;tone.gain.value=8;
+    }else{
+      tone.frequency.value = soft ? 3800 : cue.surface === "asphalt" ? 5200 :
+      cue.surface === "pavement" ? 6500 : cue.surface==="concrete"?4400:7900;
+    }
     gain.gain.value = level * cue.strength;
     source.connect(tone);
     tone.connect(gain);
