@@ -1448,6 +1448,11 @@ export async function createNorthHeightsCity8(
         solidField.isCarClear(pose,agent.length,agent.width,agent.id));
       traffic.configureContactImpulses((agent,pose)=>
         solidField.carImpactAt(pose,agent.id));
+      traffic.onImpact=(car,other,speed)=>{
+        const player=car.id===ridingSedanId||other?.id===ridingSedanId;
+        if(!player&&(car.x-camera.position.x)**2+(car.z-camera.position.z)**2>62**2)return;
+        vehicleAudio.playCrash(car.x,northHeightsGround(car.x,car.z),car.z,speed,player);
+      };
       const registerTrafficHulls=()=>{
         if(!traffic||!walk)return;
         const live=new Set(traffic.agents.map(a=>a.id));
