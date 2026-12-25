@@ -1,3 +1,4 @@
+import {FOOT_PROFILES,type CharacterCue} from "../character/character-audio-001";
 /** GTD-AUDIO-021: real-time, file-free vehicle sound renderer for NH012 traffic.
  * All oscillators/noise are created IN the browser; no samples fetched.
  * This module is never the owner of vehicle movement, traffic or radio.
@@ -223,6 +224,24 @@ export class ProceduralVehicleAudio021 {
     src.connect(filter);filter.connect(gain);gain.connect(bus);
     src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();};
     src.start(now);src.stop(now+.19);
+  }
+  /** Character transients share the existing unlocked effects mixer. */
+  playCharacterCue(cue:CharacterCue):void{
+    const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
+    if(!ctx||!noise||!bus||!this.isUnlocked||this.paused||this.hidden||this.volume.muted)return;
+    try{
+      const now=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+      const profile=FOOT_PROFILES[cue.surface];
+      const duration=cue.kind==="land"?.24:cue.kind==="jump"?.13:profile.duration;
+      source.buffer=noise;source.playbackRate.value=.85+cue.strength*.4+cue.side*.045;
+      filter.type="lowpass";filter.frequency.value=profile.frequency*(cue.kind==="land"?.65:1);
+      gain.gain.setValueAtTime(.001,now);
+      gain.gain.exponentialRampToValueAtTime(Math.max(.002,profile.level*(.6+cue.strength)*(cue.kind==="land"?1.8:1)),now+.008);
+      gain.gain.exponentialRampToValueAtTime(.001,now+duration);
+      source.connect(filter);filter.connect(gain);gain.connect(bus);
+      source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
+      source.start(now,Math.random()*.5);source.stop(now+duration+.01);
+    }catch{/* Audio must never interrupt gameplay. */}
   }
   /** AOB-009: gesture-unlocked, zero-download glass-map interface cue. */
   playMapCue(kind:"open"|"close"):void{
