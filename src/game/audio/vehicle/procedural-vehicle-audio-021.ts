@@ -321,6 +321,7 @@ export class ProceduralVehicleAudio021 {
   weaponShot(weapon:ReeseWeaponId001,space:ShotSpace){
     if(!this.paused&&!this.hidden&&!this.volume.muted)this.weapons?.shot(weapon,space);
   }
+  releaseBurst(){this.weapons?.release();}
   weaponHandling(weapon:ReeseWeaponId001,cue:Handling){
     if(!this.paused&&!this.hidden&&!this.volume.muted)this.weapons?.handle(weapon,cue);
   }

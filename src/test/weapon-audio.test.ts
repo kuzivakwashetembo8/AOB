@@ -1,6 +1,7 @@
 import {expect,it} from "vitest";
 import {WeaponMagazine,P19Magazine} from "../game/weapons/p19-magazine";
-import {reportMix} from "../game/audio/weapon-sounds";
+import {readFileSync} from "node:fs";
+import {bursts,reportMix} from "../game/audio/weapon-sounds";
 import {MeridianPhysics} from "../game/physics/rapier-world";
 
 it("reloads only after a full magazine and emits ordered cues once even on slow frames",()=>{
@@ -41,4 +42,20 @@ it("excludes the shooter, ignores misses and identifies a vehicle hit",async()=>
   expect(hit?.metal).toBe(true);
   expect(hit?.distance).toBeCloseTo(5);
   car.dispose();world.destroy();
+});
+
+it("keeps both automatic cycles continuous across six 100 ms intervals",()=>{
+  const wav=readFileSync("src/game/audio/weapon.wav");
+  const sr=wav.readUInt32LE(24),start=wav.indexOf("data")+8;
+  const pcm=new Int16Array(wav.buffer,wav.byteOffset+start,(wav.length-start)/2);
+  for(const {start,end} of Object.values(bursts)){
+    const samples=pcm.slice(Math.round(start*sr),Math.round(end*sr));
+    expect(samples.length).toBe(sr*.6);
+    for(let i=0;i<samples.length;i+=sr*.02){
+      const window=samples.slice(i,i+sr*.02);
+      const rms=Math.sqrt(window.reduce((sum,x)=>sum+x*x,0)/window.length);
+      expect(rms).toBeGreaterThan(1000);
+    }
+  }
+  expect(bursts.m4a1.start).toBe(bursts.mpx9.end);
 });

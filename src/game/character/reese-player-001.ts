@@ -280,6 +280,7 @@ export function createReesePlayer001(scene:Scene,
  let combatHeld=false;
  let automaticFireElapsedMs=0;
  let combatShotHandler:((weapon:ReeseWeaponId001,muzzle:Vector3)=>void)|null=null;
+ let releaseBurst:(()=>void)|null=null;
  let handling:((weapon:ReeseWeaponId001,cue:Handling)=>void)|null=null;
  let fireOverlay:AnimationGroup|null=null;
  let currentGait:"idle"|"walk"|"run"="idle";
@@ -695,6 +696,7 @@ export function createReesePlayer001(scene:Scene,
   return null;
  }
  function stopCombatFire(interruptPresentation=false){
+  if(combatHeld)releaseBurst?.();
   combatHeld=false;automaticFireElapsedMs=0;
   if(interruptPresentation){fireOverlay?.stop();fireOverlay=null;}
  }
@@ -740,6 +742,7 @@ export function createReesePlayer001(scene:Scene,
    }
    mag.fire();
    combatShotHandler?.(selectedWeapon,muzzle);
+   if(!mag.rounds||!combatHeld)releaseBurst?.();
    shotSerial++;muzzleEffect.emit(muzzle,selectedWeapon);
   }else{
    if(!groups.punch)return null;combatRemaining=.55;play(groups.punch,false);
@@ -1151,8 +1154,8 @@ export function createReesePlayer001(scene:Scene,
   /** Animation-and-audio-only: never performs damage, rays or projectile simulation. */
   triggerCombat(): "punch"|"shoot"|null {return triggerCombatInternal();},
   setCombatHeld(pressed:boolean):"punch"|"shoot"|null{return setCombatHeld(pressed);},
-  setCombatShotHandlers(onShot:(weapon:ReeseWeaponId001,muzzle:Vector3)=>void,onHandle:(weapon:ReeseWeaponId001,cue:Handling)=>void){
-   combatShotHandler=onShot;handling=onHandle;
+  setCombatShotHandlers(onShot:(weapon:ReeseWeaponId001,muzzle:Vector3)=>void,onHandle:(weapon:ReeseWeaponId001,cue:Handling)=>void,onRelease:()=>void){
+   combatShotHandler=onShot;handling=onHandle;releaseBurst=onRelease;
   },
   get combatReady(){return !!groups.punch&&!!groups.pistolAim&&!!groups.pistolFire;},
   get shotsFired(){return shotSerial;},

@@ -49,12 +49,14 @@ describe("COMBAT-002 integration contracts", () => {
     expect(world).toContain("actor?.setCombatHeld(false)");
     expect(world).toContain("vehicleAudio.weaponHandling(weapon,cue)");
   });
-  it("drives single reports from accepted shots and stops pending cues on lifecycle boundaries",()=>{
+  it("stops burst audio at trigger release, magazine depletion and lifecycle boundaries",()=>{
     const actor=read("src/game/character/reese-player-001.ts");
     expect(actor.match(/combatShotHandler\?\.\(/g)).toHaveLength(1);
     expect(actor).toContain("combatShotHandler?.(selectedWeapon,muzzle)");
     const audio=read("src/game/audio/vehicle/procedural-vehicle-audio-021.ts");
-    expect(audio).not.toContain("startAutomaticFire");
+    expect(actor).toContain("if(combatHeld)releaseBurst?.()");
+    expect(actor).toContain("if(!mag.rounds||!combatHeld)releaseBurst?.()");
+    expect(audio).toContain("releaseBurst(){this.weapons?.release();}");
     expect(audio.match(/if\(value\)this.weapons\?\.clear\(\)/g)).toHaveLength(2);
     expect(audio).toContain("if(next.muted)this.weapons?.clear()");
     expect(audio).toContain("this.weapons?.dispose()");

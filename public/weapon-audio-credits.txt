@@ -6,3 +6,4 @@ Cloth-rustle-1 by Kenney. See full source credits and licenses:
 https://github.com/Leonxlnx/earshot/blob/613c86743cc912c1dbbbf7a8c54ac472184b5b05/earshot/data/resyn/CREDITS.md
 AOB edits include resynthesis, additional transients, pitch and timing changes,
 layering, filtering, fades and mono resampling. These are game sound designs.
+MPX-9 and M4A1 sustained fire layers use the same sources, mixed into seamless six-round cycles.
