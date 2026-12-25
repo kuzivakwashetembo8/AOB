@@ -34,13 +34,15 @@ describe("FINCH-ROOM-022 pilot polishing",()=>{
   scene.dispose();
   engine.dispose();
  });
- it("limits clear top-edge glazing to the Finch office level",()=>{
+ it("uses the neighbouring tower glazing on all 53 floors including the flush upper pane",()=>{
   const source=readFileSync(resolve(process.cwd(),
    "src/game/experiments/north-heights-reconstruction-001.ts"),"utf8");
   expect(source).toContain('lot.id==="NH-04-06-L2"&&lot.floors===53');
   expect(source).toContain('const regularGlassHeight=finchOffice?officeGlassStart:height');
-  expect(source).toContain('city.box("finch-office-clear"');
+  expect(source).toContain('city.box(pane,xg,');
+  expect(source).toContain('hq.glazingAccent=neighbour.accent');
+  expect(source).toContain('[lot.glazingAccent??accent]');
   expect(source).toContain("const stride=finchOffice?1:");
-  expect(source).toContain('mat.alpha=.12');
+  expect(source).not.toContain("finch-office-clear");
  });
 });

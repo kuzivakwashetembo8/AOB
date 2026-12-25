@@ -260,7 +260,7 @@ export function TouchControls({
   } as CSSProperties;
   const [lowCrouch,setLowCrouch]=useState(false);
   useEffect(()=>{if(!armed)setLowCrouch(false);},[armed]);
-  const arrowMode = driving && !passenger && settings.drivingTouchLayout === "arrows";
+  const arrowMode = driving && (passenger || settings.drivingTouchLayout === "arrows");
   return (
     <div
       className={`touch-controls ${arrowMode ? "driving-arrow-mode" : ""} ${driving ? "gtd-driving" : flying ? "gtd-flying" : "gtd-walking"} positions-${settings.position.toLowerCase()} ${!arrowMode && settings.handedness === "Left-handed" ? "left-handed" : ""}`}

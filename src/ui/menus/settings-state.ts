@@ -9,7 +9,7 @@ export function normalizeThirdPersonCameraDistance(value:unknown):number{
 }
 export type DrivingTouchLayout = "drag" | "arrows";
 export function normalizeDrivingTouchLayout(value: unknown): DrivingTouchLayout {
-  return value === "arrows" ? "arrows" : "drag";
+  return value === "drag" ? "drag" : "arrows";
 }
 export type Settings = {
   enableCharacter: boolean;
@@ -61,7 +61,7 @@ export const defaults: Settings = {
   footIKPrediction: false,
   footIKReachCm: 50,
   footIKPredictionMs: 220,
-  drivingTouchLayout: "drag",
+  drivingTouchLayout: "arrows",
   quality: "High",
   buildingRange: "Near",
   renderClarity: "Auto",
@@ -100,7 +100,7 @@ export function useSettings(active = true) {
     try {
       const value = localStorage.getItem("gtd-interface-settings");
       if (value) {
-        const stored = JSON.parse(value) as Partial<Settings>;
+        const stored = JSON.parse(value) as Partial<Settings> & { drivingLayoutVersion?: number };
         // The original "Enable Character: OFF" was a legacy default, not
         // proof of an explicit UAL choice. Migrate once to Voight on existing
         // devices. After migration, an explicitly saved OFF remains respected.
@@ -128,7 +128,9 @@ export function useSettings(active = true) {
           footIKPrediction: stored.footIKPrediction === true,
           footIKReachCm: Number.isFinite(stored.footIKReachCm) ? Math.max(15,Math.min(100,Number(stored.footIKReachCm))) : 50,
           footIKPredictionMs: Number.isFinite(stored.footIKPredictionMs) ? Math.max(100,Math.min(500,Number(stored.footIKPredictionMs))) : 220,
-          drivingTouchLayout: normalizeDrivingTouchLayout(stored.drivingTouchLayout),
+          // Older saves persisted Drag even when the user never chose it.
+          drivingTouchLayout: stored.drivingLayoutVersion === 2
+            ? normalizeDrivingTouchLayout(stored.drivingTouchLayout) : "arrows",
           thirdPersonCameraDistanceMeters: normalizeThirdPersonCameraDistance(stored.thirdPersonCameraDistanceMeters),
           firstPersonShooting: stored.firstPersonShooting === true,
           buildingRange: normalizeBuildingRange(stored.buildingRange),
@@ -144,7 +146,7 @@ export function useSettings(active = true) {
     setSettings(value);
     try {
       localStorage.setItem("gtd-voight-default-v1", "1");
-      localStorage.setItem("gtd-interface-settings", JSON.stringify(value));
+      localStorage.setItem("gtd-interface-settings", JSON.stringify({...value, drivingLayoutVersion: 2}));
     } catch {
       /* Settings still apply for this session. */
     }

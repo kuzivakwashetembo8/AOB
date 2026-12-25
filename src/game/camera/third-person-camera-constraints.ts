@@ -73,13 +73,15 @@ export function resolveNorthHeightsThirdPersonCamera(
       radius=Math.min(radius,Math.max(1.65,entry*distance-.3));
     }
   }
-  const bounded={
-    x:clamp(origin.x+direction.x*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
+  // Actor and detached-camera limits do not apply to the follow boom.
+  // The last street can lie beyond the free-camera boundary.
+  const boom={
+    x:origin.x+direction.x*radius,
     y:origin.y+direction.y*radius,
-    z:clamp(origin.z+direction.z*radius,-NORTH_HEIGHTS_CAMERA_LIMIT,NORTH_HEIGHTS_CAMERA_LIMIT),
+    z:origin.z+direction.z*radius,
   };
-  const {x,z}=rearAligned?constrainNorthHeightsRearCameraXZ(actor,bounded,yaw):bounded;
-  let y=bounded.y;
+  const {x,z}=rearAligned?constrainNorthHeightsRearCameraXZ(actor,boom,yaw):boom;
+  let y=boom.y;
   // Camera and every sightline sample remain above actual graded ground.
   for(let i=1;i<=8;i++){
     const t=i/8,px=target.x+(x-target.x)*t,pz=target.z+(z-target.z)*t;
