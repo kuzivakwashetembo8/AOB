@@ -432,3 +432,13 @@
   position: sticky;
   top: 0;
 }
+.rd-timing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 14px;
+  padding: 16px 0;
+  border-block: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.rd-timing dt { color: var(--dim); font-size: 14px; }
+.rd-timing dd { margin: 4px 0 0; color: var(--mint); font-size: 17px; }

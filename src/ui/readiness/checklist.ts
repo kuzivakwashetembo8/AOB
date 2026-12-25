@@ -11,13 +11,13 @@ export type AndroidReport = {
   offlineVerified: boolean;
 };
 export const report: AndroidReport = {
-  revision: "6ea55ee",
-  bytes: 156535527,
+  revision: "662b341",
+  bytes: 156536527,
   minutes: null,
   smooth: false,
   crashed: false,
   qualityVerified: true,
-  comparison: `Matched three North Heights views on 6ea55ee against e3bc024 at 1024 × 576 in Chromium. All 60 individual pedestrian renders were pixel-identical. Traffic models and road assets retained their original bytes.`,
+  comparison: `Approved the shared horizon on 35962a9, identical in source to 662b341. Matched three North Heights views on 6ea55ee against e3bc024 at 1024 × 576 in Chromium. All 60 individual pedestrian renders were pixel-identical. Traffic models and road assets retained their original bytes.`,
   offlineVerified: false,
 };
 
@@ -55,7 +55,7 @@ export const tasks: Check[] = [
   {
     title: "Separate production assets",
     evidence:
-      "The export excludes development references and redundant root textures. The offline bundle passed integrity checks and loaded North Heights, distant traffic and all eight gallery vehicles locally.",
+      "On 662b341 the signed APK measured 156,536,527 bytes. All 1,009 offline resources and eight vehicle pairs passed integrity checks. The export excludes development references and redundant root textures. The offline bundle passed integrity checks and loaded North Heights, distant traffic and all eight gallery vehicles locally.",
     summary: "Keep development models and unused artwork out of the export.",
     criteria:
       "Trace asset dependencies, package only required files and verify every playable route offline, including the vehicle gallery and distant traffic.",

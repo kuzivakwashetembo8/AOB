@@ -22,6 +22,16 @@ export type ResourceHistory = {
   started: number;
   state: "running" | "paused" | "closed" | "context lost";
   samples: ResourceSample[];
+  // Optional so sessions from earlier APKs remain readable.
+  timing?: {
+    activeMs: number;
+    firstMs: number | null;
+    latestMs: number | null;
+    minutes: number;
+    worstMs: number;
+    worstAt: number;
+    over100: number;
+  };
 };
 export function readHistory(older = false): ResourceHistory | null {
   try {
@@ -53,7 +63,19 @@ export function resourceHistory(
   population: () => { appearances: number; evictions: number },
 ) {
   const engine = scene.getEngine();
+  const timing: NonNullable<ResourceHistory["timing"]> = {
+    activeMs: 0,
+    firstMs: null,
+    latestMs: null,
+    minutes: 0,
+    worstMs: 0,
+    worstAt: 0,
+    over100: 0,
+  };
+  let minuteFrames = 0,
+    minuteStart = 0;
   const history: ResourceHistory = {
+    timing,
     revision: __GTD_RELEASE_ID__.slice(0, 8),
     started: Date.now(),
     state: "running",
@@ -129,6 +151,23 @@ export function resourceHistory(
       if (last !== null) {
         const dt = at - last;
         elapsed += dt;
+        // Accumulate directly from frames, including spikes between retained
+        // samples. Fixed-size counters add no per-frame allocations or writes.
+        timing.activeMs = Math.floor(elapsed);
+        if (dt > 100) timing.over100++;
+        if (dt > timing.worstMs) {
+          timing.worstMs = dt;
+          timing.worstAt = Math.floor(elapsed / 1000);
+        }
+        minuteFrames++;
+        const minute = Math.floor(elapsed / 60000);
+        if (minute > timing.minutes) {
+          timing.latestMs = (elapsed - minuteStart) / minuteFrames;
+          if (timing.firstMs === null) timing.firstMs = timing.latestMs;
+          timing.minutes = minute;
+          minuteFrames = 0;
+          minuteStart = elapsed;
+        }
         windowMs += dt;
         count++;
         worst = Math.max(worst, dt);

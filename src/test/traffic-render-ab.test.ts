@@ -93,3 +93,25 @@ it("reuses only matching model and paint at block handoff and releases retired m
   renderer.dispose();expect(first.isDisposed()).toBe(true);
  }finally{scene.dispose();engine.dispose();}
 });
+
+it("skips hidden traffic before creating views, preserves edge cars and reacts on a stationary tick",()=>{
+ const sim=new NH012TrafficSimulator(0,120125,undefined,true);
+ sim.updateBlockTraffic({x:0,z:0});
+ const engine=new NullEngine(),scene=new Scene(engine);
+ const sources=new Map(FLEET_VEHICLES.map(model=>[model.id,new AssetContainer(scene)] as const));
+ const renderer=createNorthHeightsSedanTraffic009(scene,sim.graph,sources);
+ const snapshot=sim.snapshot(),agent=snapshot.agents[0]!;
+ const at=(radius:number,pin=false)=>renderer.update(snapshot,new Set(),undefined,
+   {x:agent.x-radius,z:agent.z},pin?new Set([agent.id]):new Set(),60);
+ const view=()=>scene.getTransformNodeByName("nh-fleet:"+agent.id);
+ try{
+  at(75);
+  expect(view()).toBeNull();
+  renderer.update(snapshot,new Set(),undefined,{x:agent.x-75,z:agent.z},new Set(),124);
+  expect(view()?.isEnabled()).toBe(true);
+  at(75);expect(view()?.isEnabled()).toBe(false);
+  at(75,true);expect(view()?.isEnabled()).toBe(true);
+  at(64);expect(view()?.isEnabled()).toBe(true);
+  expect(sim.snapshot()).toEqual(snapshot);
+ }finally{renderer.dispose();scene.dispose();engine.dispose();}
+});

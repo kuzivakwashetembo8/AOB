@@ -97,6 +97,9 @@ export function createWorldHorizon(scene: Scene, color: Color3, spawn: { x: numb
       state.z = point.z;
       state.radius = worldRadius(range);
     },
+    get radius() {
+      return state.radius;
+    },
     // Cover the 8 m movement gate and the outer branches/lamp arms.
     instanceRadius: () => state.radius + 16,
   };
