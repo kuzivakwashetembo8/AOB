@@ -40,9 +40,13 @@ const filters = ["All", "Remaining", "Complete"] as const;
 const stats = [
   {
     icon: Clock3,
-    title: "Android test target",
-    value: duration + " min",
-    note: report.crashed ? "Lagged and crashed" : gates[0]?.evidence ? "Passed" : "Test pending",
+    title: gates[0]?.evidence ? "Android gameplay" : "Android test target",
+    value: (gates[0]?.evidence ? report.minutes : duration) + " min",
+    note: report.crashed
+      ? "Lagged and crashed"
+      : gates[0]?.evidence
+        ? "Tester confirmed"
+        : "Test pending",
   },
   {
     icon: Eye,
@@ -178,7 +182,9 @@ function Readiness() {
             </li>
           ))}
         </ol>
-        {!visible.length && <p role="status">No checks in this view.</p>}
+        {!visible.length && (
+          <p role="status">{done === total ? "All checks complete." : "No checks in this view."}</p>
+        )}
         <footer>
           <span>Measured Android build · {report.revision}</span>
           <span>Progress reflects verified changes in the project.</span>
