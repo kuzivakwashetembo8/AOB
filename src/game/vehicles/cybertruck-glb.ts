@@ -153,6 +153,14 @@ export function instantiateFleetVehicle(
     const key=material.uniqueId+":"+paint;let variant=variants.get(key);
     if(!variant){
       variant=material.clone(model.id+":paint:"+paint);
+      // Babylon clones the dynamic reflection as a blank, unready texture.
+      // The source owns the uploaded sky and disposes it after all paints.
+      const sky=material.reflectionTexture;
+      if(sky instanceof DynamicTexture&&variant.reflectionTexture!==sky){
+        const blank=variant.reflectionTexture;
+        variant.reflectionTexture=sky;
+        blank?.dispose();
+      }
       variant.albedoColor=Color3.FromHexString(paint).toLinearSpace();
       variants.set(key,variant);
     }

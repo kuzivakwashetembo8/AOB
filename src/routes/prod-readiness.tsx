@@ -47,8 +47,8 @@ const stats = [
   {
     icon: Eye,
     title: "Visual quality",
-    value: "Keep detail",
-    note: report.qualityVerified ? "Browser comparison passed" : "Comparison pending",
+    value: "BMW repaired",
+    note: report.qualityVerified ? "Browser verified" : "Comparison pending",
   },
   {
     icon: Package,
@@ -115,6 +115,19 @@ function Readiness() {
             </div>
           ))}
         </section>
+        {!gates[0]?.evidence && (
+          <section className="rd-drive" aria-labelledby="drive-test">
+            <h2 id="drive-test">Android road test · Current build</h2>
+            <p>
+              Repeat a route for {duration} minutes of active play with traffic and pedestrians.
+              Keep the same graphics settings. Watch for stalls, crashes or slowing over time.
+            </p>
+            <p>
+              Return to the launcher and open Readiness on the phone. In Device history, compare the
+              first and latest full minutes. Lower is faster. Pauses do not count.
+            </p>
+          </section>
+        )}
         <SessionHistory />
         <div className="rd-toolbar">
           <h2>Optimization checklist</h2>
