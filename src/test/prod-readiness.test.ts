@@ -3,6 +3,7 @@ import {
   acceptance,
   limit,
   progress,
+  report,
   shipped,
   tasks,
   type AndroidReport,
@@ -57,4 +58,16 @@ it("keeps the phone test pending after an offline launch and a simulation pass",
   expect(items[2]?.evidence).toContain("Cold launch in airplane mode.");
   expect(items[0]?.evidence).toBeUndefined();
   expect(progress([...tasks, ...shipped, ...items])).toEqual({ done: 10, total: 11, percent: 90 });
+});
+
+it("attributes gameplay, APK size and the earlier airplane-mode test to the tested builds", () => {
+  const checks = acceptance(report);
+  expect(checks[0]?.evidence).toContain("30-minute Android session on b735da2");
+  expect(checks[2]?.evidence).toContain("156,538,331 bytes on b735da2");
+  expect(checks[2]?.evidence).toContain("Offline test on 662b341");
+  expect(progress([...tasks, ...shipped, ...checks])).toEqual({
+    done: 11,
+    total: 11,
+    percent: 100,
+  });
 });

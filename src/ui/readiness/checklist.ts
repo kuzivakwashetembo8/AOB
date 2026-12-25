@@ -8,18 +8,20 @@ export type AndroidReport = {
   crashed: boolean;
   qualityVerified: boolean;
   comparison?: string;
+  offlineRevision?: string;
   offlineTest?: string;
   offlineVerified: boolean;
 };
 export const report: AndroidReport = {
-  revision: "662b341",
-  bytes: 156536527,
-  minutes: null,
-  smooth: false,
+  revision: "b735da2",
+  bytes: 156538331,
+  minutes: 30,
+  smooth: true,
   crashed: false,
   qualityVerified: true,
   comparison: `Checked all six BMW finishes in close-up browser renders. The paints share the original reflection texture. Approved the shared horizon on 35962a9, identical in source to 662b341. Matched three North Heights views on 6ea55ee against e3bc024 at 1024 × 576 in Chromium. All 60 individual pedestrian renders were pixel-identical. Traffic models and road assets retained their original bytes.`,
   offlineVerified: true,
+  offlineRevision: "662b341",
   offlineTest:
     "The tester closed the game, enabled airplane mode with Wi-Fi off and reopened it on a phone. North Heights loaded and was playable.",
 };
@@ -99,16 +101,19 @@ export const shipped: Check[] = [
 export const limit = 200_000_000;
 export const duration = 30;
 export function acceptance(r: AndroidReport): Check[] {
+  const passed = (r.minutes ?? 0) >= duration && r.smooth && !r.crashed;
+  const offlineBuild = r.offlineRevision ?? r.revision;
   return [
     {
       title: "Sustain smooth Android gameplay",
-      summary: "Play for 30 minutes with traffic and pedestrians enabled.",
+      summary: passed
+        ? `The tester confirmed ${r.minutes} minutes of sustained play on ${r.revision}.`
+        : "Play for 30 minutes with traffic and pedestrians enabled.",
       criteria:
         "Repeat a route on a physical phone. Compare frame times at the start and finish. Require no crashes, visible stalls or progressive slowdown.",
-      evidence:
-        (r.minutes ?? 0) >= duration && r.smooth && !r.crashed
-          ? `Build ${r.revision} passed a ${r.minutes}-minute Android session.`
-          : undefined,
+      evidence: passed
+        ? `The tester reported a successful ${r.minutes}-minute Android session on ${r.revision}. No frame-time log was submitted.`
+        : undefined,
     },
     {
       title: "Preserve visual quality",
@@ -125,13 +130,13 @@ export function acceptance(r: AndroidReport): Check[] {
         r.bytes > 0 && r.bytes < limit && !r.offlineVerified
           ? "Size passed. A phone launch in airplane mode is pending."
           : r.bytes > 0 && r.bytes < limit && r.offlineVerified
-            ? "The signed APK passed the size and offline launch checks."
+            ? `APK size verified on ${r.revision}. Offline launch verified on ${offlineBuild}.`
             : "Measure the complete installable Android APK.",
       criteria:
         "Verify the signed APK is smaller than 200,000,000 bytes and launches offline. Exclude ZIP estimates and partial packages.",
       evidence:
         Number.isSafeInteger(r.bytes) && r.bytes > 0 && r.bytes < limit && r.offlineVerified
-          ? `Verified ${r.bytes.toLocaleString("en-US")} bytes on ${r.revision}. ${r.offlineTest ?? ""}`.trim()
+          ? `Verified ${r.bytes.toLocaleString("en-US")} bytes on ${r.revision}. Offline test on ${offlineBuild}. ${r.offlineTest ?? ""}`.trim()
           : undefined,
     },
   ];
