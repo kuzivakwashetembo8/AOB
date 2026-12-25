@@ -460,7 +460,7 @@ export class ProceduralVehicleAudio021 {
     this.selectionElapsed+=dt;
     const player=cars.find(c=>c.isPlayer);
     const playerId=player?.id??null;
-    this.cabin?.update(player,dt);
+    this.cabin?.update(player);
     if(this.occupant!==playerId){
       this.occupant=playerId;
       if(this.windows)fade(this.windows.frequency,player?fleetTone(player.modelId).cabin*.78:20000,now,.13);

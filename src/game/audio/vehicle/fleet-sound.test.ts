@@ -21,20 +21,17 @@ it("matches regular and mission IDs and keeps the EV exhaust silent",()=>{
 it("detects each axle once, ignoring a change of car and stationary contacts",()=>{
   const front={...car,front:"pavement"} as const;
   const both={...front,rear:"pavement"} as const;
-  expect(roadForces(front,car,.05).bump).toBe(true);
-  expect(roadForces(both,front,.05).bump).toBe(true);
-  expect(roadForces(both,both,.05).bump).toBe(false);
-  expect(roadForces({...front,id:"two"},car,.05).bump).toBe(false);
-  expect(roadForces({...front,signedSpeedMps:0},car,.05).bump).toBe(false);
+  expect(roadForces(front,car).bump).toBe(true);
+  expect(roadForces(both,front).bump).toBe(true);
+  expect(roadForces(both,both).bump).toBe(false);
+  expect(roadForces({...front,id:"two"},car).bump).toBe(false);
+  expect(roadForces({...front,signedSpeedMps:0},car).bump).toBe(false);
   expect(new Set(Object.values(roadMix).map(p=>p.hz)).size).toBe(4);
 });
 
-it("separates braking, turning, overrun and wind from creeping and reverse acceleration",()=>{
-  expect(roadForces({...car,braking:1},car,.05).slip).toBe(1);
-  expect(roadForces({...car,heading:.06},car,.05).slip).toBeGreaterThan(0);
-  expect(roadForces({...car,heading:2*Math.PI},car,.05).slip).toBe(0);
-  expect(roadForces({...car,signedSpeedMps:-5,braking:1,throttle:0},car,.05).slip).toBe(0);
-  expect(roadForces({...car,throttle:0},car,.05).lift).toBe(true);
-  expect(roadForces({...car,signedSpeedMps:1,braking:1},car,.05)).toMatchObject({wind:0,slip:0});
-  expect(roadForces({...car,signedSpeedMps:10.4},car,.05).wind).toBe(1);
+it("keeps road effects independent of hard braking and sharp turns",()=>{
+  expect(roadForces({...car,braking:1,heading:.6},car)).toEqual(roadForces(car,car));
+  expect(roadForces({...car,throttle:0},car).lift).toBe(true);
+  expect(roadForces({...car,signedSpeedMps:1,braking:1},car)).toMatchObject({wind:0});
+  expect(roadForces({...car,signedSpeedMps:10.4},car).wind).toBe(1);
 });

@@ -37,16 +37,11 @@ export const roadMix={
 };
 export type Road=keyof typeof roadMix;
 const unit=(x:number)=>Math.max(0,Math.min(1,x));
-export function roadForces(car:Car,last:Car|undefined,dt:number){
+export function roadForces(car:Car,last:Car|undefined){
   const speed=Math.abs(car.signedSpeedMps);
   const prior=last?.id===car.id?last:undefined;
-  const delta=car.heading-(prior?.heading??car.heading);
-  const turn=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
-  const lateral=turn*speed/Math.max(.02,dt);
-  const braking=car.signedSpeedMps>0?car.braking:car.throttle;
-  const slip=unit((speed-2)/4)*unit(Math.max(braking,(lateral-4)/4));
   const kerb=(a?:Road,b?:Road)=>(a==="pavement"&&b==="asphalt")||(b==="pavement"&&a==="asphalt");
-  return {wind:unit((speed-5)/5.4)**2,slip,
+  return {wind:unit((speed-5)/5.4)**2,
     bump:speed>.35&&(kerb(prior?.front,car.front)||kerb(prior?.rear,car.rear)),
     lift:!!prior&&prior.throttle>.65&&car.throttle<.2&&speed>4};
 }
@@ -57,22 +52,13 @@ export class Cabin {
   private bumpAt=0;
   private liftAt=0;
   private air:GainNode;
-  private scrub:GainNode;
-  private squeal:GainNode;
-  private tyre:BiquadFilterNode;
   private noise:AudioBufferSourceNode;
   constructor(private ctx:AudioContext,private bus:AudioNode,buffer:AudioBuffer){
     this.noise=ctx.createBufferSource();this.noise.buffer=buffer;this.noise.loop=true;
-    const band=(hz:number,q:number)=>{
-      const f=ctx.createBiquadFilter(),g=ctx.createGain();
-      f.type="bandpass";f.frequency.value=hz;f.Q.value=q;g.gain.value=0;
-      this.noise.connect(f);f.connect(g);g.connect(bus);
-      return {f,g};
-    };
-    this.air=band(480,.54).g;
-    this.scrub=band(1580,.85).g;
-    const tyre=band(920,38);
-    this.tyre=tyre.f;this.squeal=tyre.g;
+    const wind=ctx.createBiquadFilter();
+    wind.type="bandpass";wind.frequency.value=480;wind.Q.value=.54;
+    this.air=ctx.createGain();this.air.gain.value=0;
+    this.noise.connect(wind);wind.connect(this.air);this.air.connect(bus);
     this.noise.start();
   }
   private pulse(hz:number,end:number,volume:number,length:number,delay=0){
@@ -108,17 +94,12 @@ export class Cabin {
     s.connect(g);g.connect(this.bus);s.start(t);s.stop(t+.55);
     s.onended=()=>{s.disconnect();g.disconnect();};
   }
-  update(car:Car|undefined,dt:number){
+  update(car:Car|undefined){
     if(!car&&!this.last)return;
     const t=this.ctx.currentTime;
-    const forces=car?roadForces(car,this.last,dt):undefined;
+    const forces=car?roadForces(car,this.last):undefined;
     this.last=car;
-    const soft=car?.front==="grass";
-    const slip=forces?.slip??0;
     this.air.gain.setTargetAtTime((forces?.wind??0)*.085,t,.19);
-    this.scrub.gain.setTargetAtTime(slip*.18,t,.055);
-    this.squeal.gain.setTargetAtTime(soft?0:slip*.69,t,.06);
-    this.tyre.frequency.setTargetAtTime(705+Math.abs(car?.signedSpeedMps??0)*54+33*Math.sin(t*37),t,.028);
     if(!car||!forces)return;
     if(forces.bump&&t>=this.bumpAt){
       this.bumpAt=t+.13;
