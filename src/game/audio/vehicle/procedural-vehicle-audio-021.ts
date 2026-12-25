@@ -1,3 +1,4 @@
+import {Cabin,fleetTone,roadMix} from "./fleet-sound";
 import {MotionSounds} from "../character/motion-sounds";
 import {crashOffset,decodeCarSounds,engineLoops,engineMix} from "./car-sounds";
 import {ShoeSteps} from "../character/shoe-steps";
@@ -23,6 +24,10 @@ const fade=(param:AudioParam,level:number,time:number,tau=.055)=>
 class ProceduralVoice021 {
   readonly panner:PannerNode;
   readonly output:GainNode;
+  private readonly pipe:BiquadFilterNode;
+  private readonly exhaust:GainNode;
+  private readonly motors:OscillatorNode[]=[];
+  private readonly motorGain:GainNode;
   readonly engineFilter:BiquadFilterNode;
   readonly engines:AudioBufferSourceNode[]=[];
   readonly engineGain:GainNode[]=[];
@@ -31,6 +36,8 @@ class ProceduralVoice021 {
   readonly rollingFilter:BiquadFilterNode;
   private isPlayer=false;
   private dead=false;
+  private startingUntil=0;
+  private switchedOff=false;
   private tone:AcousticState021|undefined;
   private lastSpeed=0;
   private readonly tuning:number;
@@ -39,7 +46,7 @@ class ProceduralVoice021 {
     private readonly ctx:AudioContext,
     private readonly playerBus:AudioNode,
     private readonly trafficBus:AudioNode,
-    noise:AudioBuffer,bank:AudioBuffer,
+    noise:AudioBuffer,bank:AudioBuffer,modelId?:string,
   ){
     this.output=ctx.createGain();this.output.gain.value=0;
     this.panner=ctx.createPanner();
@@ -57,7 +64,17 @@ class ProceduralVoice021 {
     let seed=17;
     for(const ch of id)seed=(seed*31+ch.charCodeAt(0))>>>0;
     this.tuning=.975+(seed%101)*.0005;
-    for(const loop of engineLoops){
+    this.pipe=ctx.createBiquadFilter();this.pipe.type="bandpass";this.pipe.Q.value=1.8;
+    this.exhaust=ctx.createGain();this.exhaust.gain.value=0;
+    this.engineFilter.connect(this.pipe);this.pipe.connect(this.exhaust);this.exhaust.connect(this.output);
+    this.motorGain=ctx.createGain();this.motorGain.gain.value=0;
+    if(!fleetTone(modelId).pipe){
+      this.motorGain.connect(this.output);
+      for(const type of ["sine","triangle"] as const){
+        const osc=ctx.createOscillator();osc.type=type;osc.frequency.value=90;
+        osc.connect(this.motorGain);osc.start();this.motors.push(osc);
+      }
+    }else for(const loop of engineLoops){
       const source=ctx.createBufferSource();
       source.buffer=bank;source.loop=true;
       source.loopStart=loop.start;source.loopEnd=loop.end;
@@ -85,6 +102,8 @@ class ProceduralVoice021 {
     const now=this.ctx.currentTime;
     if(this.isPlayer!==input.isPlayer){
       this.isPlayer=input.isPlayer;
+      this.switchedOff=!input.isPlayer;
+      this.startingUntil=input.isPlayer?now+.87:0;
       this.panner.disconnect();
       this.panner.connect(input.isPlayer?this.playerBus:this.trafficBus);
     }
@@ -99,16 +118,30 @@ class ProceduralVoice021 {
     this.lastSpeed=Math.abs(input.signedSpeedMps);
     const {roadLevel}=this.tone;
     const mix=engineMix(this.tone);
-    for(let i=0;i<engineLoops.length;i++){
-      const rate=bounded(this.tuning*mix.hz/engineLoops[i]!.hz,.55,1.85);
-      fade(this.engines[i]!.playbackRate,rate,now,.055);
-      fade(this.engineGain[i]!.gain,mix.gains[i]!,now,.065);
+    const p=fleetTone(input.modelId);
+    if(this.motors.length){
+      // Direct drive follows road speed continuously across virtual gear changes.
+      const hz=88+this.lastSpeed*37;
+      fade(this.motors[0]!.frequency,hz,now);
+      fade(this.motors[1]!.frequency,hz*2.015,now);
+      fade(this.motorGain.gain,.012+.038*roadLevel+.041*throttle,now);
+    }else{
+      const hz=39*p.idle+(mix.hz-39)*p.rise;
+      for(let i=0;i<engineLoops.length;i++){
+        const rate=bounded(this.tuning*hz/engineLoops[i]!.hz,.5,2.55);
+        fade(this.engines[i]!.playbackRate,rate,now,.055);
+        fade(this.engineGain[i]!.gain,mix.gains[i]!,now,.065);
+      }
+      fade(this.engineFilter.frequency,Math.min(mix.cutoff*p.brightness,input.isPlayer?p.cabin:9000),now,.07);
+      fade(this.pipe.frequency,p.pipe*(1+.00013*(this.tone.rpm-850)),now,.055);
+      fade(this.exhaust.gain,p.send*(.32+this.tone.load),now,.065);
     }
-    fade(this.engineFilter.frequency,mix.cutoff,now,.07);
-    fade(this.rollingFilter.frequency,230+roadLevel*1200,now);
-    fade(this.rollingGain.gain,roadLevel*(.04+.028*roadLevel),now);
-    // A car at zero velocity still idles. Avoid toggling source nodes.
-    fade(this.output.gain,mix.volume*(input.isPlayer?.88:.32),now,.085);
+    const front=roadMix[input.front??"asphalt"],rear=roadMix[input.rear??"asphalt"];
+    fade(this.rollingFilter.frequency,(230+roadLevel*1200)*(front.hz+rear.hz)/2,now);
+    fade(this.rollingGain.gain,roadLevel*(.04+.028*roadLevel)*(front.level+rear.level)/2,now);
+    if(this.lastSpeed>.35){this.switchedOff=false;this.startingUntil=0;}
+    const silent=(input.parked&&!input.isPlayer)||this.switchedOff||now<this.startingUntil;
+    fade(this.output.gain,silent?0:mix.volume*(input.isPlayer?.88:.32),now,.085);
     this.panner.positionX.setTargetAtTime(input.x,now,.045);
     this.panner.positionY.setTargetAtTime(input.y+.65,now,.045);
     this.panner.positionZ.setTargetAtTime(input.z,now,.045);
@@ -121,10 +154,13 @@ class ProceduralVoice021 {
     // Sources can start only once. Stop on eviction and recreate on promotion;
     // cached generated noise buffer itself is safely reusable.
     for(const source of this.engines){try{source.stop(ending);}catch{/* closed context */}}
+    this.motors.forEach(o=>o.stop(ending));
     try{this.rollingSource.stop(ending);}catch{/* closed context */}
     this.rollingSource.onended=()=>{
       this.engines.forEach(node=>node.disconnect());
       this.engineGain.forEach(node=>node.disconnect());
+      this.motors.forEach(o=>o.disconnect());this.motorGain.disconnect();
+      this.exhaust.disconnect();this.pipe.disconnect();
       this.engineFilter.disconnect();
       this.rollingFilter.disconnect();
       this.rollingGain.disconnect();
@@ -135,6 +171,9 @@ class ProceduralVoice021 {
 }
 export class ProceduralVehicleAudio021 {
   private ctx:AudioContext|null=null;
+  private cabin:Cabin|undefined;
+  private windows:BiquadFilterNode|undefined;
+  private occupant:string|null=null;
   private playerBus:GainNode|null=null;
   private trafficBus:GainNode|null=null;
   private masterBus:GainNode|null=null;
@@ -180,7 +219,9 @@ export class ProceduralVehicleAudio021 {
         this.playerBus.gain.value=.75;
         this.trafficBus.gain.value=.55;
         this.playerBus.connect(this.masterBus);
-        this.trafficBus.connect(this.masterBus);
+        this.windows=ctx.createBiquadFilter();this.windows.type="lowpass";
+        this.windows.frequency.value=20000;this.windows.Q.value=-3;
+        this.trafficBus.connect(this.windows);this.windows.connect(this.masterBus);
         this.masterBus.connect(comp);
         comp.connect(ctx.destination);
         const frames=Math.round(ctx.sampleRate*1.15);
@@ -189,6 +230,7 @@ export class ProceduralVehicleAudio021 {
         // SharedArrayBuffer; getChannelData().set accepts an ArrayLike safely.
         buffer.getChannelData(0).set(generateAudioNoise021(frames));
         this.noise=buffer;
+        this.cabin=new Cabin(ctx,this.playerBus,buffer);
         void decodeCarSounds(ctx).then(bank=>{
           if(!this.closed&&this.ctx===ctx)this.carBank=bank;
         }).catch(()=>{ /* Other effects remain available on decoder failure. */ });
@@ -228,9 +270,11 @@ export class ProceduralVehicleAudio021 {
       this.motion?.update(reese,speed,fall,flight);
   }
   quietMotion(){this.motion?.quiet();}
-  vehicleMotion(enter:boolean){
-    if(this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted)
-      this.motion?.vehicle(enter);
+  vehicleMotion(enter:boolean,modelId="sedan"){
+    if(this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted){
+      this.motion?.vehicle(enter,fleetTone(modelId).idle||.91);
+      this.cabin?.power(enter,modelId,this.carBank);
+    }
   }
   playCharacterCue(cue:CharacterCue,distanceGain=1):void{
     const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
@@ -414,7 +458,14 @@ export class ProceduralVehicleAudio021 {
     ear.upY.setTargetAtTime(1,now,.06);
     ear.upZ.setTargetAtTime(0,now,.06);
     this.selectionElapsed+=dt;
-    const playerId=cars.find(c=>c.isPlayer)?.id??null;
+    const player=cars.find(c=>c.isPlayer);
+    const playerId=player?.id??null;
+    this.cabin?.update(player);
+    if(this.occupant!==playerId){
+      this.occupant=playerId;
+      if(this.windows)fade(this.windows.frequency,player?fleetTone(player.modelId).cabin*.78:20000,now,.13);
+      fade(this.trafficBus.gain,player?.29:.55,now,.12);
+    }
     if(this.selectionElapsed>.14||
        (playerId&&!this.selections.includes(playerId))){
       this.selectionElapsed=0;
@@ -430,7 +481,7 @@ export class ProceduralVehicleAudio021 {
       if(!data)continue;
       let voice=this.voices.get(id);
       if(!voice){
-        voice=new ProceduralVoice021(id,ctx,this.playerBus,this.trafficBus,this.noise,this.carBank);
+        voice=new ProceduralVoice021(id,ctx,this.playerBus,this.trafficBus,this.noise,this.carBank,data.modelId);
         this.voices.set(id,voice);
       }
       voice.update(data,dt);
@@ -440,6 +491,7 @@ export class ProceduralVehicleAudio021 {
     if(this.closed)return;this.stopAutomaticFire();this.closed=true;
     for(const voice of this.voices.values())voice.stop();
     this.voices.clear();this.selections=[];this.lastHorn.clear();
+    this.cabin?.dispose();this.cabin=undefined;this.windows?.disconnect();this.windows=undefined;
     this.playerBus?.disconnect();
     this.trafficBus?.disconnect();
     this.masterBus?.disconnect();

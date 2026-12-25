@@ -560,9 +560,15 @@ export async function createNorthHeightsCity8(
   const surfaceAt=(p:Vec3)=>{
     if(liftFrame?.cameraCabin||genericLiftFrame?.cameraCabin)return "metal";
     if(interiorId===FINCH_START_005.buildingId&&liftFrame?.state?.currentFloor===3)return "wood";
+    if(interiorId!==null)return "tiles";
+    return axleSurface(p.x,p.z);
+  };
+  // Use the same road and parking boundaries as pedestrian contacts.
+  const axleSurface=(x:number,z:number)=>{
     if(NORTH_HEIGHTS_PARKING_LOTS_010.some(lot=>
-      Math.abs(p.x-lot.x)<=lot.width/2&&Math.abs(p.z-lot.z)<=lot.depth/2))return "concrete";
-    return northHeightsFootSurface(p.x,p.z,interiorId!==null);
+      Math.abs(x-lot.x)<=lot.width/2&&Math.abs(z-lot.z)<=lot.depth/2))return "concrete";
+    const ground=northHeightsFootSurface(x,z,false);
+    return ground==="grass"||ground==="pavement"?ground:"asphalt";
   };
   const clearCompanion=(p:Vec3)=>!!walk&&walk.physics.isPlayerPositionClear({...p,y:p.y+.04});
   const findPartnerSpace=(at:Vec3,angle:number)=>{
@@ -1118,7 +1124,12 @@ export async function createNorthHeightsCity8(
         const forward=camera.getForwardRay().direction;
         vehicleAudio.sync(traffic.agents.map(agent=>{
           const isPlayer=agent.id===ridingSedanId;
-          return {id:agent.id,x:agent.x,
+          const half=isPlayer?(fleetVehicle(agent.modelId)?.wheelbase??trafficWheelbase)/2:0;
+          const dx=half?Math.sin(agent.heading)*half:0,dz=half?Math.cos(agent.heading)*half:0;
+          return {id:agent.id,x:agent.x,modelId:agent.modelId,
+            parked:traffic!.isStage6FreeParked(agent.id),
+            front:isPlayer?axleSurface(agent.x+dx,agent.z+dz):"asphalt",
+            rear:isPlayer?axleSurface(agent.x-dx,agent.z-dz):"asphalt",
             y:northHeightsGround(agent.x,agent.z),z:agent.z,
             heading:agent.heading,
             signedSpeedMps:isPlayer&&traffic!.isManualDriving(agent.id)
@@ -1215,7 +1226,7 @@ export async function createNorthHeightsCity8(
       mode="walk";
       headingYaw=yaw;
       setActiveCharacter(activeReese);
-      vehicleAudio.vehicleMotion(false);
+      vehicleAudio.vehicleMotion(false,agent.modelId);
       vehicleAudio.playCharacterCue({kind:"step",surface:surfaceAt(exit),strength:.62,side:1});
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");
@@ -1242,7 +1253,7 @@ export async function createNorthHeightsCity8(
       walk.physics.setPlayerCollisionEnabled(false);
       actor.setDrivingHidden(activeReese);
       humanoid.root.setEnabled(activeReese);
-      vehicleAudio.quietMotion();vehicleAudio.vehicleMotion(true);
+      vehicleAudio.quietMotion();vehicleAudio.vehicleMotion(true,agent.modelId);
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");
       onVehicleChange?.(vehicleLabel(agent)+" · Autopilot",agent.speed);
