@@ -18,7 +18,7 @@ export const report: AndroidReport = {
   smooth: false,
   crashed: false,
   qualityVerified: true,
-  comparison: `Approved the shared horizon on 35962a9, identical in source to 662b341. Matched three North Heights views on 6ea55ee against e3bc024 at 1024 × 576 in Chromium. All 60 individual pedestrian renders were pixel-identical. Traffic models and road assets retained their original bytes.`,
+  comparison: `Checked all six BMW finishes in close-up browser renders. The paints share the original reflection texture. Approved the shared horizon on 35962a9, identical in source to 662b341. Matched three North Heights views on 6ea55ee against e3bc024 at 1024 × 576 in Chromium. All 60 individual pedestrian renders were pixel-identical. Traffic models and road assets retained their original bytes.`,
   offlineVerified: true,
   offlineTest:
     "The tester closed the game, enabled airplane mode with Wi-Fi off and reopened it on a phone. North Heights loaded and was playable.",
@@ -112,7 +112,7 @@ export function acceptance(r: AndroidReport): Check[] {
     },
     {
       title: "Preserve visual quality",
-      summary: "Browser baseline compared. The BMW front distortion remains open.",
+      summary: "BMW bonnet, front bumper and door panels restored across paint variants.",
       criteria:
         "Check matched views of vehicles, faces, road markings and distant buildings against the approved baseline. Keep traffic density, detail and resolution intact.",
       evidence: r.qualityVerified
