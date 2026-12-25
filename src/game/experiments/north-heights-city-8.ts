@@ -1,3 +1,7 @@
+import {CompanionTrail} from "../character/companion-trail";
+import {FootstepClock} from "../audio/character/footstep-clock";
+import type {Vec3} from "../physics/rapier-world";
+import {NORTH_HEIGHTS_PARKING_LOTS_010} from "./north-heights-spatial-plan-010";
 import {CharacterAudioState,northHeightsFootSurface} from "@/game/audio/character/character-audio-001";
 import {createWorldHorizon} from "../renderer/world-horizon";
 import {buildingRadius} from "../renderer/building-range";
@@ -326,6 +330,10 @@ export async function createNorthHeightsCity8(
     // Invoke resume() in keyboard gesture context (browser autoplay policy).
     vehicleAudio.unlockFromGesture();
     keyboardUsed=true;
+    if(event.code==="KeyV"&&!settings.enableCharacter){
+      if(!event.repeat)controller.action("fly",true);
+      return;
+    }
     if(event.code==="KeyF"){
       if(!event.repeat)toggleVehicle();
       return;
@@ -453,7 +461,7 @@ export async function createNorthHeightsCity8(
       // Follow the character, not the camera's own direction of travel.
       if(firstPerson||reeseAiming)headingYaw=yaw;
       else yaw=followNorthHeightsCameraYaw(yaw,headingYaw,dt);
-      if(settings.enableCharacter&&actor)actor.anchor.rotation.y=headingYaw;
+      if(activeReese&&actor)actor.anchor.rotation.y=headingYaw;
       else if(humanoid)humanoid.root.rotation.y=headingYaw;
     }
     actor?.setFirstPersonPresentation(camera,firstPerson);
@@ -544,6 +552,133 @@ export async function createNorthHeightsCity8(
   const history=resourceHistory(scene,
     ()=>ridingAgent()??walk?.physics.playerPosition()??camera.position,
     ()=>({appearances:pedestrianCharacters?.loadedAppearances??0,evictions:pedestrianCharacters?.evictedAppearances??0}));
+  const companion=new CompanionTrail({x:0,y:0,z:0},Math.PI);
+  const companionClock=new FootstepClock();
+  let activeReese=true;
+  let takingOff=0,fallSpeed=0,companionAirborne=false;
+  let shoulder=1;
+  const surfaceAt=(p:Vec3)=>{
+    if(liftFrame?.cameraCabin||genericLiftFrame?.cameraCabin)return "metal";
+    if(interiorId===FINCH_START_005.buildingId&&liftFrame?.state?.currentFloor===3)return "wood";
+    if(NORTH_HEIGHTS_PARKING_LOTS_010.some(lot=>
+      Math.abs(p.x-lot.x)<=lot.width/2&&Math.abs(p.z-lot.z)<=lot.depth/2))return "concrete";
+    return northHeightsFootSurface(p.x,p.z,interiorId!==null);
+  };
+  const clearCompanion=(p:Vec3)=>!!walk&&walk.physics.isPlayerPositionClear({...p,y:p.y+.04});
+  const findPartnerSpace=(at:Vec3,angle:number)=>{
+    if(!walk)return null;
+    for(const offset of [1.95,-1.95,1.4,-1.4,Math.PI,0]){
+      const x=at.x+1.65*Math.sin(angle+offset),z=at.z+1.65*Math.cos(angle+offset);
+      const hit=walk.physics.probeGround({x,y:at.y+.55,z},2.6);
+      if(!hit||hit.normal.y<.65)continue;
+      const spot={x,y:hit.y+.94,z};
+      if(cameraBlockers.some(b=>spot.y<b.y+b.halfY&&
+          Math.abs(spot.x-b.x)<b.halfX&&Math.abs(spot.z-b.z)<b.halfZ))continue;
+      if(clearCompanion(spot))return spot;
+    }
+    return null;
+  };
+  const poseWalker=(reese:boolean,p:Vec3,angle:number,speed:number,dt:number)=>{
+    if(!actor||!humanoid)return;
+    if(reese)actor.updateControlled(p,angle,speed,dt,speed>5,true,0);
+    else{
+      humanoid.root.position.copyFromFloats(p.x,p.y,p.z);
+      humanoid.root.rotation.y=angle;
+      humanoid.updateAnimation({correctedPlanarSpeed:speed,rawGrounded:true,
+        intentMagnitude:speed>.1?1:0,sprintRequested:speed>5,jumpAscending:false,dt});
+    }
+  };
+  const followPartner=(dt:number)=>{
+    if(!walk||!actor||!humanoid)return;
+    const vehicle=ridingAgent();
+    const lead=vehicle?sedanRoadPosition(vehicle):walk.physics.playerPosition();
+    const direction=vehicle?.heading??headingYaw;
+    const target={x:lead.x,y:lead.y,z:lead.z};
+    if(companionAirborne){
+      // When changing control in the air, let the soldier descend from its own pose.
+      const p=companion.position;
+      const amount=Math.min(.1,dt)*6;
+      const hit=walk.physics.probeGround(p,amount+.96);
+      if(!hit&&p.y>northHeightsGround(p.x,p.z)+1.04){
+        p.y-=amount;
+        humanoid.root.position.copyFromFloats(p.x,p.y,p.z);
+        humanoid.updateFlightAnimation({forward:false,backward:false,left:false,right:false,
+          ascending:false,descending:true,accelerated:false,dt});
+        return;
+      }
+      if(hit)p.y=hit.y+.94;
+      companionAirborne=false;
+    }
+    const airborne=mode==="fly"||!lastGrounded;
+    if(vehicle||airborne){
+      // Reese follows the ground route under the soldier. Never copy flight altitude.
+      target.y=northHeightsGround(target.x,target.z)+1.04;
+    }
+    // Offset the trail when possible so the follower does not fill the rear camera.
+    if(!vehicle&&lastTravelSpeed>.3&&!machineView){
+      const lateral={x:target.x+Math.cos(direction)*shoulder*1.17,
+        z:target.z-Math.sin(direction)*shoulder*1.17,y:target.y};
+      if(clearCompanion(lateral))Object.assign(target,lateral);
+    }
+    const cabin=liftFrame?.cameraCabin??genericLiftFrame?.cameraCabin;
+    let speed=0;
+    if(cabin){
+      companion.reset({...target,x:cabin.x+(target.x>cabin.x?-.55:.55)},direction);
+    }else{
+      const far=companion.needsRecovery(target);
+      const vertical=Math.abs(companion.position.y-target.y)>1.6;
+      if(far||vertical){
+        const spot=findPartnerSpace(target,direction);
+        if(spot)companion.reset(spot,direction);
+      }
+      speed=companion.follow(target,Math.min(.1,dt),vehicle?4.8:1.6,clearCompanion);
+    }
+    const p=companion.position;
+    poseWalker(!activeReese,p,companion.yaw,speed,dt);
+    const avatar=activeReese?humanoid:actor;
+    const side=speed>.3?avatar.sampleFootstep(companionClock):companionClock.reset();
+    if(side!==null&&!machineView){
+      const distance=Math.hypot(p.x-lead.x,p.y-lead.y,p.z-lead.z);
+      if(distance<15)vehicleAudio.playCharacterCue({kind:"step",side,
+        strength:speed>5?.85:.55,surface:surfaceAt(p)},.34/Math.max(1,distance/2));
+    }
+  };
+  const setActiveCharacter=(enabled:boolean,init=false)=>{
+    if(!actor||!humanoid||!walk)return;
+    const current=walk.physics.playerPosition();
+    if(init){
+      companionAirborne=false;
+      companion.reset(findPartnerSpace(current,headingYaw)??{...current,x:current.x+1.4},headingYaw);
+    }else if(activeReese!==enabled){
+      if(ridingSedanId||liftFrame?.traveling||genericLiftFrame?.traveling)return;
+      const next=companion.position;
+      const destination=clearCompanion(next)?next:findPartnerSpace(next,companion.yaw);
+      if(!destination||!walk.transfer(destination))return;
+      const nextYaw=companion.yaw;
+      companion.reset(current,headingYaw);
+      headingYaw=yaw=nextYaw;
+      companionAirborne=enabled&&(mode==="fly"||!lastGrounded);
+      if(mode==="fly"){
+        mode="walk";onModeChange?.("walk");
+      }
+      actor.setAiming(false);actor.setLowCrouch(false);actor.setCombatHeld(false);
+      actor.setFirstPersonPresentation(camera,false);
+      firstPersonCameraActive=false;reeseAiming=false;
+      clearKeys();physicsAccumulator=0;lastTravelSpeed=0;fallSpeed=0;
+      lastGrounded=true;characterAudio.reset();companionClock.reset();vehicleAudio.quietMotion();
+    }
+    activeReese=enabled;
+    const lead=walk.physics.playerPosition();
+    shoulder=Math.sign((companion.position.x-lead.x)*Math.cos(headingYaw)-
+      (companion.position.z-lead.z)*Math.sin(headingYaw))||1;
+    actor.setDrivingHidden(!!ridingSedanId&&enabled);
+    humanoid.root.setEnabled(!ridingSedanId||enabled);
+    if(!ridingSedanId){
+      poseWalker(enabled,walk.physics.playerPosition(),headingYaw,0,1/60);
+      poseWalker(!enabled,companion.position,companion.yaw,0,1/60);
+      if(!machineView)setCameraAt(walk.physics.playerPosition());
+    }
+  };
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
     if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;history.pause();diagnostics?.onRenderPause?.();}
@@ -695,6 +830,8 @@ export async function createNorthHeightsCity8(
         }
       }
     }
+    if(activeReese!==settings.enableCharacter&&!ridingSedanId&&!liftTraveling)
+      setActiveCharacter(settings.enableCharacter);
     const key=(code:string)=>keys.has(code),active=(button:Control)=>held.has(button);
     const pad=typeof navigator.getGamepads==="function" ? navigator.getGamepads()[0] : null;
     const stickX=pad&&Math.abs(pad.axes[0]??0)>.18?(pad.axes[0]??0):0;
@@ -726,7 +863,7 @@ export async function createNorthHeightsCity8(
       travelInput=null;keyboardTravelInput=null;
       physicsAccumulator=0;lastGrounded=true;lastTravelSpeed=0;
       const pose=walk.physics.playerPosition();
-      if(settings.enableCharacter)
+      if(activeReese)
         actor.updateControlled(pose,headingYaw,0,dt,false,true,0);
       else{
         humanoid.root.position.set(pose.x,pose.y,pose.z);
@@ -739,7 +876,7 @@ export async function createNorthHeightsCity8(
       // The Machine navigates a detached first-person camera. Reese's Rapier
       // capsule stays untouched and his idle pose stays grounded at the anchor.
       const player=walk.physics.playerPosition();
-      if(settings.enableCharacter)actor.updateControlled(player,headingYaw,0,dt,false,true,0);
+      if(activeReese)actor.updateControlled(player,headingYaw,0,dt,false,true,0);
       else{
         humanoid.root.position.set(player.x,player.y,player.z);
         humanoid.root.rotation.y=headingYaw;
@@ -759,6 +896,32 @@ export async function createNorthHeightsCity8(
       const direction=new Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),
         Math.cos(yaw)*Math.cos(pitch));
       camera.setTarget(camera.position.add(direction));
+    }else if(mode==="fly"&&walk&&humanoid){
+      const down=active("down")||key("ControlLeft")||key("ControlRight");
+      const vertical=down?-1:(ascend||takingOff>0?1:0);
+      const velocity=fast?18:7;
+      const travel=heading.scale(z).add(side.scale(x));
+      if(travel.lengthSquared()>1)travel.normalize();
+      physicsAccumulator=Math.min(.1,physicsAccumulator+dt);
+      let moved=0,ticks=0;
+      while(physicsAccumulator>=1/60){
+        const at=walk.physics.playerPosition();
+        const next=clampNorthHeightsActorXZ(at.x+travel.x*velocity/60,at.z+travel.z*velocity/60);
+        const target={x:next.x,z:next.z,y:Math.min(280,at.y+vertical*(fast?12:5)/60)};
+        if(walk.floorResidency?.prepare(at,target)===false)break;
+        const result=walk.physics.movePlayer({x:target.x-at.x,y:target.y-at.y,z:target.z-at.z});
+        moved+=Math.hypot(result.movement.x,result.movement.y,result.movement.z);
+        ticks++;takingOff=Math.max(0,takingOff-1/60);physicsAccumulator-=1/60;
+        if(down&&result.grounded){controller.setMode("walk");break;}
+      }
+      lastTravelSpeed=ticks?moved*60/ticks:lastTravelSpeed;
+      const p=walk.physics.playerPosition();
+      headingYaw=yaw;
+      humanoid.root.position.copyFromFloats(p.x,p.y,p.z);
+      humanoid.root.rotation.y=headingYaw+(fast&&z<-.1?Math.PI:0);
+      humanoid.updateFlightAnimation({forward:z>.1,backward:z<-.1,left:x<-.1,right:x>.1,
+        ascending:vertical>0,descending:vertical<0,accelerated:fast,dt});
+      setCameraAt(p,dt);
     }else if(mode==="walk"&&walk&&actor&&humanoid){
       // A directional gesture stays stable while third-person camera yaw catches up.
       const cameraFacing=firstPersonCameraActive||wantsFirstPerson()||reeseAiming;
@@ -803,14 +966,15 @@ export async function createNorthHeightsCity8(
         });
         boundActor();
         last=walk.physics.playerPosition();
+        fallSpeed=-result.verticalVelocity;
         lastGrounded=result.grounded;
         lastTravelSpeed=result.speed;
         if(!keyboardTurning&&!cameraFacing&&result.speed>.07&&travelInput)headingYaw=Math.atan2(forward.x,forward.z);
         const cue=characterAudio.update({dt:1/60,grounded:result.grounded,
           verticalVelocity:result.verticalVelocity,
-          surface:northHeightsFootSurface(last.x,last.z,interiorId!==null)});
+          surface:surfaceAt(last)});
         if(cue)vehicleAudio.playCharacterCue(cue);
-        if(settings.enableCharacter){
+        if(activeReese){
           actor.updateControlled(last,headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
         }else{
@@ -830,16 +994,19 @@ export async function createNorthHeightsCity8(
       }
       // Babylon advances the visible animation once per render, even when
       // Rapier has processed several movement ticks since the previous frame.
-      const avatar=settings.enableCharacter?actor:humanoid;
+      const avatar=activeReese?actor:humanoid;
       const foot=lastGrounded&&lastTravelSpeed>=.3&&!document.hidden
         ?avatar.sampleFootstep(characterAudio.footsteps):characterAudio.footsteps.reset();
       if(foot!==null)vehicleAudio.playCharacterCue({kind:"step",side:foot,
         strength:(fast||lastTravelSpeed>5)?.85:.55,
-        surface:northHeightsFootSurface(last.x,last.z,interiorId!==null)});
+        surface:surfaceAt(last)});
       profileEnd("walk_update",profileAt);
       // Same South Ward-style bounded third-person framing for walking.
       setCameraAt(last,dt);
     }
+    followPartner(dt);
+    if(!machineView&&!ridingSedanId)
+      vehicleAudio.updateMotion(activeReese,lastTravelSpeed,fallSpeed,mode==="fly");
     // P2: ordinary camera orbit never changes residency. The explicitly
     // detached Machine view is an active viewing location of its own; world
     // physics still follows the unchanged player and occupied vehicle.
@@ -1013,28 +1180,8 @@ export async function createNorthHeightsCity8(
     }else perf?.pause();
     pendingLookAt=null;
   });
-  const setActiveCharacter=(enabled:boolean)=>{
-    if(!actor||!humanoid||!walk)return;
-    if(ridingSedanId){
-      actor.anchor.setEnabled(false);
-      humanoid.root.setEnabled(false);
-      return;
-    }
-    // Switching character models preserves the existing capsule and heading.
-    actor.setControlled(enabled);
-    actor.anchor.setEnabled(enabled);
-    humanoid.root.setEnabled(!enabled);
-    const position=walk.physics.playerPosition();
-    if(enabled)actor.updateControlled(position,headingYaw,0,1/60,false,lastGrounded,0);
-    else{
-      humanoid.root.position.set(position.x,position.y,position.z);
-      humanoid.root.rotation.y=headingYaw;
-      humanoid.updateAnimation({correctedPlanarSpeed:0,rawGrounded:true,
-        intentMagnitude:0,sprintRequested:false,jumpAscending:false,dt:1/60});
-    }
-  };
   const toggleVehicle=()=>{
-    if(!walk||!actor||!humanoid)return;
+    if(!walk||!actor||!humanoid||machineView)return;
     if(ridingSedanId){
       const agent=ridingAgent();
       if(!agent||!trafficSedanCanExit(agent.speed)){
@@ -1067,7 +1214,9 @@ export async function createNorthHeightsCity8(
       ridingSedanId=null;
       mode="walk";
       headingYaw=yaw;
-      setActiveCharacter(settings.enableCharacter);
+      setActiveCharacter(activeReese);
+      vehicleAudio.vehicleMotion(false);
+      vehicleAudio.playCharacterCue({kind:"step",surface:surfaceAt(exit),strength:.62,side:1});
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");
       onVehicleChange?.(null,0);
@@ -1091,8 +1240,9 @@ export async function createNorthHeightsCity8(
       yaw=agent.heading;
       mode="walk";
       walk.physics.setPlayerCollisionEnabled(false);
-      actor.anchor.setEnabled(false);
-      humanoid.root.setEnabled(false);
+      actor.setDrivingHidden(activeReese);
+      humanoid.root.setEnabled(activeReese);
+      vehicleAudio.quietMotion();vehicleAudio.vehicleMotion(true);
       clearKeys();physicsAccumulator=0;
       onModeChange?.("walk");
       onVehicleChange?.(vehicleLabel(agent)+" · Autopilot",agent.speed);
@@ -1181,9 +1331,14 @@ export async function createNorthHeightsCity8(
       if(action==="combat"&&!pressed){actor?.setCombatHeld(false);return;}
       if(paused||uiBlocked)return;
       if(pressed)vehicleAudio.unlockFromGesture();
-      if(pressed&&action==="vehicle"){
+      if(pressed&&action==="vehicle"&&!machineView){
         toggleVehicle();return;
       }
+      if(action==="fly"){
+        if(pressed&&!settings.enableCharacter)controller.setMode(mode==="fly"?"walk":"fly");
+        return;
+      }
+      if(!settings.enableCharacter&&(action==="crouch"||action==="combat"))return;
       if(action==="crouch"){
         if(!machineView&&!ridingSedanId&&!liftFrame?.traveling&&!genericLiftFrame?.traveling)
           actor?.setLowCrouch(pressed);
@@ -1199,7 +1354,6 @@ export async function createNorthHeightsCity8(
       }
       const control=northHeightsActionControl007(action);
       if(control){controller.press(control,pressed);return;}
-      if(action==="fly")return; // No Reese flight; only the detached camera can fly.
       if(action==="descend"&&!machineView)return;
       if(pressed)onFeedback?.(northHeightsUnavailableAction007(action));
     },
@@ -1241,15 +1395,18 @@ export async function createNorthHeightsCity8(
         onVehicleChange?.(null,0);
         setActiveCharacter(settings.enableCharacter);
       }
+      mode="walk";onModeChange?.("walk");vehicleAudio.quietMotion();
       walk?.reset(footSpawn.x,footSpawn.z);
       yaw=initialYaw;pitch=initialPitch;headingYaw=Math.PI;
+      setActiveCharacter(settings.enableCharacter,true);
       updateLocation(true);
       physicsAccumulator=0;clearKeys();
     },
     toggleSedanAutopilot,
     playMapCue(kind){vehicleAudio.playMapCue(kind);},
     toggleMachineCamera(){
-      if(paused||!walk||!actor||!humanoid||ridingSedanId)return machineView;
+      if(paused||mode==="fly"||!walk||!actor||!humanoid||ridingSedanId)return machineView;
+      vehicleAudio.quietMotion();
       if(!machineView&&(liftFrame?.traveling||genericLiftFrame?.traveling))return false;
       machineView=!machineView;
       if(machineView){
@@ -1279,7 +1436,7 @@ export async function createNorthHeightsCity8(
     setReeseWeapon(id){actor?.setWeapon(id);},
     setReeseAiming(active){
       const wasAiming=reeseAiming;
-      reeseAiming=Boolean(active)&&Boolean(actor?.handItem==="gun")&&
+      reeseAiming=settings.enableCharacter&&Boolean(active)&&Boolean(actor?.handItem==="gun")&&
         mode==="walk"&&!ridingSedanId&&!machineView&&!paused;
       actor?.setAiming(reeseAiming);
       if(wasAiming&&!reeseAiming&&!firstPersonCameraActive)headingYaw=yaw;
@@ -1325,8 +1482,14 @@ export async function createNorthHeightsCity8(
     setAtmosphereCloudChoice(choice){atmosphere.setCloudChoice(choice);},
     setAtmosphereFrozen(frozen){atmosphere.setFrozen(frozen);},
     setMode(next){
-      if(ridingSedanId||next!=="walk")return false;
-      if(next==="walk"&&(!walk||!actor||!humanoid))return false;
+      if(!walk||!actor||!humanoid||paused||machineView||ridingSedanId||
+        activeReese||liftFrame?.cameraCabin||genericLiftFrame?.cameraCabin)return false;
+      if(next===mode)return true;
+      if(!walk.transfer(walk.physics.playerPosition()))return false;
+      takingOff=next==="fly"?.34:0;
+      fallSpeed=0;lastGrounded=false;lastTravelSpeed=0;
+      characterAudio.reset();
+      vehicleAudio.updateMotion(false,0,0,next==="fly");
       mode=next;clearKeys();physicsAccumulator=0;
       // Preserve the capsule position and third-person orbit on mode changes.
       onModeChange?.(next);
@@ -1572,13 +1735,11 @@ export async function createNorthHeightsCity8(
     actor.setControlled(true);
     const initial=walk.physics.playerPosition();
     actor.updateControlled(initial,0,0,1/60,false,false,0);
-    // The existing GTD humanoid is an actual playable alternative, not a
-    // spectator. The same physical capsule and world coordinates drive either model.
-    status("Loading the accepted GTD UAL humanoid and locomotion clips");
-    humanoid=await loadMeridiaCharacterTrial(scene);
+    status("Loading the UAL Soldier and locomotion clips");
+    humanoid=await loadMeridiaCharacterTrial(scene,true);
     if(closed)return controller;
     const actorCount=actor.poseReport.meshCount+humanoid.report().meshCount;
-    setActiveCharacter(settings.enableCharacter);
+    setActiveCharacter(settings.enableCharacter,true);
     if(closed)return controller;
     mode="walk";
     onModeChange?.("walk");

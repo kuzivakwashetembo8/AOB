@@ -7,7 +7,7 @@ const stagePrefixes=[
  ["Building Rapier terrain","static_physics"],
  ["Loading final North Heights traffic fleet","fleet_load"],
  ["Loading Agent Reese","player_reese"],
- ["Loading the accepted GTD UAL humanoid","player_ual"],
+ ["Loading the UAL Soldier","player_ual"],
  ["North Heights WALK physics ready","first_draw"],
 ] as const;
 function canonicalStage(row:AuditRow):string|null{

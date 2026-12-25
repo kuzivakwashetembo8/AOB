@@ -202,10 +202,8 @@ export function SettingsEditor({
               <>
                 {toggle("enableCharacter", "Enable Character")}
                 <p className="overlay-note">
-                  Switch between the existing UAL development humanoid and
-                  Voight (character.glb). This preference is shared by all
-                  districts. Both use the current district's physics controller;
-                  capabilities depend on available world interactions.
+                  North Heights · On controls Reese. Off controls the UAL Soldier.
+                  Your partner follows you. Only the soldier can fly.
                 </p>
                 {range("sensitivity", "Mouse look sensitivity", 100, 10)}
                 {range("thirdPersonCameraDistanceMeters", "Camera Distance", 8, 3, " m", .25)}

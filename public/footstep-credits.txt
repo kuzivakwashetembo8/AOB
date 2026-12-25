@@ -16,3 +16,11 @@ https://github.com/luanti-org/minetest_game/tree/2617ea9081882955f16a98bb0298fab
 
 AOB edits include trimming, resampling, filtering, layering, changes in timing
 and level, and fades. No endorsement by the original creators is implied.
+
+Character movement, breathing and door cues
+Resynthesized with Earshot at 613c86743cc912c1dbbbf7a8c54ac472184b5b05
+https://github.com/Leonxlnx/earshot
+Models breath-pant-1/2, cloth-rustle-1/2, door-opening-1 and car-door-slam-1.
+AOB edits include trimming, gain shaping, mono conversion and resampling.
+Reference credits for the CC0 sound models
+https://github.com/Leonxlnx/earshot/blob/613c86743cc912c1dbbbf7a8c54ac472184b5b05/earshot/data/resyn/CREDITS.md

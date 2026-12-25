@@ -36,7 +36,7 @@ export const MERIDIA_TRIAL_SOURCE = {
 } as const;
 
 export interface CharacterTrialReport {
-  readonly source: typeof MERIDIA_TRIAL_SOURCE;
+  readonly source: typeof MERIDIA_TRIAL_SOURCE | typeof SOLDIER_SOURCE;
   readonly triangles: number;
   readonly meshCount: number;
   readonly skeletonCount: number;
@@ -116,10 +116,18 @@ export type LoadedMeridiaCharacter = VoightPrototype & {
   disposeDriverContact: () => void;
 };
 
-export async function loadMeridiaCharacterTrial(scene: Scene): Promise<LoadedMeridiaCharacter> {
+const SOLDIER_SOURCE = {
+  rootUrl: "/GLBs/Characters/Soldiers/", fileName: "soldier.glb",
+  author: "AOB", referenceRepo: "kuzivakwashetembo8/3d-gen",
+  referenceCommit: "766f1ca8fe929c98242724b4cdab38ed2eb45669",
+  sourceBytes: 5452612, sourceBlobSha: "8f4dbf57e5a1c2e0c52d3745deaabcf7696176ec",
+} as const;
+
+export async function loadMeridiaCharacterTrial(scene: Scene, soldier=false): Promise<LoadedMeridiaCharacter> {
+  const source = soldier ? SOLDIER_SOURCE : MERIDIA_TRIAL_SOURCE;
   const startedAt = performance.now();
   const imported = await SceneLoader.ImportMeshAsync(
-    "", MERIDIA_TRIAL_SOURCE.rootUrl, MERIDIA_TRIAL_SOURCE.fileName, scene,
+    "", source.rootUrl, source.fileName, scene,
   );
   // Cap excessive PBR shader light variants before the first scene draw.
   capTrialPbrLightUniforms(scene);
@@ -226,7 +234,7 @@ export async function loadMeridiaCharacterTrial(scene: Scene): Promise<LoadedMer
   }
 
   const reportInfo = {
-    source: MERIDIA_TRIAL_SOURCE,
+    source,
     triangles: meshes.reduce((sum, mesh) => sum + Math.floor(mesh.getTotalIndices() / 3), 0),
     meshCount: meshes.length,
     skeletonCount: imported.skeletons.length,
@@ -235,7 +243,7 @@ export async function loadMeridiaCharacterTrial(scene: Scene): Promise<LoadedMer
     heightBeforeNormalization: sourceHeight,
     normalizationScale: normalScale,
     modelLoadMs: performance.now() - startedAt,
-    notes: [
+    notes: soldier ? ["AOB UAL Soldier"] : [
       "Temporary UAL demo model, NOT approved Voight identity or a source-model decision.",
       "Geometry and bone counts measured after import. Report is not GPU memory.",
       "This preview uses Babylon.js and existing Rapier physics; Three.js Foot IK is NOT directly installed.",
