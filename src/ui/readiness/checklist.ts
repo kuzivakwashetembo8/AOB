@@ -8,6 +8,7 @@ export type AndroidReport = {
   crashed: boolean;
   qualityVerified: boolean;
   comparison?: string;
+  offlineTest?: string;
   offlineVerified: boolean;
 };
 export const report: AndroidReport = {
@@ -18,7 +19,9 @@ export const report: AndroidReport = {
   crashed: false,
   qualityVerified: true,
   comparison: `Approved the shared horizon on 35962a9, identical in source to 662b341. Matched three North Heights views on 6ea55ee against e3bc024 at 1024 × 576 in Chromium. All 60 individual pedestrian renders were pixel-identical. Traffic models and road assets retained their original bytes.`,
-  offlineVerified: false,
+  offlineVerified: true,
+  offlineTest:
+    "The tester closed the game, enabled airplane mode with Wi-Fi off and reopened it on a phone. North Heights loaded and was playable.",
 };
 
 export type Check = {
@@ -64,9 +67,12 @@ export const tasks: Check[] = [
 export const shipped: Check[] = [
   {
     title: "Share one visibility distance across the city",
-    summary: "Keep nearby detail as streets, buildings, greenery and traffic fade into the sky together.",
-    criteria: "Follow the player and match the current sky at all three distances. Keep the map and collisions intact.",
-    evidence: "Web preview · Changing World visibility while stationary moved the horizon across the intersection at Near (60 m), Extended (124 m) and Far (188 m).",
+    summary:
+      "Keep nearby detail as streets, buildings, greenery and traffic fade into the sky together.",
+    criteria:
+      "Follow the player and match the current sky at all three distances. Keep the map and collisions intact.",
+    evidence:
+      "Web preview · Changing World visibility while stationary moved the horizon across the intersection at Near (60 m), Extended (124 m) and Far (188 m).",
   },
   {
     title: "Simplify distant traffic",
@@ -78,7 +84,8 @@ export const shipped: Check[] = [
     title: "Reuse traffic models",
     summary: "Reuse matching vehicles as traffic moves between blocks.",
     criteria: "Keep model and paint consistent across handoffs and release retired vehicles.",
-    evidence: "The fleet handoff regression test passed for e3bc024 with generated vehicle data.",
+    evidence:
+      "A 36,000-step simulation kept vehicle views within the live fleet plus one spare per model. Disposal released all test meshes. This checks model reuse with proxy geometry. Phone frame times are measured separately.",
   },
   {
     title: "Restore resolution controls",
@@ -105,7 +112,7 @@ export function acceptance(r: AndroidReport): Check[] {
     },
     {
       title: "Preserve visual quality",
-      summary: "Compare the same scenes at the same display settings.",
+      summary: "Browser baseline compared. The BMW front distortion remains open.",
       criteria:
         "Check matched views of vehicles, faces, road markings and distant buildings against the approved baseline. Keep traffic density, detail and resolution intact.",
       evidence: r.qualityVerified
@@ -115,14 +122,16 @@ export function acceptance(r: AndroidReport): Check[] {
     {
       title: "Export below 200 MB",
       summary:
-        r.bytes < limit && !r.offlineVerified
+        r.bytes > 0 && r.bytes < limit && !r.offlineVerified
           ? "Size passed. A phone launch in airplane mode is pending."
-          : "Measure the complete installable Android APK.",
+          : r.bytes > 0 && r.bytes < limit && r.offlineVerified
+            ? "The signed APK passed the size and offline launch checks."
+            : "Measure the complete installable Android APK.",
       criteria:
         "Verify the signed APK is smaller than 200,000,000 bytes and launches offline. Exclude ZIP estimates and partial packages.",
       evidence:
         Number.isSafeInteger(r.bytes) && r.bytes > 0 && r.bytes < limit && r.offlineVerified
-          ? `Verified ${r.bytes.toLocaleString("en-US")} bytes on ${r.revision}.`
+          ? `Verified ${r.bytes.toLocaleString("en-US")} bytes on ${r.revision}. ${r.offlineTest ?? ""}`.trim()
           : undefined,
     },
   ];
