@@ -547,7 +547,7 @@ export async function createNorthHeightsCity8(
   const soundVisibility=()=>{
     vehicleAudio.setHidden(document.hidden);
     if(document.hidden){perf?.pause();renderPacer.reset();adaptive?.resetTiming();pendingLookAt=null;history.pause();diagnostics?.onRenderPause?.();}
-    if(document.hidden){actor?.setCombatHeld(false);actor?.clearCombatFX();}
+    if(document.hidden){characterAudio.reset();actor?.setCombatHeld(false);actor?.clearCombatFX();}
   };
   document.addEventListener("visibilitychange",soundVisibility);
   soundVisibility();
@@ -806,10 +806,10 @@ export async function createNorthHeightsCity8(
         lastGrounded=result.grounded;
         lastTravelSpeed=result.speed;
         if(!keyboardTurning&&!cameraFacing&&result.speed>.07&&travelInput)headingYaw=Math.atan2(forward.x,forward.z);
-        const cue=characterAudio.update({dt:1/60,grounded:result.grounded,speed:result.speed,
-          verticalVelocity:result.verticalVelocity,sprint:fast||result.speed>5,
+        const cue=characterAudio.update({dt:1/60,grounded:result.grounded,
+          verticalVelocity:result.verticalVelocity,
           surface:northHeightsFootSurface(last.x,last.z,interiorId!==null)});
-        if(cue&&(cue.kind!=="step"||!settings.enableCharacter))vehicleAudio.playCharacterCue(cue);
+        if(cue)vehicleAudio.playCharacterCue(cue);
         if(settings.enableCharacter){
           actor.updateControlled(last,headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
@@ -828,6 +828,14 @@ export async function createNorthHeightsCity8(
         physicsAccumulator-=1/60;
         if(profileAt!==null)perf?.ticks("walk",1);
       }
+      // Babylon advances the visible animation once per render, even when
+      // Rapier has processed several movement ticks since the previous frame.
+      const avatar=settings.enableCharacter?actor:humanoid;
+      const foot=lastGrounded&&lastTravelSpeed>=.3&&!document.hidden
+        ?avatar.sampleFootstep(characterAudio.footsteps):characterAudio.footsteps.reset();
+      if(foot!==null)vehicleAudio.playCharacterCue({kind:"step",side:foot,
+        strength:(fast||lastTravelSpeed>5)?.85:.55,
+        surface:northHeightsFootSurface(last.x,last.z,interiorId!==null)});
       profileEnd("walk_update",profileAt);
       // Same South Ward-style bounded third-person framing for walking.
       setCameraAt(last,dt);
@@ -1440,6 +1448,11 @@ export async function createNorthHeightsCity8(
         solidField.isCarClear(pose,agent.length,agent.width,agent.id));
       traffic.configureContactImpulses((agent,pose)=>
         solidField.carImpactAt(pose,agent.id));
+      traffic.onImpact=(car,other,speed)=>{
+        const player=car.id===ridingSedanId||other?.id===ridingSedanId;
+        if(!player&&(car.x-camera.position.x)**2+(car.z-camera.position.z)**2>62**2)return;
+        vehicleAudio.playCrash(car.x,northHeightsGround(car.x,car.z),car.z,speed,player);
+      };
       const registerTrafficHulls=()=>{
         if(!traffic||!walk)return;
         const live=new Set(traffic.agents.map(a=>a.id));
@@ -1552,12 +1565,6 @@ export async function createNorthHeightsCity8(
     actor=createReesePlayer001(scene);
     await actor.ready;
     if(closed)return controller;
-    actor.setFootContactHandler((side,running)=>{
-      if(closed||paused||document.hidden||!settings.enableCharacter||mode!=="walk"||ridingSedanId||machineView||!walk||!lastGrounded||lastTravelSpeed<.3)return;
-      const p=walk.physics.playerPosition();
-      vehicleAudio.playCharacterCue({kind:"step",side,strength:running?.85:.55,
-        surface:northHeightsFootSurface(p.x,p.z,interiorId!==null)});
-    });
     actor.setCombatShotHandlers(weapon=>{
       if(weapon==="m4a1"||weapon==="mpx9")vehicleAudio.startAutomaticFire(weapon,100);
       else vehicleAudio.playCombatCue("shoot");

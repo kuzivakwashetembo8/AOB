@@ -23,6 +23,34 @@ describe("NH-TRAFFIC-019 unintended congestion recovery",()=>{
     sim.setManualPedals(driver.id,1,0);
     return {sim,driver,target};
   }
+  it("reports closing speed on contact and ignores crawling",()=>{
+    for(const speed of [.65,5]){
+      const {sim,driver,target}=scenario(speed);
+      const impacts:number[]=[];
+      sim.onImpact=(a,b,v)=>{
+        expect(a.id).toBe(driver.id);expect(b?.id).toBe(target.id);
+        impacts.push(v);
+      };
+      sim.step();
+      if(speed<1)expect(impacts).toEqual([]);
+      else {
+        expect(impacts).toHaveLength(1);
+        expect(impacts[0]).toBeGreaterThan(4);
+      }
+    }
+  });
+  it("reports a moving vehicle hitting a fixed obstruction once",()=>{
+    const sim=new NH012TrafficSimulator(1,120125),driver=sim.agents[0]!;
+    driver.speed=6;
+    sim.configureStage6FreeDriving(()=>false);
+    sim.beginManualDriving(driver.id);
+    const speeds:number[]=[];
+    sim.onImpact=(_,other,speed)=>{expect(other).toBeNull();speeds.push(speed);};
+    sim.step();
+    sim.step();
+    expect(speeds).toHaveLength(1);
+    expect(speeds[0]).toBeGreaterThan(4);
+  });
   it("a traffic crash cannot set the intentional player-parking flag",()=>{
     const {sim,driver,target}=scenario();
     sim.step();
