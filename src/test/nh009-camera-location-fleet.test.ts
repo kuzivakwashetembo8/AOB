@@ -174,21 +174,16 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
     expect(fast).toBeCloseTo(slow,9);
     expect(Math.PI/2-fast).toBeLessThan(.05);
   });
-  it("integrates travel-facing characters with the rear camera while preserving other camera modes",()=>{
+  it("uses free orbit with independent travel facing for all on-foot inputs",()=>{
     const city=source("src/game/experiments/north-heights-city-8.ts");
-    expect(city).toContain('const lockRearView=mode==="walk"&&!ridingSedanId&&!machineView');
-    expect(city).toContain("actor.anchor.rotation.y=headingYaw");
-    expect(city).toContain("humanoid.root.rotation.y=headingYaw");
-    expect(city).toContain("const forward=moveHeading.scale(z).add(moveSide.scale(x))");
-    expect(city).toContain("actor.updateControlled(last,headingYaw");
+    expect(city).not.toContain("followNorthHeightsCameraYaw");
+    expect(city).not.toContain("headingYaw+=dx");
+    expect(city).toContain("const forward=heading.scale(z).add(side.scale(x))");
     expect(city).toContain("headingYaw=Math.atan2(forward.x,forward.z)");
-    expect(city).toContain('const keyboardDirectional=key("ArrowRight")||key("ArrowLeft")||key("ArrowUp")||key("ArrowDown")');
-    expect(city).toContain("headingYaw=advanceNorthHeightsKeyboardHeading(headingYaw,targetYaw,1/60)");
-    expect(city).toContain("forward.set(Math.sin(headingYaw)*magnitude,0,Math.cos(headingYaw)*magnitude)");
-    expect(city).toContain("travelInput=resolveNorthHeightsTravelInput(x,z,headingYaw,travelInput)");
-    expect(city).toContain("yaw=followNorthHeightsCameraYaw(yaw,headingYaw,dt)");
-    expect(city).toContain("if(travelInput)travelInput.basisYaw+=dx*gain");
-    expect(city).toContain("if(lockRearView)p=constrainNorthHeightsRearCameraXZ(player,p,yaw)");
+    expect(city).toContain("actor.updateControlled(last,headingYaw");
+    expect(city).toContain("humanoid.root.rotation.y=headingYaw");
+    expect(city).toContain("firstPersonCameraActive||wantsFirstPerson()||reeseAiming");
+    expect(city).toContain("new Vector3(Math.sin(headingYaw),0,Math.cos(headingYaw))");
   });
   it("covers all 22 unique named axes and all 100 named blocks",()=>{
     expect(NORTH_HEIGHTS_COORDS).toHaveLength(11);

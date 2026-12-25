@@ -1,4 +1,4 @@
-import { PBRMaterial, TransformNode, loadAssetContainerAsync, type Scene } from "@babylonjs/core";
+import { Vector3, PBRMaterial, TransformNode, loadAssetContainerAsync, type Scene } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import { DEFAULT_P19_SKIN_TONE, type P19SkinTone } from "./p19-skin-tones";
 
@@ -41,7 +41,17 @@ export async function loadP19FirstPersonViewmodel(scene: Scene, tone: P19SkinTon
   clip.start(true);
   clip.pause();
 
+  // Measured on Object_62 in the ready frame, in ARMA_043 bone space.
+  const gun=asset.meshes.find(mesh=>mesh.name==="Object_62");
+  const barrel=gun?.skeleton?.bones.find(bone=>bone.name==="ARMA_043");
+  const crown=new Vector3(.000768,.108499,-.01309);
   return {
+    weaponMeshes:asset.meshes.filter(mesh=>mesh!==hands),
+    muzzle(){
+      if(!barrel||!gun)return null;
+      gun.computeWorldMatrix(true);
+      return barrel.getAbsolutePositionFromLocal(crown,gun);
+    },
     attach(parent: TransformNode) {
       pivot.parent = parent;
       pivot.setEnabled(true);

@@ -47,15 +47,18 @@ describe("COMBAT-002 integration contracts", () => {
     const world = read("src/game/experiments/north-heights-city-8.ts");
     expect(world).toContain('if(event.code==="KeyC")controller.action("combat",false)');
     expect(world).toContain("actor?.setCombatHeld(false)");
-    expect(world).toContain("vehicleAudio.startAutomaticFire(weapon,100)");
+    expect(world).toContain("vehicleAudio.weaponHandling(weapon,cue)");
   });
-  it("stops the sustained audio bed on every audio lifecycle boundary", () => {
-    const audio = read("src/game/audio/vehicle/procedural-vehicle-audio-021.ts");
-    expect(audio).toContain('startAutomaticFire(weapon:"m4a1"|"mpx9",cadenceMs=100)');
-    expect(audio).toContain("source.loop=true");
-    expect(audio).toContain("source.loopEnd=interval");
-    expect(audio).toContain("stopAutomaticFire():void");
-    expect(audio).toContain("if(value)this.stopAutomaticFire()");
-    expect(audio).toContain("this.stopAutomaticFire();this.closed=true");
+  it("stops burst audio at trigger release, magazine depletion and lifecycle boundaries",()=>{
+    const actor=read("src/game/character/reese-player-001.ts");
+    expect(actor.match(/combatShotHandler\?\.\(/g)).toHaveLength(1);
+    expect(actor).toContain("combatShotHandler?.(selectedWeapon,muzzle)");
+    const audio=read("src/game/audio/vehicle/procedural-vehicle-audio-021.ts");
+    expect(actor).toContain("if(combatHeld)releaseBurst?.()");
+    expect(actor).toContain("if(!mag.rounds||!combatHeld)releaseBurst?.()");
+    expect(audio).toContain("releaseBurst(){this.weapons?.release();}");
+    expect(audio.match(/if\(value\)this.weapons\?\.clear\(\)/g)).toHaveLength(2);
+    expect(audio).toContain("if(next.muted)this.weapons?.clear()");
+    expect(audio).toContain("this.weapons?.dispose()");
   });
 });

@@ -21,12 +21,12 @@ describe("LMS-FPV-002 unified first-/third-person aiming",()=>{
   expect(route).toContain('data-testid="lms-first-person-toggle"');
   expect(route).toContain("setAimGuideActive(false);const next={...settings,firstPersonShooting:!settings.firstPersonShooting}");
  });
- it("seeds first-person from character heading and restores a rear-aligned third-person view",()=>{
+ it("seeds first-person from character heading and restores the independent third-person orbit",()=>{
   const runtime=read("src/game/experiments/north-heights-city-8.ts");
   expect(runtime).toContain("savedFirstPersonOrbit={yaw,pitch}");
   expect(runtime).toContain("yaw=headingYaw");
   expect(runtime).toContain("headingYaw=yaw");
-  expect(runtime).toContain("if(ridingSedanId)yaw=savedFirstPersonOrbit.yaw");
+  expect(runtime).toContain("yaw=savedFirstPersonOrbit.yaw");
   expect(runtime).toContain("pitch=savedFirstPersonOrbit.pitch");
   expect(runtime).toContain("actor.updateControlled(last,headingYaw");
   expect(runtime).toContain("actor?.setAimDirection(yaw,pitch)");

@@ -314,6 +314,15 @@ export class MeridianPhysics {
     );
   }
 
+  /** Audio only. Reuse nearby physical geometry, never apply damage or forces. */
+  soundContact(origin:Vec3,direction:Vec3){
+    const ray=new RAPIER.Ray(origin,direction);
+    const hit=this.world.castRayAndGetNormal(ray,100,true,undefined,undefined,this.playerCollider);
+    if(!hit)return null;
+    return {point:ray.pointAt(hit.timeOfImpact),distance:hit.timeOfImpact,
+      floor:hit.normal.y>.65,metal:hit.collider.parent()?.isKinematic()&&hit.collider.shapeType()===RAPIER.ShapeType.Cuboid};
+  }
+
   /** World-accurate ray against existing Rapier ground; exclude player capsule. */
   probeGround(origin: Vec3, maxDistance = 2): { x:number;y:number;z:number;normal:Vec3 } | null {
     const max = Math.max(0.1, Math.min(4, maxDistance));
