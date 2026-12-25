@@ -1,3 +1,4 @@
+import {CharacterAudioState,northHeightsFootSurface} from "@/game/audio/character/character-audio-001";
 import {createWorldHorizon} from "../renderer/world-horizon";
 import {buildingRadius} from "../renderer/building-range";
 import {resourceHistory} from "../performance/resource-history";
@@ -273,7 +274,7 @@ export async function createNorthHeightsCity8(
   let mode:"walk"|"fly"="walk";
   let machineView=false;
   let savedOrbit={yaw:Math.PI,pitch:0};
-  let footstepTravel=0;
+  const characterAudio=new CharacterAudioState();
   let hornCheck=0;
   let headingYaw=Math.PI;
   let travelInput:NorthHeightsTravelInput|null=null;
@@ -708,6 +709,7 @@ export async function createNorthHeightsCity8(
     const fast=(active("fast")||key("ShiftLeft")||key("ShiftRight"))&&!actor?.lowCrouch;
     const heading=new Vector3(Math.sin(yaw),0,Math.cos(yaw));
     const side=new Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+    if(ridingSedanId||machineView||liftFrame?.traveling||genericLiftFrame?.traveling||mode!=="walk")characterAudio.reset();
     if(ridingSedanId&&walk){
       // Accepted Stage 1 passenger view with Stage 2 braking and Stage 3
       // throttle routed to NH-012. No second Sedan actor or replacement wheels.
@@ -744,7 +746,7 @@ export async function createNorthHeightsCity8(
         humanoid.updateAnimation({correctedPlanarSpeed:0,rawGrounded:true,
           intentMagnitude:0,sprintRequested:false,jumpAscending:false,dt});
       }
-      physicsAccumulator=0;lastTravelSpeed=0;footstepTravel=0;
+      physicsAccumulator=0;lastTravelSpeed=0;characterAudio.reset();
       const up=Number(active("up")||key("Space"))-
         Number(active("down")||key("ControlLeft")||key("ControlRight"));
       const motion=heading.scale(z).add(side.scale(x)).add(new Vector3(0,up,0));
@@ -804,15 +806,10 @@ export async function createNorthHeightsCity8(
         lastGrounded=result.grounded;
         lastTravelSpeed=result.speed;
         if(!keyboardTurning&&!cameraFacing&&result.speed>.07&&travelInput)headingYaw=Math.atan2(forward.x,forward.z);
-        // Gait distance, not render FPS, owns each foot-ground contact.
-        if(result.grounded&&result.speed>.3){
-          footstepTravel+=result.speed/60;
-          const stride=fast?.9:.65;
-          if(footstepTravel>=stride){
-            footstepTravel-=stride;
-            vehicleAudio.playFootstep(fast||result.speed>5);
-          }
-        }else footstepTravel=0;
+        const cue=characterAudio.update({dt:1/60,grounded:result.grounded,speed:result.speed,
+          verticalVelocity:result.verticalVelocity,sprint:fast||result.speed>5,
+          surface:northHeightsFootSurface(last.x,last.z,interiorId!==null)});
+        if(cue)vehicleAudio.playCharacterCue(cue);
         if(settings.enableCharacter){
           actor.updateControlled(last,headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
@@ -1209,6 +1206,7 @@ export async function createNorthHeightsCity8(
     },
     setPaused(value){
       paused=value;if(value){perf?.pause();history.pause();diagnostics?.onRenderPause?.();}
+      characterAudio.reset();
       vehicleAudio.setPaused(value);
       if(value){
         reeseAiming=false;
@@ -1253,7 +1251,7 @@ export async function createNorthHeightsCity8(
         yaw=savedOrbit.yaw;pitch=savedOrbit.pitch;
         setCameraAt(walk.physics.playerPosition());
       }
-      clearKeys();physicsAccumulator=0;footstepTravel=0;
+      clearKeys();physicsAccumulator=0;characterAudio.reset();
       onMachineModeChange?.(machineView);
       return machineView;
     },
