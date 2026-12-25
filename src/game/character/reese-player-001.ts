@@ -15,7 +15,8 @@ import { Space } from "@babylonjs/core/Maths/math.axis";
 import {createReeseMuzzleSpark010} from "./reese-muzzle-spark-010";
 import {advanceReeseAutomaticFireCadence001} from "./reese-automatic-fire-012";
 import {loadP19FirstPersonViewmodel,P19_SHOT_SECONDS,P19_RELOAD_SECONDS} from "./p19-first-person-viewmodel";
-import {P19Magazine} from "../weapons/p19-magazine";
+import type {Handling} from "../audio/weapon-sounds";
+import {P19Magazine,WeaponMagazine} from "../weapons/p19-magazine";
 import {loadReeseFirstPersonViewmodel,type ReeseReadyWeapon} from "./reese-first-person-viewmodel";
 import {createReeseWeapon001,reeseFirstPersonWeaponPose001,solveReeseWeaponGripOffset001,solveReeseWeaponMountRotation001,type ReeseWeaponId001} from "../weapons/gun-runtime-001";
 import type { FlightPoseInput } from "./locomotion/flight-pose";
@@ -257,6 +258,7 @@ export function createReesePlayer001(scene:Scene,
  const authoredLoadsStarted=new Set<ReeseReadyWeapon>();
  let activeAuthoredWeapon:ReeseReadyWeapon|null=null;
  const p19Magazine=new P19Magazine(P19_SHOT_SECONDS,P19_RELOAD_SECONDS);
+ const magazines={p19:p19Magazine,m4a1:new WeaponMagazine(0,1.95,30),mpx9:new WeaponMagazine(0,1.65,30)};
  let p19Viewmodel:Awaited<ReturnType<typeof loadP19FirstPersonViewmodel>>|null=null;
  let p19LoadStarted=false;
  let p19Mounted=false;
@@ -277,14 +279,14 @@ export function createReesePlayer001(scene:Scene,
  let lastAttackAt=-Infinity;
  let combatHeld=false;
  let automaticFireElapsedMs=0;
- let combatShotHandler:((weapon:ReeseWeaponId001)=>void)|null=null;
- let combatStopHandler:(()=>void)|null=null;
+ let combatShotHandler:((weapon:ReeseWeaponId001,muzzle:Vector3)=>void)|null=null;
+ let handling:((weapon:ReeseWeaponId001,cue:Handling)=>void)|null=null;
  let fireOverlay:AnimationGroup|null=null;
  let currentGait:"idle"|"walk"|"run"="idle";
  let currentRunning=false;
  const composedGroups:AnimationGroup[]=[];
  let shotSerial=0,wasAirborne=false,takeoffRemaining=0,landingRemaining=0;
- const muzzleEffect=createReeseMuzzleSpark010(scene);
+ const muzzleEffect=createReeseMuzzleSpark010(scene,muzzleWorld);
  function setFirstPersonPresentation(camera:Camera|null,enabled:boolean){
   if(closed)return;
   if(enabled===firstPersonActive){
@@ -570,6 +572,7 @@ export function createReesePlayer001(scene:Scene,
     root.parent=weaponMount;
     root.setEnabled(false);
     weaponRoots[id]=root;
+    muzzleEffect.excludeWeapon(root.getChildMeshes());
    }
   }else{
    console.error("[LMS-GUN-001] Reese right-hand bone was not found; extracted weapons will remain unequipped.");
@@ -675,6 +678,10 @@ export function createReesePlayer001(scene:Scene,
   report.activeClip=active.name;
  }
  function muzzleWorld():Vector3|null{
+  if(selectedWeapon==="p19"&&p19Mounted){
+   const tip=p19Viewmodel?.muzzle();
+   if(tip)return tip;
+  }
   const root=selectedWeapon?weaponRoots[selectedWeapon]:null;
   if(root&&!root.isDisposed()){
    root.computeWorldMatrix(true);
@@ -688,8 +695,7 @@ export function createReesePlayer001(scene:Scene,
   return null;
  }
  function stopCombatFire(interruptPresentation=false){
-  const wasHeld=combatHeld;combatHeld=false;automaticFireElapsedMs=0;
-  if(wasHeld)combatStopHandler?.();
+  combatHeld=false;automaticFireElapsedMs=0;
   if(interruptPresentation){fireOverlay?.stop();fireOverlay=null;}
  }
  function baseWeaponLocomotionGroup():AnimationGroup|null{
@@ -720,16 +726,21 @@ export function createReesePlayer001(scene:Scene,
   if(attack==="punch"&&(combatRemaining>0||now-lastAttackAt<550))return null;
   if(attack==="shoot"&&!automatic&&now-lastAttackAt<12)return null;
   if(attack==="shoot"){
-   const pistol=selectedWeapon==="p19";
-   if(pistol&&!p19Magazine.canFire)return null;
+   if(!selectedWeapon)return null;
+   const mag=magazines[selectedWeapon];
+   if(!mag.canFire){
+    if(!mag.rounds&&!automatic)handling?.(selectedWeapon,"empty");
+    return null;
+   }
    const muzzle=muzzleWorld();if(!muzzle)return null;
    const base=baseWeaponLocomotionGroup();if(base)play(base,true);
    if(!playFireOverlay(selectedWeapon??"m4a1")){
     const fallback=reeseIsLongGun001(selectedWeapon)?groups.rifleFire:groups.pistolFire;
     if(!fallback)return null;play(fallback,false);
    }
-   if(pistol)p19Magazine.fire();
-   shotSerial++;muzzleEffect.emit(muzzle,anchor.rotation.y,selectedWeapon??"m4a1");
+   mag.fire();
+   combatShotHandler?.(selectedWeapon,muzzle);
+   shotSerial++;muzzleEffect.emit(muzzle,selectedWeapon);
   }else{
    if(!groups.punch)return null;combatRemaining=.55;play(groups.punch,false);
   }
@@ -740,15 +751,15 @@ export function createReesePlayer001(scene:Scene,
   if(!controlled||closed||hiddenDriving||flight||wasAirborne||landingRemaining>0)return null;
   if(handItem!=="gun")return triggerCombatInternal();
   if(!reeseIsLongGun001(selectedWeapon)){
-   const kind=triggerCombatInternal();
-   if(kind==="shoot"&&selectedWeapon)combatShotHandler?.(selectedWeapon);
-   return kind;
+   return triggerCombatInternal();
   }
   if(combatHeld||currentRunning)return null;
   combatHeld=true;automaticFireElapsedMs=0;
+  if(selectedWeapon&&!magazines[selectedWeapon].rounds){
+   handling?.(selectedWeapon,"empty");return null;
+  }
   const kind=triggerCombatInternal(true);
   if(kind!=="shoot"){stopCombatFire(true);return null;}
-  if(selectedWeapon)combatShotHandler?.(selectedWeapon);
   return kind;
  }
  function updateAutomaticFire(dt:number){
@@ -757,15 +768,19 @@ export function createReesePlayer001(scene:Scene,
    currentRunning||handItem!=="gun"||!reeseIsLongGun001(selectedWeapon)){
    stopCombatFire(true);return;
   }
+  if(!selectedWeapon||!magazines[selectedWeapon].canFire)return;
   const cadence=advanceReeseAutomaticFireCadence001(automaticFireElapsedMs,Math.max(0,dt)*1000);
   automaticFireElapsedMs=cadence.elapsedMs;
   for(let i=0;i<cadence.shots;i++){
+   if(!magazines[selectedWeapon].canFire)break;
    if(triggerCombatInternal(true)!=="shoot"){stopCombatFire(true);return;}
-   if(selectedWeapon)combatShotHandler?.(selectedWeapon);
   }
  }
  function advance(dt:number){
-  p19Magazine.advance(dt);
+  if(handItem==="gun"&&selectedWeapon){
+   const gun=selectedWeapon;
+   magazines[gun].advance(dt,cue=>handling?.(gun,cue));
+  }
   if(p19Mounted)p19Viewmodel?.sample(p19Magazine.phase,p19Magazine.elapsed);
   if(!active)return;
   if(firstPersonActive&&firstPersonMount&&selectedWeapon){
@@ -791,6 +806,7 @@ export function createReesePlayer001(scene:Scene,
   }
  }
  function selectWeapon(id:"hand"|ReeseWeaponId001){
+  const previous=handItem==="gun"?selectedWeapon:null;
   stopCombatFire(true);combatRemaining=0;muzzleEffect.clear();
   if(id==="hand"){
    handItem="hand";
@@ -799,6 +815,11 @@ export function createReesePlayer001(scene:Scene,
   }else{
    console.error("[LMS-GUN-001] Cannot equip "+id+": right-hand mount unavailable.");
    handItem="hand";
+  }
+  const next=handItem==="gun"?selectedWeapon:null;
+  if(previous!==next&&controlled&&!hiddenDriving){
+   if(previous)handling?.(previous,"holster");
+   if(next)handling?.(next,"equip");
   }
   supportGripDiagnosticSeconds=0;
   aiming=false;
@@ -899,6 +920,7 @@ export function createReesePlayer001(scene:Scene,
     void loadP19FirstPersonViewmodel(scene).then(viewmodel=>{
      if(closed){viewmodel.dispose();return;}
      p19Viewmodel=viewmodel;
+     muzzleEffect.excludeWeapon(viewmodel.weaponMeshes);
      alignWeaponMountToCharacterForward();
     }).catch(error=>console.warn("[P-19] Using existing pistol presentation",error));
    }
@@ -1129,8 +1151,8 @@ export function createReesePlayer001(scene:Scene,
   /** Animation-and-audio-only: never performs damage, rays or projectile simulation. */
   triggerCombat(): "punch"|"shoot"|null {return triggerCombatInternal();},
   setCombatHeld(pressed:boolean):"punch"|"shoot"|null{return setCombatHeld(pressed);},
-  setCombatShotHandlers(onShot:(weapon:ReeseWeaponId001)=>void,onStop:()=>void){
-   combatShotHandler=onShot;combatStopHandler=onStop;
+  setCombatShotHandlers(onShot:(weapon:ReeseWeaponId001,muzzle:Vector3)=>void,onHandle:(weapon:ReeseWeaponId001,cue:Handling)=>void){
+   combatShotHandler=onShot;handling=onHandle;
   },
   get combatReady(){return !!groups.punch&&!!groups.pistolAim&&!!groups.pistolFire;},
   get shotsFired(){return shotSerial;},

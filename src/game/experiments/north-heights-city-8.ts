@@ -1360,7 +1360,7 @@ export async function createNorthHeightsCity8(
           actor?.setCombatHeld(false);return;
         }
         const kind=actor?.setCombatHeld(true);
-        if(kind==="punch")vehicleAudio.playCombatCue(kind);
+        if(kind==="punch")vehicleAudio.playPunch();
         return;
       }
       const control=northHeightsActionControl007(action);
@@ -1444,7 +1444,7 @@ export async function createNorthHeightsCity8(
     startDianeMission(){return dianeLevel?.assign()??false;},
     reportDianeMission(){return dianeLevel?.report()??false;},
     setReeseHandItem(item){actor?.setHandItem(item);},
-    setReeseWeapon(id){actor?.setWeapon(id);},
+    setReeseWeapon(id){vehicleAudio.unlockFromGesture();actor?.setWeapon(id);},
     setReeseAiming(active){
       const wasAiming=reeseAiming;
       reeseAiming=settings.enableCharacter&&Boolean(active)&&Boolean(actor?.handItem==="gun")&&
@@ -1739,10 +1739,17 @@ export async function createNorthHeightsCity8(
     actor=createReesePlayer001(scene);
     await actor.ready;
     if(closed)return controller;
-    actor.setCombatShotHandlers(weapon=>{
-      if(weapon==="m4a1"||weapon==="mpx9")vehicleAudio.startAutomaticFire(weapon,100);
-      else vehicleAudio.playCombatCue("shoot");
-    },()=>vehicleAudio.stopAutomaticFire());
+    actor.setCombatShotHandlers((weapon,muzzle)=>{
+      if(!walk)return;
+      const player=walk.physics.playerPosition();
+      const direction=camera.getForwardRay().direction;
+      const hit=walk.physics.soundContact(muzzle,direction);
+      vehicleAudio.weaponShot(weapon,{
+        distance:Vector3.Distance(camera.position,muzzle),indoor:interiorId!==null,
+        floor:surfaceAt(player),
+        hit:hit?{distance:hit.distance,surface:hit.metal?"metal":hit.floor?surfaceAt(hit.point):"concrete"}:null,
+      });
+    },(weapon,cue)=>vehicleAudio.weaponHandling(weapon,cue));
     actor.setControlled(true);
     const initial=walk.physics.playerPosition();
     actor.updateControlled(initial,0,0,1/60,false,false,0);

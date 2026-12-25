@@ -1,0 +1,8 @@
+Age of Abundance — weapon effects
+Rendered from Earshot models at 613c86743cc912c1dbbbf7a8c54ac472184b5b05.
+CC0 reference sounds from BigSoundBank for gunshot-rifle-1, cap-gun-shot-1/2,
+gun-reload-1/2, nail-drop-1 and metal-drop-1. Clip-snap-1 by jodybruchon.
+Cloth-rustle-1 by Kenney. See full source credits and licenses:
+https://github.com/Leonxlnx/earshot/blob/613c86743cc912c1dbbbf7a8c54ac472184b5b05/earshot/data/resyn/CREDITS.md
+AOB edits include resynthesis, additional transients, pitch and timing changes,
+layering, filtering, fades and mono resampling. These are game sound designs.

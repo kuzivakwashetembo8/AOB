@@ -1,3 +1,5 @@
+import {WeaponSounds,type Handling,type ShotSpace} from "../weapon-sounds";
+import type {ReeseWeaponId001} from "../../weapons/gun-runtime-001";
 import {Cabin,fleetTone,roadMix} from "./fleet-sound";
 import {MotionSounds} from "../character/motion-sounds";
 import {crashOffset,decodeCarSounds,engineLoops,engineMix} from "./car-sounds";
@@ -183,9 +185,7 @@ export class ProceduralVehicleAudio021 {
   private nextPlayerCrash=0;
   private motion:MotionSounds|null=null;
   private shoes:ShoeSteps|null=null;
-  private automaticFireSource:AudioBufferSourceNode|null=null;
-  private automaticFireGain:GainNode|null=null;
-  private automaticFireFilter:BiquadFilterNode|null=null;
+  private weapons:WeaponSounds|null=null;
   private voices=new Map<string,ProceduralVoice021>();
   private enabled=false;
   private closed=false;
@@ -238,6 +238,7 @@ export class ProceduralVehicleAudio021 {
           if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
         }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
         this.applyVolume();
+        this.weapons=new WeaponSounds(ctx,this.playerBus);
         this.motion=new MotionSounds(ctx,this.playerBus,buffer);
       }
       if(this.ctx?.state==="suspended"){
@@ -251,10 +252,10 @@ export class ProceduralVehicleAudio021 {
     }
   }
   setSettings(next:ProceduralVehicleSoundSettings021):void{
-    this.volume=next;if(next.muted)this.stopAutomaticFire();this.applyVolume();
+    this.volume=next;if(next.muted)this.weapons?.clear();this.applyVolume();
   }
-  setPaused(value:boolean):void{this.paused=value;if(value)this.quietMotion();if(value)this.stopAutomaticFire();this.applyVolume();}
-  setHidden(value:boolean):void{this.hidden=value;if(value)this.quietMotion();if(value)this.stopAutomaticFire();this.applyVolume();}
+  setPaused(value:boolean):void{this.paused=value;if(value)this.quietMotion();if(value)this.weapons?.clear();this.applyVolume();}
+  setHidden(value:boolean):void{this.hidden=value;if(value)this.quietMotion();if(value)this.weapons?.clear();this.applyVolume();}
   private applyVolume():void{
     const ctx=this.ctx,bus=this.masterBus;
     if(!ctx||!bus)return;
@@ -317,81 +318,24 @@ export class ProceduralVehicleAudio021 {
     oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
     oscillator.start(now);oscillator.stop(now+.145);
   }
-  /** AOB-009: synthesized melee and pistol cues, no network assets or impacts. */
-  playCombatCue(kind:"punch"|"shoot"):void{
+  weaponShot(weapon:ReeseWeaponId001,space:ShotSpace){
+    if(!this.paused&&!this.hidden&&!this.volume.muted)this.weapons?.shot(weapon,space);
+  }
+  weaponHandling(weapon:ReeseWeaponId001,cue:Handling){
+    if(!this.paused&&!this.hidden&&!this.volume.muted)this.weapons?.handle(weapon,cue);
+  }
+  playPunch():void{
     this.unlockFromGesture();
     const ctx=this.ctx,bus=this.playerBus,noise=this.noise;
     if(!ctx||!bus||!noise||this.paused||this.hidden||this.volume.muted)return;
     const now=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter();
     const gain=ctx.createGain();
-    source.buffer=noise;
-    filter.type=kind==="shoot"?"bandpass":"lowpass";
-    filter.frequency.value=kind==="shoot"?1500:460;
-    filter.Q.value=kind==="shoot"?.7:.3;
-    gain.gain.setValueAtTime(.001,now);
-    gain.gain.linearRampToValueAtTime(kind==="shoot"?.43:.18,now+.003);
-    gain.gain.exponentialRampToValueAtTime(.001,now+(kind==="shoot"?.22:.15));
+    source.buffer=noise;filter.type="lowpass";filter.frequency.value=460;filter.Q.value=.3;
+    gain.gain.setValueAtTime(.001,now);gain.gain.linearRampToValueAtTime(.18,now+.003);
+    gain.gain.exponentialRampToValueAtTime(.001,now+.15);
     source.connect(filter);filter.connect(gain);gain.connect(bus);
     source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
-    source.start(now);source.stop(now+(kind==="shoot"?.23:.16));
-    if(kind==="shoot"){
-      const osc=ctx.createOscillator(),tone=ctx.createGain();
-      osc.type="triangle";osc.frequency.setValueAtTime(180,now);
-      osc.frequency.exponentialRampToValueAtTime(70,now+.13);
-      tone.gain.setValueAtTime(.10,now);
-      tone.gain.exponentialRampToValueAtTime(.001,now+.15);
-      osc.connect(tone);tone.connect(bus);
-      osc.onended=()=>{osc.disconnect();tone.disconnect();};
-      osc.start(now);osc.stop(now+.16);
-    }
-  }
-  /** Sustained automatic-fire bed. Its pulse interval is the accepted shot cadence. */
-  startAutomaticFire(weapon:"m4a1"|"mpx9",cadenceMs=100):void{
-    if(this.automaticFireSource)return;
-    this.unlockFromGesture();
-    const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
-    if(!ctx||!noise||!bus||this.paused||this.hidden||this.volume.muted)return;
-    try{
-      const interval=Math.max(.04,Math.min(.2,cadenceMs/1000));
-      const frames=Math.max(1,Math.round(ctx.sampleRate*interval));
-      const pulse=ctx.createBuffer(1,frames,ctx.sampleRate);
-      const samples=pulse.getChannelData(0),raw=noise.getChannelData(0);
-      for(let i=0;i<frames;i++){
-        const t=i/frames,envelope=Math.exp(-t*18);
-        samples[i]=((raw[i%raw.length]??0)*.62+Math.sin(t*Math.PI*2*92)*.12)*envelope;
-      }
-      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
-      this.automaticFireSource=source;this.automaticFireFilter=filter;this.automaticFireGain=gain;
-      source.buffer=pulse;source.loop=true;source.loopStart=0;source.loopEnd=interval;
-      filter.type="bandpass";filter.frequency.value=weapon==="m4a1"?1120:1420;filter.Q.value=.85;
-      const now=ctx.currentTime;gain.gain.setValueAtTime(.001,now);
-      gain.gain.linearRampToValueAtTime(weapon==="m4a1"?.24:.21,now+.025);
-      source.connect(filter);filter.connect(gain);gain.connect(bus);
-      source.onended=()=>{
-        source.disconnect();filter.disconnect();gain.disconnect();
-        if(this.automaticFireSource===source){
-          this.automaticFireSource=null;this.automaticFireFilter=null;this.automaticFireGain=null;
-        }
-      };
-      source.start(now);
-    }catch{
-      this.stopAutomaticFire();
-    }
-  }
-  stopAutomaticFire():void{
-    const source=this.automaticFireSource,gain=this.automaticFireGain,filter=this.automaticFireFilter;
-    this.automaticFireSource=null;this.automaticFireGain=null;this.automaticFireFilter=null;
-    if(!source)return;
-    const ctx=this.ctx,now=ctx?.currentTime??0;
-    source.onended=()=>{source.disconnect();filter?.disconnect();gain?.disconnect();};
-    try{
-      if(gain&&ctx){
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(Math.max(.001,gain.gain.value),now);
-        gain.gain.linearRampToValueAtTime(.001,now+.05);
-        source.stop(now+.055);
-      }else source.stop();
-    }catch{/* audio shutdown must not interrupt gameplay */}
+    source.start(now);source.stop(now+.16);
   }
   /** Positional vehicle horn for a genuine obstruction, rate-limited per car. */
   playHorn(id:string,x:number,y:number,z:number):boolean{
@@ -488,7 +432,7 @@ export class ProceduralVehicleAudio021 {
     }
   }
   dispose():void{
-    if(this.closed)return;this.stopAutomaticFire();this.closed=true;
+    if(this.closed)return;this.weapons?.dispose();this.weapons=null;this.closed=true;
     for(const voice of this.voices.values())voice.stop();
     this.voices.clear();this.selections=[];this.lastHorn.clear();
     this.cabin?.dispose();this.cabin=undefined;this.windows?.disconnect();this.windows=undefined;

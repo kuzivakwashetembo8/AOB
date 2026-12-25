@@ -1,0 +1,103 @@
+import url from "./weapon.wav?inline";
+import type {ReeseWeaponId001 as Gun} from "../weapons/gun-runtime-001";
+import type {FootSurface} from "./character/character-audio-001";
+
+export type Handling="equip"|"holster"|"remove"|"insert"|"empty"|"rack";
+export interface ShotSpace {
+  indoor:boolean;
+  distance:number;
+  floor:FootSurface;
+  hit:{distance:number;surface:FootSurface}|null;
+}
+const profiles={
+  p19:{take:0,gain:.76,rate:1.09},
+  mpx9:{take:1,gain:.55,rate:1.21},
+  m4a1:{take:2,gain:.69,rate:.92},
+};
+export function reportMix({distance,indoor}:Pick<ShotSpace,"distance"|"indoor">){
+  const far=Math.max(0,distance-5);
+  return {gain:1/(1+far*.081),cutoff:Math.max(820,11600/(1+far*.18)),
+    delay:far/343,echo:indoor?.31:.12,reflection:indoor?.033:.146};
+}
+const floorTone:Record<FootSurface,[number,number]>={
+  grass:[.12,820],wood:[.55,3100],concrete:[.82,7000],metal:[1,10500],
+  tiles:[.96,9200],asphalt:[.65,4500],pavement:[.78,6200],
+};
+
+// One decoded offline bank. Each accepted shot owns a bounded group of
+// one-shots, so releasing the trigger never leaves a loop running.
+export class WeaponSounds {
+  private bank?:AudioBuffer;
+  private pending:Array<()=>void>=[];
+  private live=new Set<AudioBufferSourceNode>();
+  private next=0;
+  private dead=false;
+  constructor(private ctx:AudioContext,private bus:AudioNode){
+    const bytes=Uint8Array.from(atob(url.slice(url.indexOf(",")+1)),c=>c.charCodeAt(0));
+    void ctx.decodeAudioData(bytes.buffer).then(b=>{
+      if(this.dead)return;
+      this.bank=b;
+      for(const start of this.pending.splice(0))start();
+    }).catch(()=>{this.pending.length=0;});
+  }
+  private play(index:number,volume:number,rate=1,delay=0,cutoff=12000){
+    if(this.dead||this.live.size>=64)return;
+    if(!this.bank){
+      // The first equip gesture can also be the gesture unlocking Web Audio.
+      const at=this.ctx.currentTime;
+      if(this.pending.length<12)this.pending.push(()=>{
+        if(this.ctx.currentTime-at<.35)this.play(index,volume,rate,delay,cutoff);
+      });
+      return;
+    }
+    const ctx=this.ctx,source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=this.bank;source.playbackRate.value=rate;gain.gain.value=volume;
+    const filter=cutoff<11000?ctx.createBiquadFilter():null;
+    if(filter){
+      filter.type="lowpass";filter.frequency.value=cutoff;filter.Q.value=-3;
+      source.connect(filter);filter.connect(gain);
+    }else source.connect(gain);
+    gain.connect(this.bus);
+    this.live.add(source);
+    source.onended=()=>{
+      source.disconnect();filter?.disconnect();gain.disconnect();this.live.delete(source);
+    };
+    source.start(ctx.currentTime+delay,index*.6,.6);
+  }
+  handle(gun:Gun,cue:Handling){
+    const rate=profiles[gun].rate;
+    switch(cue){
+      case "equip":this.play(10,.12,rate);this.play(11,.3,rate,.16);break;
+      case "holster":this.play(10,.15,.78*rate);this.play(6,.16,.76*rate,.18);break;
+      case "remove":this.play(5,.38,.84*rate);this.play(10,.09,rate,.08);break;
+      case "insert":this.play(4,.47,rate);break;
+      case "rack":this.play(12,.38,rate);break;
+      case "empty":this.play(6,.37,rate);break;
+    }
+  }
+  shot(gun:Gun,space:ShotSpace){
+    const p=profiles[gun],m=reportMix(space),now=this.ctx.currentTime;
+    const offset=Math.max(0,Math.min(.12,this.next-now));
+    this.next=now+offset+(gun==="p19"?0:.085);
+    const t=offset+m.delay,level=p.gain*m.gain,rate=.97+Math.random()*.06;
+    this.play(p.take,level,rate,t,m.cutoff);
+    this.play(p.take,level*m.echo,rate*.94,t+m.reflection,Math.min(m.cutoff,space.indoor?5100:2200));
+    if(space.indoor)this.play(p.take,level*.16,.89,t+.076,2600);
+    if(space.distance<14){
+      this.play(3,.22*m.gain,p.rate,t+.036);
+      const [amp,hz]=floorTone[space.floor];
+      this.play(7,.17*amp*m.gain,rate*p.rate,t+.39+Math.random()*.09,hz);
+    }
+    if(space.hit){
+      const {surface,distance}=space.hit;
+      const [amp,hz]=floorTone[surface];
+      this.play(surface==="metal"?8:9,(surface==="metal"?.23:.47)*amp*m.gain/(1+distance*.065),
+        rate,t+.018+distance/343,hz);
+    }
+  }
+  clear(){
+    for(const source of this.live)source.stop();
+    this.pending.length=0;this.live.clear();this.next=0;
+  }
+  dispose(){this.dead=true;this.clear();}
+}
