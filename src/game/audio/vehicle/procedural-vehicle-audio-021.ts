@@ -1,7 +1,8 @@
+import {crashOffset,decodeCarSounds,engineLoops,engineMix} from "./car-sounds";
 import {ShoeSteps} from "../character/shoe-steps";
 import {FOOT_PROFILES,type CharacterCue} from "../character/character-audio-001";
-/** GTD-AUDIO-021: real-time, file-free vehicle sound renderer for NH012 traffic.
- * All oscillators/noise are created IN the browser; no samples fetched.
+/** GTD-AUDIO-021: real-time vehicle sound renderer for NH012 traffic.
+ * The offline game includes the shared engine and collision samples.
  * This module is never the owner of vehicle movement, traffic or radio.
  */
 import {
@@ -22,7 +23,7 @@ class ProceduralVoice021 {
   readonly panner:PannerNode;
   readonly output:GainNode;
   readonly engineFilter:BiquadFilterNode;
-  readonly engineOsc:OscillatorNode[]=[];
+  readonly engines:AudioBufferSourceNode[]=[];
   readonly engineGain:GainNode[]=[];
   readonly rollingGain:GainNode;
   readonly rollingSource:AudioBufferSourceNode;
@@ -31,13 +32,13 @@ class ProceduralVoice021 {
   private dead=false;
   private tone:AcousticState021|undefined;
   private lastSpeed=0;
-  private driveCycle=0;
+  private readonly tuning:number;
   constructor(
     readonly id:string,
     private readonly ctx:AudioContext,
     private readonly playerBus:AudioNode,
     private readonly trafficBus:AudioNode,
-    noise:AudioBuffer,
+    noise:AudioBuffer,bank:AudioBuffer,
   ){
     this.output=ctx.createGain();this.output.gain.value=0;
     this.panner=ctx.createPanner();
@@ -51,15 +52,18 @@ class ProceduralVoice021 {
     this.engineFilter=ctx.createBiquadFilter();
     this.engineFilter.type="lowpass";this.engineFilter.frequency.value=420;
     this.engineFilter.Q.value=.35;this.engineFilter.connect(this.output);
-    for(const [kind,gain] of [
-      ["sine",.36],["triangle",.19],["sawtooth",.032],
-    ] as const){
-      const oscillator=ctx.createOscillator();
-      oscillator.type=kind;
-      const g=ctx.createGain();g.gain.value=gain;
-      oscillator.connect(g);g.connect(this.engineFilter);
-      oscillator.start();
-      this.engineOsc.push(oscillator);this.engineGain.push(g);
+    // Give nearby vehicles distinct phases and small stable pitch differences.
+    let seed=17;
+    for(const ch of id)seed=(seed*31+ch.charCodeAt(0))>>>0;
+    this.tuning=.975+(seed%101)*.0005;
+    for(const loop of engineLoops){
+      const source=ctx.createBufferSource();
+      source.buffer=bank;source.loop=true;
+      source.loopStart=loop.start;source.loopEnd=loop.end;
+      const gain=ctx.createGain();gain.gain.value=0;
+      source.connect(gain);gain.connect(this.engineFilter);
+      source.start(ctx.currentTime,loop.start+(loop.end-loop.start)*((seed*137)%997)/997);
+      this.engines.push(source);this.engineGain.push(gain);
     }
     this.rollingSource=ctx.createBufferSource();
     this.rollingSource.buffer=noise;
@@ -86,31 +90,24 @@ class ProceduralVoice021 {
     // Audio "gear" and engine RPM are *virtual estimates*; they do not feed
     // back to the authoritative NH012 traffic simulator.
     let throttle=bounded(input.throttle,0,1);
-    if(!throttle){
+    if(!throttle&&this.tone&&input.braking===0){
       const accel=(Math.abs(input.signedSpeedMps)-this.lastSpeed)/Math.max(.02,dt);
       throttle=bounded(accel/3,0,1);
     }
     this.tone=acousticStep021({...input,throttle},this.tone,dt);
     this.lastSpeed=Math.abs(input.signedSpeedMps);
-    const {firingHz,load,roadLevel,rpm}=this.tone;
-    // AOB-008: a smooth, repeating low→moderate→high→moderate→low
-    // phrase while driving, over the *real speed/load* drivetrain envelope.
-    // Time-based, no oscillator restarts or frame-rate dependent steps.
-    if(this.tone.speedMps>.6)this.driveCycle=(this.driveCycle+Math.max(0,dt)/5.8)%1;
-    const phrase=this.tone.speedMps>.6?(1-Math.cos(this.driveCycle*Math.PI*2))*.5:0;
-    const f=Math.max(20,firingHz*(1+.12*phrase));
-    fade(this.engineOsc[0]!.frequency,f,now,.07);
-    fade(this.engineOsc[1]!.frequency,f*2.1,now,.07);
-    fade(this.engineOsc[2]!.frequency,f*3.8,now,.07);
-    const bright=bounded((rpm-850)/5300,0,1);
-    fade(this.engineFilter.frequency,300+bright*1200+load*1500+phrase*950,now,.075);
-    fade(this.engineGain[0]!.gain,.28+load*.15+phrase*.11,now);
-    fade(this.engineGain[1]!.gain,.115+load*.15+phrase*.085,now);
-    fade(this.engineGain[2]!.gain,.012+load*.045,now);
+    const {roadLevel}=this.tone;
+    const mix=engineMix(this.tone);
+    for(let i=0;i<engineLoops.length;i++){
+      const rate=bounded(this.tuning*mix.hz/engineLoops[i]!.hz,.55,1.85);
+      fade(this.engines[i]!.playbackRate,rate,now,.055);
+      fade(this.engineGain[i]!.gain,mix.gains[i]!,now,.065);
+    }
+    fade(this.engineFilter.frequency,mix.cutoff,now,.07);
     fade(this.rollingFilter.frequency,230+roadLevel*1200,now);
     fade(this.rollingGain.gain,roadLevel*(.04+.028*roadLevel),now);
     // A car at zero velocity still idles. Avoid toggling source nodes.
-    fade(this.output.gain,input.isPlayer?.60:.27,now,.085);
+    fade(this.output.gain,mix.volume*(input.isPlayer?.88:.32),now,.085);
     this.panner.positionX.setTargetAtTime(input.x,now,.045);
     this.panner.positionY.setTargetAtTime(input.y+.65,now,.045);
     this.panner.positionZ.setTargetAtTime(input.z,now,.045);
@@ -122,9 +119,11 @@ class ProceduralVoice021 {
     const ending=now+.18;
     // Sources can start only once. Stop on eviction and recreate on promotion;
     // cached generated noise buffer itself is safely reusable.
-    for(const osc of this.engineOsc){try{osc.stop(ending);}catch{/* closed context */}}
+    for(const source of this.engines){try{source.stop(ending);}catch{/* closed context */}}
     try{this.rollingSource.stop(ending);}catch{/* closed context */}
     this.rollingSource.onended=()=>{
+      this.engines.forEach(node=>node.disconnect());
+      this.engineGain.forEach(node=>node.disconnect());
       this.engineFilter.disconnect();
       this.rollingFilter.disconnect();
       this.rollingGain.disconnect();
@@ -139,6 +138,9 @@ export class ProceduralVehicleAudio021 {
   private trafficBus:GainNode|null=null;
   private masterBus:GainNode|null=null;
   private noise:AudioBuffer|null=null;
+  private carBank:AudioBuffer|null=null;
+  private nextCrash=0;
+  private nextPlayerCrash=0;
   private shoes:ShoeSteps|null=null;
   private automaticFireSource:AudioBufferSourceNode|null=null;
   private automaticFireGain:GainNode|null=null;
@@ -185,6 +187,9 @@ export class ProceduralVehicleAudio021 {
         // SharedArrayBuffer; getChannelData().set accepts an ArrayLike safely.
         buffer.getChannelData(0).set(generateAudioNoise021(frames));
         this.noise=buffer;
+        void decodeCarSounds(ctx).then(bank=>{
+          if(!this.closed&&this.ctx===ctx)this.carBank=bank;
+        }).catch(()=>{ /* Other effects remain available on decoder failure. */ });
         void ShoeSteps.load(ctx).then(shoes=>{
           if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
         }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
@@ -220,8 +225,9 @@ export class ProceduralVehicleAudio021 {
     if(!ctx||!noise||!bus||!this.isUnlocked||this.paused||this.hidden||this.volume.muted)return;
     try{
       const profile=FOOT_PROFILES[cue.surface];
+      const level=profile.level*(cue.kind==="step"?.5:1);
       if(cue.kind==="step"&&this.shoes){
-        this.shoes.play(ctx,bus,cue,profile.level);
+        this.shoes.play(ctx,bus,cue,level);
         return;
       }
       const now=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
@@ -229,7 +235,7 @@ export class ProceduralVehicleAudio021 {
       source.buffer=noise;source.playbackRate.value=.85+cue.strength*.4+cue.side*.045;
       filter.type="lowpass";filter.frequency.value=profile.frequency*(cue.kind==="land"?.65:1);
       gain.gain.setValueAtTime(.001,now);
-      gain.gain.exponentialRampToValueAtTime(Math.max(.002,profile.level*(.6+cue.strength)*(cue.kind==="land"?1.8:1)),now+.008);
+      gain.gain.exponentialRampToValueAtTime(Math.max(.002,level*(.6+cue.strength)*(cue.kind==="land"?1.8:1)),now+.008);
       gain.gain.exponentialRampToValueAtTime(.001,now+duration);
       source.connect(filter);filter.connect(gain);gain.connect(bus);
       source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
@@ -353,13 +359,33 @@ export class ProceduralVehicleAudio021 {
     }
     return true;
   }
+  playCrash(x:number,y:number,z:number,speed:number,player:boolean):void{
+    const ctx=this.ctx,bus=player?this.playerBus:this.trafficBus;
+    if(!ctx||!bus||!this.carBank||!this.isUnlocked||this.paused||this.hidden||
+       this.volume.muted||speed<1.8||ctx.currentTime<(player?this.nextPlayerCrash:this.nextCrash))return;
+    try{
+      const now=ctx.currentTime;
+      const strength=bounded((speed-1.8)/7,0,1);
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createPanner();
+      source.buffer=this.carBank;source.playbackRate.value=1.2-.32*strength;
+      pan.panningModel="equalpower";pan.refDistance=7;pan.rolloffFactor=1.5;
+      pan.positionX.value=x;pan.positionY.value=y+.6;pan.positionZ.value=z;
+      gain.gain.value=.26+.68*strength;
+      gain.gain.setTargetAtTime(0,now+.09+.43*strength,.055);
+      source.connect(gain);gain.connect(pan);pan.connect(bus);
+      source.onended=()=>{source.disconnect();gain.disconnect();pan.disconnect();};
+      source.start(now,crashOffset);
+      this.nextCrash=now+.24;
+      if(player)this.nextPlayerCrash=now+.22;
+    }catch{ /* A closed audio device must never interrupt the traffic step. */ }
+  }
   /** Audio-LOD selection is independent of Babylon mesh LOD.
    * Call on a bounded cadence (20Hz max), not on every physics substep. */
   sync(cars:readonly VehicleAudioTelemetry021[],
       listener:VehicleAudioListener021,dtSeconds:number):void{
     const ctx=this.ctx;
     if(!ctx||!this.isUnlocked||this.closed||this.paused||this.hidden||
-      !this.playerBus||!this.trafficBus||!this.noise)return;
+      !this.playerBus||!this.trafficBus||!this.noise||!this.carBank)return;
     const dt=bounded(dtSeconds,.005,.2);
     const now=ctx.currentTime;
     const ear=ctx.listener;
@@ -390,7 +416,7 @@ export class ProceduralVehicleAudio021 {
       if(!data)continue;
       let voice=this.voices.get(id);
       if(!voice){
-        voice=new ProceduralVoice021(id,ctx,this.playerBus,this.trafficBus,this.noise);
+        voice=new ProceduralVoice021(id,ctx,this.playerBus,this.trafficBus,this.noise,this.carBank);
         this.voices.set(id,voice);
       }
       voice.update(data,dt);
@@ -404,7 +430,7 @@ export class ProceduralVehicleAudio021 {
     this.trafficBus?.disconnect();
     this.masterBus?.disconnect();
     if(this.ctx){void this.ctx.close().catch(()=>{});}
-    this.ctx=null;this.noise=null;this.shoes=null;this.playerBus=null;
+    this.ctx=null;this.noise=null;this.shoes=null;this.carBank=null;this.playerBus=null;
     this.trafficBus=null;this.masterBus=null;this.enabled=false;
   }
 }
