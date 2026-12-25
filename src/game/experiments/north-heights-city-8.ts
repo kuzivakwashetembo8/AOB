@@ -809,7 +809,7 @@ export async function createNorthHeightsCity8(
         const cue=characterAudio.update({dt:1/60,grounded:result.grounded,speed:result.speed,
           verticalVelocity:result.verticalVelocity,sprint:fast||result.speed>5,
           surface:northHeightsFootSurface(last.x,last.z,interiorId!==null)});
-        if(cue)vehicleAudio.playCharacterCue(cue);
+        if(cue&&(cue.kind!=="step"||!settings.enableCharacter))vehicleAudio.playCharacterCue(cue);
         if(settings.enableCharacter){
           actor.updateControlled(last,headingYaw,result.speed,1/60,
             fast,result.grounded,result.verticalVelocity);
@@ -1552,6 +1552,12 @@ export async function createNorthHeightsCity8(
     actor=createReesePlayer001(scene);
     await actor.ready;
     if(closed)return controller;
+    actor.setFootContactHandler((side,running)=>{
+      if(closed||paused||document.hidden||!settings.enableCharacter||mode!=="walk"||ridingSedanId||machineView||!walk||!lastGrounded||lastTravelSpeed<.3)return;
+      const p=walk.physics.playerPosition();
+      vehicleAudio.playCharacterCue({kind:"step",side,strength:running?.85:.55,
+        surface:northHeightsFootSurface(p.x,p.z,interiorId!==null)});
+    });
     actor.setCombatShotHandlers(weapon=>{
       if(weapon==="m4a1"||weapon==="mpx9")vehicleAudio.startAutomaticFire(weapon,100);
       else vehicleAudio.playCombatCue("shoot");
