@@ -442,21 +442,12 @@
 }
 .rd-timing dt { color: var(--dim); font-size: 14px; }
 .rd-timing dd { margin: 4px 0 0; color: var(--mint); font-size: 17px; }
-.rd-defect, .rd-drive {
+.rd-drive {
   margin-top: 18px;
   padding: 16px 18px;
   border-radius: 6px;
   background: #12181f;
   border: 1px solid var(--edge);
 }
-.rd-defect {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  color: var(--gold);
-  background: #201c16;
-  border-color: #614a2b;
-}
-.rd-defect svg { flex: none; }
-.rd-defect h2, .rd-drive h2 { font-size: 17px; line-height: 1.25; font-weight: 650; }
-.rd-defect p, .rd-drive p { margin-top: 6px; font-size: 15px; color: #c5cdd6; max-width: 90ch; }
+.rd-drive h2 { font-size: 17px; line-height: 1.25; font-weight: 650; }
+.rd-drive p { margin-top: 6px; font-size: 15px; color: #c5cdd6; max-width: 90ch; }

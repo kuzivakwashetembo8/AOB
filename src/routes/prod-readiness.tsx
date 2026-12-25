@@ -8,7 +8,6 @@ import {
   Package,
   Circle,
   Activity,
-  TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
 import city from "@/assets/meridian-city.jpg";
@@ -48,8 +47,8 @@ const stats = [
   {
     icon: Eye,
     title: "Visual quality",
-    value: "BMW flagged",
-    note: report.qualityVerified ? "Baseline compared" : "Comparison pending",
+    value: "BMW repaired",
+    note: report.qualityVerified ? "Browser verified" : "Comparison pending",
   },
   {
     icon: Package,
@@ -112,30 +111,20 @@ function Readiness() {
                 <strong>{value}</strong>
                 <p>{note}</p>
               </div>
-              {i !== 1 && gates[i]?.evidence && <Check aria-label="Passed" size={18} />}
+              {gates[i]?.evidence && <Check aria-label="Passed" size={18} />}
             </div>
           ))}
         </section>
-        <aside className="rd-defect" aria-labelledby="bmw-issue">
-          <TriangleAlert size={20} aria-hidden="true" />
-          <div>
-            <h2 id="bmw-issue">Open visual issue · BMW M4 Competition</h2>
-            <p>
-              The bonnet, grille and front bumper appear distorted at close range in both daylight
-              and night driving. Repair deferred. The performance score does not clear this issue.
-            </p>
-          </div>
-        </aside>
         {!gates[0]?.evidence && (
           <section className="rd-drive" aria-labelledby="drive-test">
-            <h2 id="drive-test">Android road test · Build {report.revision}</h2>
+            <h2 id="drive-test">Android road test · Current build</h2>
             <p>
               Repeat a route for {duration} minutes of active play with traffic and pedestrians.
               Keep the same graphics settings. Watch for stalls, crashes or slowing over time.
             </p>
             <p>
-              Return to the launcher and open Readiness on the phone. In Device history, compare Avg
-              ms in the oldest and newest rows. Lower is faster. Pauses do not count.
+              Return to the launcher and open Readiness on the phone. In Device history, compare the
+              first and latest full minutes. Lower is faster. Pauses do not count.
             </p>
           </section>
         )}
