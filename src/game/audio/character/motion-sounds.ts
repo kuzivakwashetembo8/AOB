@@ -89,7 +89,7 @@ export class MotionSounds {
     this.exertion=reese?Math.max(0,Math.min(1,this.exertion+(speed>5?.048:-.015))):0;
     if(reese&&now>=this.breathAt&&this.bank){
       const tired=this.exertion>.22;
-      this.play(tired?"pant":"breath",.023+.054*this.exertion,tired?1.05:.82);
+      this.play(tired?"pant":"breath",.0023+.0054*this.exertion,tired?1.05:.82);
       this.breathAt=now+(tired?2.4-.86*this.exertion:3.5);
     }
   }
