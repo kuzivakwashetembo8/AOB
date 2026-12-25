@@ -1,0 +1,16 @@
+Age of Abundance — vehicle audio
+
+Engine • Racing car engine sound loops, OpenGameArt, CC0 1.0
+https://opengameart.org/content/racing-car-engine-sound-loops
+Source copies of loop_0.wav, loop_2_0.wav and loop_5_0.wav
+https://github.com/yashimosh/border-run/tree/38d6afa442a06bbd414f21ac05c0f1b4d08bd705/public/sfx/engine
+AOB edits include resampling, equalization, soft limiting and loop crossfades.
+
+Collision metal • Iwan Gabovitch (qubodup) and Ogrebane, CC0 1.0
+https://opengameart.org/users/qubodup
+https://opengameart.org/content/wood-and-metal-sound-effects-volume-2
+Source copies of default_dug_metal and default_place_node_metal, takes 1 and 2
+https://github.com/luanti-org/minetest_game/tree/2617ea9081882955f16a98bb0298fab656e351eb/mods/default
+AOB edits include pitch and timing changes, layering and a synthesized low impact.
+
+https://creativecommons.org/publicdomain/zero/1.0/

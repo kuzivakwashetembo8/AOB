@@ -1,3 +1,4 @@
+import type {FootstepClock} from "../audio/character/footstep-clock";
 import {
   AnimationGroup,
   Material,
@@ -100,6 +101,7 @@ export function selectUalDrivingLoop<T extends {name:string}>(groups:readonly T[
 export type LoadedMeridiaCharacter = VoightPrototype & {
   readonly witness: Mesh;
   readonly report: () => CharacterTrialReport;
+  sampleFootstep: (clock: FootstepClock) => number | null;
   updateAnimation: (inputs: GaitInputs) => GaitDecision;
   updateFlightAnimation: (inputs: FlightPoseInput & { dt: number }) => void;
   setVisualForward: (degrees: number) => void;
@@ -290,6 +292,11 @@ export async function loadMeridiaCharacterTrial(scene: Scene): Promise<LoadedMer
       const group = clips[pose] ?? clips.flyIdle ?? clips.idle;
       if (group) switchTo(group, pose);
       advanceBlend(inputs.dt);
+    },
+    sampleFootstep(clock) {
+      if (active && active === clips.walk) return clock.sample(active, "ualWalk");
+      if (active && active === clips.sprint) return clock.sample(active, "ualSprint");
+      return clock.reset();
     },
     updateAnimation(inputs) {
       // L2: Visual state follows corrected Rapier travel but rejects

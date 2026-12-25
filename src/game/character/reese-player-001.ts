@@ -1,3 +1,4 @@
+import type {FootstepClock} from "../audio/character/footstep-clock";
 /**
  * REESE-001 — playable Agent Reese from the owner's GLB.
  *
@@ -967,6 +968,20 @@ export function createReesePlayer001(scene:Scene,
  }
  return {
   anchor,ready,
+  sampleFootstep(clock:FootstepClock){
+   if(!active||!groundingEnabled||!controlled||hiddenDriving||flight||
+    currentGait==="idle"||wasAirborne||landingRemaining>0||combatRemaining>0)return clock.reset();
+   // Composite aiming clips retain the Walk legs under a longer upper-body loop.
+   if(active===groups.walk||active===groups.rifleWalkAim||active===groups.pistolWalkAim||
+    active===groups.rifleFirstPersonWalkReady)return clock.sample(active,"walk",groups.walk?.to);
+   if(active===groups.run)return clock.sample(active,"run");
+   if(active===groups.rifleWalk)return clock.sample(active,"rifleWalk");
+   if(active===groups.rifleRun)return clock.sample(active,"rifleRun");
+   if(active===groups.rifleSprint)return clock.sample(active,"rifleSprint");
+   if(active===groups.rifleCrouchWalk||active===groups.pistolCrouchWalk)
+    return clock.sample(active,"crouch",groups.rifleCrouchWalk?.to);
+   return clock.reset();
+  },
   setFirstPersonPresentation,
   setAimDirection(yaw:number,pitch:number){
    if(closed||!Number.isFinite(yaw)||!Number.isFinite(pitch))return;

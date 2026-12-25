@@ -1,0 +1,18 @@
+Age of Abundance — shoe sounds
+
+Stone layer • Erdie, steps-on-stone01.ogg
+https://freesound.org/people/Erdie/sounds/41579/
+CC BY 3.0 as distributed by Minetest Game
+https://creativecommons.org/licenses/by/3.0/
+
+Scuff layer • worthahep88
+https://freesound.org/people/worthahep88/sounds/319224/
+CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source cuts from Minetest Game, mods/default/sounds
+default_hard_footstep.1–3.ogg and default_sand_footstep.1–3.ogg
+https://github.com/luanti-org/minetest_game/tree/2617ea9081882955f16a98bb0298fab656e351eb/mods/default
+
+AOB edits include trimming, resampling, filtering, layering, changes in timing
+and level, and fades. No endorsement by the original creators is implied.

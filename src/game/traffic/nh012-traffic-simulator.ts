@@ -143,6 +143,7 @@ export class NH012TrafficSimulator {
  }
  /** Contact impulse simulation is activated only for impact participants.
   * The remaining traffic retains its accepted 20 Hz route solver. */
+ onImpact?: (mover:NH012Agent,other:NH012Agent|null,closingSpeed:number)=>void;
  private contactTarget:((mover:NH012Agent,probe:SedanStage6Pose)=>
    {id:string;nx:number;nz:number}|null)|null=null;
  private readonly impactMotion=new Map<string,{vx:number;vz:number;ttl:number}>();
@@ -178,6 +179,7 @@ export class NH012TrafficSimulator {
    const afterMover={x:vx-dv*nx,z:vz-dv*nz};
    const afterOther={x:ovx+dv*nx,z:ovz+dv*nz};
    this.impactCooldown.set(key,this.tick);
+   this.onImpact?.(mover,other,closing);
    if(this.manual?.agentId===other.id){
      this.manual.velocity=afterOther.x*tx+afterOther.z*tz;
    }else{
@@ -491,6 +493,7 @@ export class NH012TrafficSimulator {
      agent.heading=Math.atan2(Math.sin(moved.pose.heading),Math.cos(moved.pose.heading));
      if(moved.blocked){
        const response=this.applyContactImpulse(agent,moved.contactPose??moved.pose,m.velocity);
+       if(response===null&&Math.abs(m.velocity)>1.8)this.onImpact?.(agent,null,Math.abs(m.velocity));
        // Infinite-mass wall/trunk/pole: small coefficient of restitution.
        // At crawling speed, settle without vibrating against the obstacle.
        m.velocity=response??(Math.abs(m.velocity)>1.8?
