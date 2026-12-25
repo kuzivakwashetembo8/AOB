@@ -30,7 +30,7 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
     expect(editor).toContain('"Camera Distance", 8, 3, " m", .25');
     expect(session).toContain("distanceMeters: settings.thirdPersonCameraDistanceMeters");
   });
-  it("never puts camera below actual graded ground or outside city when walking/flying",()=>{
+  it("never puts camera below actual graded ground when walking/flying",()=>{
     const terrain=(x:number,z:number)=>4+42*Math.max(0,(z+120)/440)**2+0.02*x;
     for(const yaw of [0,.4,1.6,3.8,5.5])for(const pitch of [-99,-1,0,1,99]){
       const actor={x:27,y:terrain(27,135)+1.12,z:135};
@@ -53,15 +53,14 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
   it("keeps the on-foot camera on the rear ray at world edges, all yaw angles and pitch limits",()=>{
     const terrain=()=>0;
     const positions=[{x:0,y:2,z:0},{x:308.8,y:2,z:308},{x:-308,y:2,z:308.9},
-      {x:-309,y:2,z:-309},{x:309,y:2,z:-308.8}];
+      {x:320,y:2,z:-320},{x:-324,y:2,z:324},{x:-309,y:2,z:-309},{x:309,y:2,z:-308.8}];
     for(const actor of positions)for(let yaw=0;yaw<2*Math.PI;yaw+=Math.PI/12)
       for(const pitch of [-1.15,0,1.55]){
         const {position}=resolveNorthHeightsThirdPersonCamera(actor,yaw,pitch,4.5,terrain,[],true);
         const dx=position.x-actor.x,dz=position.z-actor.z;
         expect(dx*Math.cos(yaw)-dz*Math.sin(yaw)).toBeCloseTo(0,8);
         expect(dx*Math.sin(yaw)+dz*Math.cos(yaw)).toBeLessThanOrEqual(1e-8);
-        expect(Math.abs(position.x)).toBeLessThanOrEqual(309+1e-8);
-        expect(Math.abs(position.z)).toBeLessThanOrEqual(309+1e-8);
+        expect(Math.hypot(dx,dz)).toBeCloseTo(4.5*Math.cos(pitch),8);
         expect(position.y).toBeGreaterThanOrEqual(.85);
       }
   });
@@ -77,14 +76,16 @@ describe("NH-009 approval / pure geometry and integration contracts",()=>{
     expect(rear.position.z).toBeGreaterThan(unobstructed.position.z);
     expect(rear.position.z).toBeLessThan(0);
     expect(rear.position.x).toBeCloseTo(0);
-    // The existing passenger camera still uses independent world-axis clamps.
-    const edge={x:308.9,y:2,z:308};
-    const passenger=resolveNorthHeightsThirdPersonCamera(edge,5*Math.PI/4,0,4.5,()=>0);
-    expect(passenger.position.x).toBe(309);
-    expect(passenger.position.z).toBe(309);
-    const locked=resolveNorthHeightsThirdPersonCamera(edge,5*Math.PI/4,0,4.5,()=>0,[],true);
-    expect(locked.position.x).toBeCloseTo(309);
-    expect(locked.position.z).toBeCloseTo(308.1);
+  });
+  it("tracks the same offset across every last street for cars and walkers",()=>{
+    for(const rear of [false,true])for(const yaw of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
+      for(const x of [-324,-320,-310,309,320,324])for(const z of [-320,0,320]){
+        const {position,target}=resolveNorthHeightsThirdPersonCamera({x,y:2,z},yaw,0,8,()=>0,[],rear);
+        expect(position.x).toBeCloseTo(x-8*Math.sin(yaw));
+        expect(position.z).toBeCloseTo(z-8*Math.cos(yaw));
+        expect(target.x).toBe(x);expect(target.z).toBe(z);
+      }
+    }
   });
   it("turns toward lateral and diagonal movement without feeding the camera follow back into held input",()=>{
     let heading=0,camera=0;

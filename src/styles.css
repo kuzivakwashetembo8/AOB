@@ -1827,11 +1827,19 @@ html[data-display="standalone"] body > * {
   flex-direction: column;
 }
 .driving-arrow-button {
-  width: clamp(52px,8vw,76px); height: clamp(52px,8vw,76px);
+  --pedal-size: clamp(68px, min(11vw, 22dvh), 96px);
+  width: var(--pedal-size); height: var(--pedal-size);
   border: 2px solid var(--border); border-radius: 14px;
   background: var(--glass); color: var(--foreground);
   display: grid; place-items: center; touch-action: none;
   user-select: none; -webkit-user-select: none; pointer-events: auto;
+}
+.driving-arrow-button svg { width: 49%; height: auto; stroke-width: 2.4; }
+.driving-arrow-button span { font-size: 11px; font-weight: 700; }
+.touch-controls.driving-arrow-mode .driving-arrow-pad { pointer-events: none; }
+/* Leave a separate lane for Exit and the lift keypad beside the pedals. */
+.aob010-context-actions:has(~ .driving-arrow-mode) {
+  right: calc(max(22px, env(safe-area-inset-right)) + clamp(68px, min(11vw, 22dvh), 96px) * 1.2 + 12px);
 }
 .driving-arrow-button:active { background: var(--accent); border-color: var(--primary); }
 .touch-controls.driving-arrow-mode .touch-actions {
@@ -1845,7 +1853,7 @@ html[data-display="standalone"] body > * {
   .touch-controls.driving-arrow-mode .touch-actions .control-button {
     width: 42px; height: 42px;
   }
-  .driving-arrow-button { width: 52px; height: 52px; }
+
 }
 
 /* G.T.D settings-select: Radix accessible menu with same Meridian visual grammar.

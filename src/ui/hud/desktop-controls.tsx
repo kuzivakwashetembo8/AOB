@@ -35,7 +35,7 @@ export function DesktopControls({
       ?[action,{action:"crouch" as GameAction,label:"Low crouch",icon:ArrowDown}]
       :[action]);
   return(
-    <div className={`touch-controls desktop-controls ${driving?"gtd-driving":flying?"gtd-flying":"gtd-walking"}`} aria-label="Desktop on-screen controls">
+    <div className={`touch-controls desktop-controls ${driving&&passenger?"driving-arrow-mode":""} ${driving?"gtd-driving":flying?"gtd-flying":"gtd-walking"}`} aria-label="Desktop on-screen controls">
       {driving&&passenger?<SedanPassengerPedals send={send} haptics={false}/>:<Joystick send={send}/>}
       <div className="touch-actions" aria-label="Action controls">
         {visibleActions.map(({action,label,icon:BaseIcon})=>{

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, fireEvent, screen, cleanup } from "@testing-library/react";
+import { renderHook, act, render, fireEvent, screen, cleanup } from "@testing-library/react";
 import { DrivingArrowHolds } from "../ui/hud/driving-arrow-holds";
 import { DrivingArrowControls, TouchControls, visibleTouchActions } from "../ui/hud/touch-controls";
 import {DesktopControls} from "../ui/hud/desktop-controls";
 import { MovementInputArbiter } from "../game/input/movement-input-arbiter";
 import { stepDriveControl } from "../game/vehicles/drive-kinematics";
-import { defaults, normalizeDrivingTouchLayout } from "../ui/menus/settings-state";
+import { useSettings, defaults, normalizeDrivingTouchLayout } from "../ui/menus/settings-state";
 import { SettingsEditor } from "../ui/menus/settings-editor";
 
 function pointer(element: Element, type: string, pointerId: number) {
@@ -61,15 +61,26 @@ describe("UI-DRIVE-009 optional vehicle arrows",()=>{
     expect(screen.getByRole("button",{name:"Jump or ascend"})).toBeTruthy();
     expect(screen.queryByRole("button",{name:"Toggle flight mode"})).toBeNull();
   });
-  it("preserves drag defaults and rejects unrecognized persisted control layouts",()=>{
-    expect(defaults.drivingTouchLayout).toBe("drag");
+  it("defaults to arrows and retains an explicit drag selection",()=>{
+    expect(defaults.drivingTouchLayout).toBe("arrows");
     expect(normalizeDrivingTouchLayout("arrows")).toBe("arrows");
-    expect(normalizeDrivingTouchLayout("missing")).toBe("drag");
-    expect(normalizeDrivingTouchLayout(null)).toBe("drag");
+    expect(normalizeDrivingTouchLayout("missing")).toBe("arrows");
+    expect(normalizeDrivingTouchLayout(null)).toBe("arrows");
     const send=vi.fn();
-    render(<TouchControls settings={defaults} driving send={send} onAction={()=>{}}/>);
+    render(<TouchControls settings={{...defaults,drivingTouchLayout:"drag"}} driving send={send} onAction={()=>{}}/>);
     expect(screen.getByRole("group",{name:"Movement joystick"})).toBeTruthy();
     expect(screen.queryByRole("group",{name:"Driving arrow controls"})).toBeNull();
+  });
+  it("restores arrows on legacy saves and remembers a later drag selection",()=>{
+    localStorage.setItem("gtd-interface-settings",JSON.stringify({...defaults,drivingTouchLayout:"drag"}));
+    try {
+      const first=renderHook(()=>useSettings());
+      expect(first.result.current.settings.drivingTouchLayout).toBe("arrows");
+      act(()=>first.result.current.save({...defaults,drivingTouchLayout:"drag"}));
+      first.unmount();
+      const next=renderHook(()=>useSettings());
+      expect(next.result.current.settings.drivingTouchLayout).toBe("drag");
+    }finally{localStorage.clear();}
   });
   it("shows arrows only for driving and persists selection through settings",()=>{
     const apply=vi.fn();

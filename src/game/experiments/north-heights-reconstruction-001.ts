@@ -39,7 +39,7 @@ export interface NorthHeightsGenerated {
 
 type Family = "glass" | "office" | "loft" | "residential" | "estate" | "civic";
 type Lot = { id: string; x: number; z: number; width: number; depth: number;
-  floors: number; floorHeight: number; family: Family; accent: number; block: string; };
+  floors: number; floorHeight: number; family: Family; accent: number; glazingAccent?: number; block: string; };
 type BoxSpec = { x: number; y: number; z: number; w: number; h: number; d: number; rot?: number };
 const EXTENT = 320;
 const ROAD = 8;
@@ -62,8 +62,6 @@ const palette: Record<string, string> = {
   "trunk": "#675346", "leaf-a": "#3c684f", "leaf-b": "#568462", "leaf-c": "#78946a",
   "door": "#243139", "lamp": "#e7ddb8", "interior": "#151b22", "crosswalk": "#deded8",
   "interior-white": "#ffffff",
-  // Finch HQ tower glazing (all 53 floors), distinct from the rest of the district.
-  "finch-office-clear": "#c7e3ed",
 };
 const random = (seed: number) => {
   let value = seed >>> 0;
@@ -134,6 +132,10 @@ function planLots(rnd: () => number): Lot[] {
     if (lot.block === "NH-05-05") { lot.family = "office"; lot.floors = 43; }
     if (lot.block === "NH-03-08") { lot.family = "glass"; lot.floors = 39; }
   }
+  // The two towers share one glazing bucket. Keep their wall accents independent.
+  const neighbour=planned.find(lot=>lot.id==="NH-04-06-L1");
+  const hq=planned.find(lot=>lot.id==="NH-04-06-L2");
+  if(hq&&neighbour)hq.glazingAccent=neighbour.accent;
   return planned;
 }
 function paint(scene: Scene, name: string, hex: string) {
@@ -142,15 +144,6 @@ function paint(scene: Scene, name: string, hex: string) {
   mat.specularColor = name.includes("glass") ? new Color3(0.33,0.37,0.39) : new Color3(0.07,0.08,0.08);
   mat.specularPower = name.includes("glass") ? 85 : 22;
   if (name === "glass-lit" || name === "lamp") mat.emissiveColor = mat.diffuseColor.scale(0.2);
-  if (name === "finch-office-clear") {
-    // Unlike reflective city glazing, this one office-level sheet shows the
-    // real exterior. Depth writes are off so skyline meshes remain visible.
-    mat.alpha=.12;
-    mat.transparencyMode=Material.MATERIAL_ALPHABLEND;
-    mat.disableDepthWrite=true;
-    mat.specularColor=new Color3(.04,.06,.07);
-    mat.specularPower=22;
-  }
   if (name === "glass" || name === "glass-mid" || name === "glass-dark" || name === "glass-warm") {
     mat.alpha = 0.74;
     mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
@@ -327,12 +320,10 @@ class InstancedCity {
 function addFacade(city: InstancedCity, lot:Lot, x:number,z:number,base:number,
   height:number,w:number,d:number,mode:Family,accent:number,mobile:boolean,wall:string){
   const isHigh=mode==="glass"||mode==="office";
-  // All 53 levels of Finch HQ use the same clear, non-reflective glazing.
   // Keep the approved top-floor split so the highest panes stay flush with
   // the header. Other North Heights buildings keep their existing glass.
   const finchOffice=lot.id==="NH-04-06-L2"&&lot.floors===53;
-  const inheritedPane=(isHigh?["glass","glass-mid","glass-dark"]:["glass-warm","glass-dark","glass-mid"])[accent]!;
-  const pane=finchOffice?"finch-office-clear":inheritedPane;
+  const pane=(isHigh?["glass","glass-mid","glass-dark"]:["glass-warm","glass-dark","glass-mid"])[lot.glazingAccent??accent]!;
   const officeGlassStart=height-lot.floorHeight;
   const regularGlassHeight=finchOffice?officeGlassStart:height;
   const frame=isHigh?"mullion":wall;
@@ -352,7 +343,7 @@ function addFacade(city: InstancedCity, lot:Lot, x:number,z:number,base:number,
     const openingWidth=Math.min(NORTH_HEIGHTS_PORTAL_WIDTH_010,w*.45);
     if(entranceFace){
       // Preserve the real ground-floor entrance, splitting only the upper
-      // Finch level off so it can be genuinely transparent.
+      // Finch level off for its flush header.
       const panelSpan=(length-.5-openingWidth)/2;
       for(const direction of [-1,1])
         city.box(pane,x+direction*(openingWidth/2+panelSpan/2),
@@ -367,7 +358,7 @@ function addFacade(city: InstancedCity, lot:Lot, x:number,z:number,base:number,
     if(finchOffice){
       // Continuous top sheet: flush with the upper facade perimeter. The
       // horizontal mullion masks its lower seam at the Floor-53 boundary.
-      city.box("finch-office-clear",xg,
+      city.box(pane,xg,
         base+officeGlassStart+lot.floorHeight/2,zg,
         side==="z"?length-.5:.055,lot.floorHeight,
         side==="z"?.055:length-.5);

@@ -164,7 +164,7 @@ function NorthHeightsPreview(){
     setDialogueKind(next);setDialogueIndex(0);
   },[nearFinch,ready,paused,dialogueIndex,dianeMission.phase]);
   const failed=/failed|failure|error/i.test(status);
-  const touchVisible=coarse&&!(settings.autoHide&&inputMode==="keyboard");
+  const touchVisible=coarse&&(vehicle!==null||!(settings.autoHide&&inputMode==="keyboard"));
   const desktopVisible=!coarse&&settings.desktopControls;
   const aimGuideAvailable=settings.enableCharacter&&heldItem!=="hand"&&
     mode==="walk"&&!paused&&!vehicle&&!mapOpen&&!machineView&&
@@ -181,8 +181,10 @@ function NorthHeightsPreview(){
       controller.current?.setReeseAiming(false);
     }
   },[aimGuideAvailable]);
-  const sedanPassenger=vehicle?.startsWith("Sedan · ")??false;
-  const sedanManual=vehicle?.startsWith("Sedan · Manual")??false;
+  // Occupancy is independent of the fleet model's display name.
+  const sedanPassenger=vehicle!==null;
+  const showPedals=sedanPassenger&&settings.drivingTouchLayout==="arrows";
+  const sedanManual=vehicle?.endsWith(" · Manual")??false;
   const send=(command:GameCommand)=>{
     if(command.type==="move")controller.current?.move(command.x,command.y);
     if(command.type==="action")controller.current?.action(command.action,command.pressed);
@@ -410,7 +412,7 @@ function NorthHeightsPreview(){
           {" · "}{vehicleSpeed>.25?"STOP TO EXIT":"F / VEHICLE TO EXIT"}</span>
         <button type="button" data-testid="nh-opt2-stage5-toggle-autopilot"
           className="shrink-0 rounded border border-white/40 bg-white/15 px-2 py-1 font-semibold"
-          aria-label={sedanManual?"Switch Sedan to autopilot":"Switch Sedan to manual driving"}
+          aria-label={sedanManual?"Switch vehicle to autopilot":"Switch vehicle to manual driving"}
           onClick={()=>controller.current?.toggleSedanAutopilot()}>
           {sedanManual?"AUTO (P)":"MANUAL (P)"}
         </button>
@@ -563,12 +565,12 @@ function NorthHeightsPreview(){
       {touchVisible&&!paused&&!mapOpen&&<TouchControls settings={settings} send={send}
         driving={vehicle!==null} flying={machineView} armed={heldItem!=="hand"}
         combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
-        passenger={sedanPassenger}
+        passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25} onAction={()=>undefined}/>}
       {desktopVisible&&!paused&&!mapOpen&&<DesktopControls send={send} onAction={()=>undefined}
         driving={vehicle!==null} flying={machineView} armed={heldItem!=="hand"}
         combatEnabled={dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
-        passenger={sedanPassenger}
+        passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25}/>}
       {mapOpen&&<NorthHeightsExpandedMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings} onClose={()=>setMapOpen(false)} onMapCloseStart={()=>controller.current?.playMapCue("close")}
         machineView={machineView} onMachineTarget={(x,z)=>controller.current?.moveMachineCameraTo(x,z)??false}
