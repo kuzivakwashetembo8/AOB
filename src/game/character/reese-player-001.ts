@@ -1,3 +1,4 @@
+import type {FootstepClock} from "../audio/character/footstep-clock";
 /**
  * REESE-001 — playable Agent Reese from the owner's GLB.
  *
@@ -238,8 +239,6 @@ export function createReesePlayer001(scene:Scene,
  let groundingObserver:import("@babylonjs/core").Observer<Scene>|null=null;
  const footGroundOffsets:{bone:Bone;soleOffset:number}[]=[];
  const footGroundContactOffsets:{bone:Bone;localSoleOffset:Vector3}[]=[];
- let footContactHandler:((side:number,running:boolean)=>void)|null=null;
- const footLifted=[false,false];
  let active:AnimationGroup|null=null;
  let outgoing:AnimationGroup|null=null;
  let transition=1;
@@ -606,7 +605,6 @@ export function createReesePlayer001(scene:Scene,
    groundingObserver=scene.onBeforeRenderObservable.add(()=>{
     if(!fit||!supportHandReferenceMesh||!groundingEnabled||!controlled||
      hiddenDriving||flight){
-     footLifted.fill(false);
      if(fit&&fitGroundCorrection!==0){
       fitGroundCorrection=0;fit.position.y=fitBaseY;
      }
@@ -621,20 +619,6 @@ export function createReesePlayer001(scene:Scene,
      const boneRotation=bone.getRotationQuaternion(Space.WORLD,supportHandReferenceMesh!)??Quaternion.Identity();
      return reeseFootContactPoint001(bonePosition,boneRotation,localSoleOffset).y;
     });
-    // Use the already sampled animated sole heights, before visual grounding correction.
-    if(currentGait==="idle"||wasAirborne||landingRemaining>0||combatRemaining>0){footLifted.fill(false);}
-    else for(let side=0;side<2;side++){
-     let height=Infinity;
-     for(let i=0;i<footGroundContactOffsets.length;i++){
-      const contact=footGroundContactOffsets[i],soleY=rotatedSoleYs[i];
-      if(contact&&soleY!==undefined&&keyOf(contact.bone.name).startsWith(side===0?"left":"right"))
-       height=Math.min(height,soleY-anchor.position.y-fitGroundCorrection);
-     }
-     if(height>.075&&Number.isFinite(height))footLifted[side]=true;
-     else if(height<=.035&&footLifted[side]){
-      footLifted[side]=false;footContactHandler?.(side===0?-1:1,currentRunning);
-     }
-    }
     const soleYs=reeseFootGroundSamples001(currentGait,lowCrouch,legacySoleYs,rotatedSoleYs);
     fitGroundCorrection=reeseFootGroundCorrection001(
      anchor.position.y,soleYs,fitGroundCorrection);
@@ -984,7 +968,20 @@ export function createReesePlayer001(scene:Scene,
  }
  return {
   anchor,ready,
-  setFootContactHandler(handler:(side:number,running:boolean)=>void){footContactHandler=handler;},
+  sampleFootstep(clock:FootstepClock){
+   if(!active||!groundingEnabled||!controlled||hiddenDriving||flight||
+    currentGait==="idle"||wasAirborne||landingRemaining>0||combatRemaining>0)return clock.reset();
+   // Composite aiming clips retain the Walk legs under a longer upper-body loop.
+   if(active===groups.walk||active===groups.rifleWalkAim||active===groups.pistolWalkAim||
+    active===groups.rifleFirstPersonWalkReady)return clock.sample(active,"walk",groups.walk?.to);
+   if(active===groups.run)return clock.sample(active,"run");
+   if(active===groups.rifleWalk)return clock.sample(active,"rifleWalk");
+   if(active===groups.rifleRun)return clock.sample(active,"rifleRun");
+   if(active===groups.rifleSprint)return clock.sample(active,"rifleSprint");
+   if(active===groups.rifleCrouchWalk||active===groups.pistolCrouchWalk)
+    return clock.sample(active,"crouch",groups.rifleCrouchWalk?.to);
+   return clock.reset();
+  },
   setFirstPersonPresentation,
   setAimDirection(yaw:number,pitch:number){
    if(closed||!Number.isFinite(yaw)||!Number.isFinite(pitch))return;
