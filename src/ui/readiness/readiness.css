@@ -432,3 +432,22 @@
   position: sticky;
   top: 0;
 }
+.rd-timing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 14px;
+  padding: 16px 0;
+  border-block: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.rd-timing dt { color: var(--dim); font-size: 14px; }
+.rd-timing dd { margin: 4px 0 0; color: var(--mint); font-size: 17px; }
+.rd-drive {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border-radius: 6px;
+  background: #12181f;
+  border: 1px solid var(--edge);
+}
+.rd-drive h2 { font-size: 17px; line-height: 1.25; font-weight: 650; }
+.rd-drive p { margin-top: 6px; font-size: 15px; color: #c5cdd6; max-width: 90ch; }

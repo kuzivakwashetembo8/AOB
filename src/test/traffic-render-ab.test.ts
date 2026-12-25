@@ -93,3 +93,52 @@ it("reuses only matching model and paint at block handoff and releases retired m
   renderer.dispose();expect(first.isDisposed()).toBe(true);
  }finally{scene.dispose();engine.dispose();}
 });
+
+it("skips hidden traffic before creating views, preserves edge cars and reacts on a stationary tick",()=>{
+ const sim=new NH012TrafficSimulator(0,120125,undefined,true);
+ sim.updateBlockTraffic({x:0,z:0});
+ const engine=new NullEngine(),scene=new Scene(engine);
+ const sources=new Map(FLEET_VEHICLES.map(model=>[model.id,new AssetContainer(scene)] as const));
+ const renderer=createNorthHeightsSedanTraffic009(scene,sim.graph,sources);
+ const snapshot=sim.snapshot(),agent=snapshot.agents[0]!;
+ const at=(radius:number,pin=false)=>renderer.update(snapshot,new Set(),undefined,
+   {x:agent.x-radius,z:agent.z},pin?new Set([agent.id]):new Set(),60);
+ const view=()=>scene.getTransformNodeByName("nh-fleet:"+agent.id);
+ try{
+  at(75);
+  expect(view()).toBeNull();
+  renderer.update(snapshot,new Set(),undefined,{x:agent.x-75,z:agent.z},new Set(),124);
+  expect(view()?.isEnabled()).toBe(true);
+  at(75);expect(view()?.isEnabled()).toBe(false);
+  at(75,true);expect(view()?.isEnabled()).toBe(true);
+  at(64);expect(view()?.isEnabled()).toBe(true);
+  expect(sim.snapshot()).toEqual(snapshot);
+ }finally{renderer.dispose();scene.dispose();engine.dispose();}
+});
+
+// Exercise repeated block handoffs over 30 simulated minutes. This runs on
+// the null engine with proxy meshes and cannot establish phone frame rate.
+it("bounds live and retired vehicle views across 36,000 traffic ticks",()=>{
+ const sim=new NH012TrafficSimulator(0,120125,undefined,true);
+ const engine=new NullEngine(),scene=new Scene(engine);
+ const sources=new Map(FLEET_VEHICLES.map(model=>[model.id,new AssetContainer(scene)] as const));
+ const renderer=createNorthHeightsSedanTraffic009(scene,sim.graph,sources,undefined,true,true,true);
+ const excluded=new Set<string>(),pinned=new Set<string>();
+ let excess=0,peak=0;
+ try{
+  for(let tick=0;tick<36000;tick++){
+   const point={x:47+Math.sin(tick*.004)*128,z:-73+Math.cos(tick*.004)*128};
+   sim.updateBlockTraffic(point);
+   sim.step();
+   const snapshot=sim.snapshot();
+   renderer.update(snapshot,excluded,undefined,point,pinned,60);
+   // One mesh per test view, plus at most one retired view per model.
+   excess=Math.max(excess,scene.meshes.length-snapshot.agents.length);
+   peak=Math.max(peak,scene.meshes.length);
+  }
+  expect(peak).toBeGreaterThan(0);
+  expect(excess).toBeLessThanOrEqual(FLEET_VEHICLES.length);
+  renderer.dispose();
+  expect(scene.meshes).toHaveLength(0);
+ }finally{scene.dispose();engine.dispose();}
+},60000);

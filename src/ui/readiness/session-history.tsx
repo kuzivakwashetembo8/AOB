@@ -1,6 +1,47 @@
 import { useEffect, useState } from "react";
 import { readHistory, type ResourceHistory } from "@/game/performance/resource-history";
 
+function clock(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function Timing({ timing }: { timing: ResourceHistory["timing"] }) {
+  if (!timing || !Number.isFinite(timing.activeMs) || !Number.isFinite(timing.worstMs)) return null;
+  const average = (ms: number | null) => (typeof ms === "number" ? ms.toFixed(1) + " ms" : "—");
+  return (
+    <>
+      <dl className="rd-timing">
+        <div>
+          <dt>Active play</dt>
+          <dd>{clock(Math.floor(timing.activeMs / 1000))}</dd>
+        </div>
+        <div>
+          <dt>Minute 1 average</dt>
+          <dd>{average(timing.firstMs)}</dd>
+        </div>
+        <div>
+          <dt>{timing.minutes >= 2 ? "Minute " + timing.minutes + " average" : "Later average"}</dt>
+          <dd>{timing.minutes >= 2 ? average(timing.latestMs) : "—"}</dd>
+        </div>
+        <div>
+          <dt>Frames over 100 ms</dt>
+          <dd>{timing.over100}</dd>
+        </div>
+        <div>
+          <dt>Longest frame</dt>
+          <dd>
+            {Math.round(timing.worstMs)} ms at {clock(timing.worstAt)}
+          </dd>
+        </div>
+      </dl>
+      <p>
+        Lower frame times mean smoother play. Compare the first and latest full minutes on the same
+        route. The longest frame covers the whole session.
+      </p>
+    </>
+  );
+}
+
 export function SessionHistory() {
   const [runs, setRuns] = useState<ResourceHistory[]>([]);
   useEffect(
@@ -27,6 +68,7 @@ export function SessionHistory() {
             {new Date(run.started).toLocaleString()} · {run.revision} ·{" "}
             {run.state === "running" ? "unfinished" : run.state}
           </h3>
+          <Timing timing={run.timing} />
           <div tabIndex={0} role="region" aria-label="Session resource samples">
             <table>
               <thead>

@@ -52,3 +52,52 @@ it("bounds samples, separates pauses, retains unfinished runs and cleans observe
     localStorage.clear();
   }
 });
+
+it("compares complete active minutes and retains a mid-session stall after the table rolls over", () => {
+  const scene = {
+    onMeshRemovedObservable: new Observable<void>(),
+    meshes: [],
+    getEngine: () => ({
+      onContextLostObservable: new Observable<void>(),
+      getLoadedTexturesCache: () => [],
+    }),
+  } as unknown as Scene;
+  vi.stubGlobal("__GTD_RELEASE_ID__", "test");
+  vi.useFakeTimers();
+  try {
+    const h = resourceHistory(
+      scene,
+      () => ({ x: 0, z: 0 }),
+      () => ({ appearances: 0, evictions: 0 }),
+    );
+    let now = 0;
+    h.frame(now);
+    const play = (ms: number, step: number) => {
+      for (let i = 0; i < ms; i += step) h.frame((now += step));
+    };
+    play(60000, 20);
+    h.pause();
+    h.frame((now += 120000));
+    play(540000, 25);
+    h.frame((now += 800));
+    play(1139200, 25);
+    play(60000, 40);
+    h.dispose();
+    const run = readHistory()!;
+    expect(run.samples).toHaveLength(61);
+    expect(run.samples.every((s) => s.worstMs < 800)).toBe(true);
+    expect(run.timing).toEqual({
+      activeMs: 1800000,
+      minutes: 30,
+      firstMs: 20,
+      latestMs: 40,
+      worstMs: 800,
+      worstAt: 600,
+      over100: 1,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    localStorage.clear();
+  }
+});

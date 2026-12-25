@@ -46,3 +46,15 @@ describe("Production readiness", () => {
   it("accepts a complete passing report", () =>
     expect(progress(acceptance(passing)).percent).toBe(100));
 });
+
+it("keeps the phone test pending after an offline launch and a simulation pass", () => {
+  const items = acceptance({
+    ...passing,
+    minutes: null,
+    smooth: false,
+    offlineTest: "Cold launch in airplane mode.",
+  });
+  expect(items[2]?.evidence).toContain("Cold launch in airplane mode.");
+  expect(items[0]?.evidence).toBeUndefined();
+  expect(progress([...tasks, ...shipped, ...items])).toEqual({ done: 10, total: 11, percent: 90 });
+});

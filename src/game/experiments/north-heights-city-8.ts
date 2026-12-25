@@ -890,7 +890,7 @@ export async function createNorthHeightsCity8(
         pinnedTrafficAgents.add(dianeLevel.carId);
       const views=traffic3D.update(traffic.snapshot(),new Set(),camera,
         playerPosition?{x:playerPosition.x,z:playerPosition.z}:undefined,
-        pinnedTrafficAgents);
+        pinnedTrafficAgents,machineView?undefined:horizon?.radius);
       visibleAuthenticCars=trafficVisualsEnabled?views.sourceGLBs:0;
       visibleTrafficCars=trafficVisualsEnabled?views.vehicles3D:0;
       trafficRenderStats={resident:views.resident,culled:views.culled,

@@ -45,7 +45,7 @@ export function sedanSignedWheelTravel009(
 
 export interface NH009SedanTraffic{
  update(snapshot:NH012TrafficSnapshot,exclude:ReadonlySet<string>,camera?:Camera,
-   activityCentre?:Readonly<{x:number;z:number}>,pinned?:ReadonlySet<string>):{
+   activityCentre?:Readonly<{x:number;z:number}>,pinned?:ReadonlySet<string>,horizonRadius?:number):{
    vehicles3D:number;sourceGLBs:number;lowDetail:number;defaultFleet:number;dots:0;
    resident:number;culled:number;full:number;medium:number;distant:number;renderMs:number;
  };
@@ -164,11 +164,12 @@ export function createNorthHeightsSedanTraffic009(
     const apparent=view.pixelScale/distance;
     return apparent>(view.rapidDescent?14:42)?0:apparent>10?1:2;
   }
+ let lastRadius:number|undefined;
  let tick=-1,initialInstance=0;
  let last={vehicles3D:0,sourceGLBs:0,lowDetail:0,defaultFleet:0,dots:0 as const,
    resident:0,culled:0,full:0,medium:0,distant:0,renderMs:0};
  return {
-  update(snapshot,_exclude,camera,activityCentre,pinned=new Set<string>()){
+  update(snapshot,_exclude,camera,activityCentre,pinned=new Set<string>(),horizonRadius){
     const moved=camera?Math.hypot(camera.position.x-lastCamera.x,camera.position.y-lastCamera.y,camera.position.z-lastCamera.z):0;
     const centreMoved=activityCentre&&Number.isFinite(lastActivityCentre.x)
       ?Math.hypot(activityCentre.x-lastActivityCentre.x,activityCentre.z-lastActivityCentre.z):Infinity;
@@ -178,7 +179,7 @@ export function createNorthHeightsSedanTraffic009(
     const viewStable=!camera||!!forward&&(moved<.45&&Vector3.DistanceSquared(forward,lastForward)<.000004&&
       camera.fov===lastFov&&width===lastWidth&&height===lastHeight);
     if(snapshot.tick===tick&&lastHadCamera===!!camera&&lastHadCentre===!!activityCentre&&viewStable&&
-      pinKey===lastPinned&&(!activityCentre||centreMoved<.45))return last;
+      horizonRadius===lastRadius&&pinKey===lastPinned&&(!activityCentre||centreMoved<.45))return last;
     const renderStarted=performance.now();
     const view=camera&&forward?visibilityContext(camera,forward,width,height,renderStarted):undefined;
     sedanFleetAudit009(snapshot);
@@ -197,6 +198,10 @@ export function createNorthHeightsSedanTraffic009(
       }
     }
     tick=snapshot.tick;
+    lastRadius=horizonRadius;
+    // The longest car spans 5.68 m. Keep a margin for angled cars and
+    // sub-metre camera movement, even when the centre is beyond the fade.
+    const paddedRadiusSq=horizonRadius===undefined?Infinity:(horizonRadius+5)**2;
     lastCounts={full:0,medium:0,distant:0,culled:0,resident:0,renderMs:0};
     for(const b of buckets.values())b.count=0;
     let sourceGLBs=0;
@@ -209,7 +214,11 @@ export function createNorthHeightsSedanTraffic009(
       if(activityCentre){
         if(eligible)residentAgents.add(a.id);else residentAgents.delete(a.id);
       }
-      if(!eligible){
+      // Preserve the original residency hysteresis even while hidden. Skip
+      // road sampling, GLB creation and submission before the shader cutoff.
+      const hidden=activityCentre&&!pinnedAgent&&horizonRadius!==undefined&&
+        (a.x-activityCentre.x)**2+(a.z-activityCentre.z)**2>paddedRadiusSq;
+      if(!eligible||hidden){
         fleetViews.get(a.id)?.anchor.setEnabled(false);
         // Refresh logical position without accumulating wheel rotation while
         // absent. Re-entry resumes from the current pose without a spin jump.
