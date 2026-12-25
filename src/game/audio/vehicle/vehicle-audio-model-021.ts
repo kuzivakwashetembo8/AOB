@@ -3,6 +3,7 @@
  * combustion RPM, gearbox torque, tire slip or transmission state. */
 export interface VehicleAudioTelemetry021 {
   id:string;
+  modelId?:string; parked?:boolean; front?:import("./fleet-sound").Road; rear?:import("./fleet-sound").Road;
   x:number;y:number;z:number;heading:number;
   signedSpeedMps:number;
   throttle:number; braking:number; isPlayer:boolean;

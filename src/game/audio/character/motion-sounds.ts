@@ -46,10 +46,11 @@ export class MotionSounds {
     this.play("fabric",.012*strength,.91+Math.random()*.2);
   }
 
-  vehicle(enter:boolean){
-    this.play("latch",.19,enter?1:.94);
+  vehicle(enter:boolean,pitch=1){
+    this.play("latch",.19,pitch*(enter?1:.94));
+    this.play("fabric",.07,.75*pitch,.09);
     this.play("seat",.14,enter?.83:1.1,.23);
-    this.play("door",.38,enter?.92:1,.83);
+    this.play("door",.38,pitch*(enter?.92:1),.83);
   }
 
   impact(strength:number){
