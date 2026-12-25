@@ -1,3 +1,4 @@
+import {ShoeSteps} from "../character/shoe-steps";
 import {FOOT_PROFILES,type CharacterCue} from "../character/character-audio-001";
 /** GTD-AUDIO-021: real-time, file-free vehicle sound renderer for NH012 traffic.
  * All oscillators/noise are created IN the browser; no samples fetched.
@@ -138,6 +139,7 @@ export class ProceduralVehicleAudio021 {
   private trafficBus:GainNode|null=null;
   private masterBus:GainNode|null=null;
   private noise:AudioBuffer|null=null;
+  private shoes:ShoeSteps|null=null;
   private automaticFireSource:AudioBufferSourceNode|null=null;
   private automaticFireGain:GainNode|null=null;
   private automaticFireFilter:BiquadFilterNode|null=null;
@@ -183,6 +185,9 @@ export class ProceduralVehicleAudio021 {
         // SharedArrayBuffer; getChannelData().set accepts an ArrayLike safely.
         buffer.getChannelData(0).set(generateAudioNoise021(frames));
         this.noise=buffer;
+        void ShoeSteps.load(ctx).then(shoes=>{
+          if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
+        }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
         this.applyVolume();
       }
       if(this.ctx?.state==="suspended"){
@@ -209,29 +214,17 @@ export class ProceduralVehicleAudio021 {
     // Reserved headroom: live radio uses an independent HTMLAudioElement.
     fade(bus.gain,audible?master*effects*.42:0,ctx.currentTime,.06);
   }
-  /** Procedural impact transients: one physical contact = one audible step.
-   * Caller provides grounded, gait-synchronized contacts; no free-running loop. */
-  playFootstep(running:boolean):void{
-    const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
-    if(!ctx||!noise||!bus||!this.isUnlocked||this.paused||this.hidden||this.volume.muted)return;
-    const now=ctx.currentTime,src=ctx.createBufferSource(),filter=ctx.createBiquadFilter();
-    const gain=ctx.createGain();
-    src.buffer=noise;src.playbackRate.value=running?1.28:.93;
-    filter.type="lowpass";filter.frequency.value=running?930:640;
-    gain.gain.setValueAtTime(.001,now);
-    gain.gain.exponentialRampToValueAtTime(running?.22:.16,now+.012);
-    gain.gain.exponentialRampToValueAtTime(.001,now+(running?.12:.17));
-    src.connect(filter);filter.connect(gain);gain.connect(bus);
-    src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();};
-    src.start(now);src.stop(now+.19);
-  }
   /** Character transients share the existing unlocked effects mixer. */
   playCharacterCue(cue:CharacterCue):void{
     const ctx=this.ctx,noise=this.noise,bus=this.playerBus;
     if(!ctx||!noise||!bus||!this.isUnlocked||this.paused||this.hidden||this.volume.muted)return;
     try{
-      const now=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
       const profile=FOOT_PROFILES[cue.surface];
+      if(cue.kind==="step"&&this.shoes){
+        this.shoes.play(ctx,bus,cue,profile.level);
+        return;
+      }
+      const now=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
       const duration=cue.kind==="land"?.24:cue.kind==="jump"?.13:profile.duration;
       source.buffer=noise;source.playbackRate.value=.85+cue.strength*.4+cue.side*.045;
       filter.type="lowpass";filter.frequency.value=profile.frequency*(cue.kind==="land"?.65:1);
@@ -411,7 +404,7 @@ export class ProceduralVehicleAudio021 {
     this.trafficBus?.disconnect();
     this.masterBus?.disconnect();
     if(this.ctx){void this.ctx.close().catch(()=>{});}
-    this.ctx=null;this.noise=null;this.playerBus=null;
+    this.ctx=null;this.noise=null;this.shoes=null;this.playerBus=null;
     this.trafficBus=null;this.masterBus=null;this.enabled=false;
   }
 }
