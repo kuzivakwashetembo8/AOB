@@ -8,6 +8,7 @@ import {Joystick,visibleTouchActions,SedanPassengerPedals} from "./touch-control
 type Send=(command:GameCommand)=>void;
 
 export function DesktopControls({
+  contextActions,
   send,
   onAction,
   driving=false,
@@ -16,6 +17,7 @@ export function DesktopControls({
   armed=false,
   combatEnabled=true,
 }:{
+  contextActions?:React.ReactNode;
   send:Send;
   onAction:(action:GameAction)=>void;
   driving?:boolean;
@@ -38,6 +40,7 @@ export function DesktopControls({
     <div className={`touch-controls desktop-controls ${driving&&passenger?"driving-arrow-mode":""} ${driving?"gtd-driving":flying?"gtd-flying":"gtd-walking"}`} aria-label="Desktop on-screen controls">
       {driving&&passenger?<SedanPassengerPedals send={send} haptics={false}/>:<Joystick send={send}/>}
       <div className="touch-actions" aria-label="Action controls">
+        {contextActions}
         {visibleActions.map(({action,label,icon:BaseIcon})=>{
           const Icon=action==="combat"&&armed?PistolIcon009:BaseIcon;
           const actualLabel=action==="combat"?(armed?"Fire pistol":"Punch"):label;

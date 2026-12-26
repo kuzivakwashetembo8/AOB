@@ -2254,3 +2254,61 @@ html[data-display="standalone"] body > * {
 .hud > .gtd-auto-header { pointer-events: none; }
 .hud > .gtd-auto-header :is(button, input, select, a, [role="button"]) { pointer-events: auto; }
 .hud > .gtd-auto-header.is-hidden :is(button, input, select, a, [role="button"]) { pointer-events: none; }
+
+/* North Heights keeps locomotion in row two so proximity never shifts a held control. */
+.touch-controls .touch-actions:has(.aob010-context-actions),
+.touch-controls.gtd-flying .touch-actions:has(.gtd-action-descend) {
+  --pad-size: min(var(--aob010-action-size, 72px), 20dvh, 17vw);
+  display:grid !important;
+  grid-template-areas:". crouch ." "jump sprint combat" !important;
+  grid-template-columns:repeat(3,var(--pad-size)) !important;
+  grid-template-rows:repeat(2,var(--pad-size));
+  gap:clamp(6px,1.15vw,12px);
+  right:max(14px,env(safe-area-inset-right));
+  left:auto;
+  bottom:6px;
+  width:max-content;
+  justify-items:center;
+  align-items:center;
+  pointer-events:none;
+}
+.touch-controls.desktop-controls .touch-actions:has(.aob010-context-actions),
+.desktop-controls.gtd-flying .touch-actions:has(.gtd-action-descend) {
+  --pad-size:min(56px,20dvh,17vw);
+}
+.touch-actions>.aob010-context-actions {display:contents;}
+.touch-actions>.aob010-context-actions>button {grid-row:1;position:static;translate:none;}
+.touch-controls .touch-actions:has(.aob010-context-actions) button.control-button,
+.touch-controls.gtd-flying .touch-actions:has(.gtd-action-descend) button.control-button {
+  width:var(--pad-size);height:var(--pad-size);
+  min-width:var(--pad-size);min-height:var(--pad-size);
+  border-radius:50%;padding:0;pointer-events:auto;
+  display:grid;place-items:center;touch-action:none;
+  translate:none;
+}
+.touch-actions .gtd-action-descend {grid-area:combat;}
+.touch-controls.driving-arrow-mode .touch-actions:has(.aob010-context-actions) {
+  right:calc(max(22px,env(safe-area-inset-right)) + clamp(68px,min(11vw,22dvh),96px) * 1.2 + 12px);
+  transform:scale(var(--control-scale,1));
+  transform-origin:bottom right;
+  grid-template-columns:var(--pad-size) !important;
+  grid-template-areas:none !important;
+  grid-template-rows:var(--pad-size);
+}
+@media(max-width:740px) and (orientation:landscape) {
+ .game-shell .gtd-first-person-always,.game-shell .gtd-header-reveal,
+ .game-shell .gtd-machine-camera-always,.game-shell>.gtd-hand-always {top:max(8px,env(safe-area-inset-top));}
+ .game-shell .gtd-first-person-always {right:calc(max(12px,env(safe-area-inset-right)) + 46px);}
+ .game-shell .gtd-header-reveal {right:calc(max(12px,env(safe-area-inset-right)) + 92px);}
+ .game-shell .gtd-machine-camera-always {right:calc(max(12px,env(safe-area-inset-right)) + 138px);}
+ .game-shell>.gtd-hand-always {right:calc(max(12px,env(safe-area-inset-right)) + 184px);}
+}
+.touch-actions>.aob010-context-actions>[data-testid="ual-flight"] {grid-column:3;}
+@media(min-width:741px) {
+  .game-shell:not(:has(>.gtd-hand-always)) .gtd-machine-camera-always {
+    right:calc(max(12px,env(safe-area-inset-right)) + 171px);
+  }
+}
+@media(max-width:740px) and (orientation:landscape) {
+  .game-shell .aob010-camera-status {top:calc(max(8px,env(safe-area-inset-top)) + 48px);}
+}

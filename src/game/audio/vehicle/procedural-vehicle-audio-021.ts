@@ -1,3 +1,4 @@
+import {WeatherAudio} from "../weather-audio";
 import {HeightsAmbience} from "../heights-ambience";
 import {StreetAudio} from "../street-audio";
 import {WeaponSounds,type Handling,type ShotSpace} from "../weapon-sounds";
@@ -186,6 +187,8 @@ export class ProceduralVehicleAudio021 {
   private nextCrash=0;
   private nextPlayerCrash=0;
   private motion:MotionSounds|null=null;
+  private weatherAudio:WeatherAudio|undefined;
+  get weather(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.weatherAudio:undefined;}
   private ambience:HeightsAmbience|undefined;
   get district(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.ambience:undefined;}
   private street:StreetAudio|undefined;
@@ -248,6 +251,7 @@ export class ProceduralVehicleAudio021 {
         }).catch(()=>{ /* Other effects remain available on decoder failure. */ });
         this.street=new StreetAudio(ctx,this.trafficBus);
         this.ambience=new HeightsAmbience(ctx,this.trafficBus,this.playerBus,this.masterBus,buffer);
+        this.weatherAudio=new WeatherAudio(ctx,this.masterBus);
         void ShoeSteps.load(ctx).then(shoes=>{
           if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
         }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
@@ -275,6 +279,7 @@ export class ProceduralVehicleAudio021 {
     if(!ctx||!bus)return;
     const audible=!this.volume.muted&&!this.paused&&!this.hidden;
     if(!audible)this.street?.clear();
+    if(!audible)this.weatherAudio?.clear();
     const master=bounded(this.volume.master,0,100)/100;
     const effects=bounded(this.volume.effects,0,100)/100;
     // Reserved headroom: live radio uses an independent HTMLAudioElement.
@@ -419,6 +424,7 @@ export class ProceduralVehicleAudio021 {
     ear.upZ.setTargetAtTime(0,now,.06);
     this.selectionElapsed+=dt;
     const player=cars.find(c=>c.isPlayer);
+    this.weather?.traffic(cars,listener);
     const playerId=player?.id??null;
     this.cabin?.update(player);
     if(this.occupant!==playerId){
@@ -451,6 +457,7 @@ export class ProceduralVehicleAudio021 {
     if(this.closed)return;this.weapons?.dispose();this.weapons=null;this.closed=true;
     for(const voice of this.voices.values())voice.stop();
     this.voices.clear();this.selections=[];this.lastHorn.clear();
+    this.weatherAudio?.dispose();this.weatherAudio=undefined;
     this.ambience?.dispose();this.ambience=undefined;
     this.street?.clear();this.street=undefined;
     this.cabin?.dispose();this.cabin=undefined;this.windows?.disconnect();this.windows=undefined;

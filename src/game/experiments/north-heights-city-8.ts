@@ -1,3 +1,4 @@
+import {weatherBlend} from "../audio/weather-audio";
 import {districtMix} from "../audio/heights-ambience";
 import {StreetReactions,streetTarget,grounded as fallen} from "./pedestrian-reactions";
 import {CompanionTrail} from "../character/companion-trail";
@@ -217,6 +218,7 @@ export async function createNorthHeightsCity8(
    atmosphere.advance(dt);
    const state=atmosphere.render;
    const lightning=precipitation.update(state,Boolean(interiorId));
+   vehicleAudio.weather?.update(state,lightning,Boolean(interiorId),Boolean(ridingSedanId),dt);
    clouds.update(state,dt,settings.quality,lightning);
    profileEnd("atmosphere",profileAt);
   });
@@ -1004,6 +1006,7 @@ export async function createNorthHeightsCity8(
       const avatar=activeReese?actor:humanoid;
       const foot=lastGrounded&&lastTravelSpeed>=.3&&!document.hidden
         ?avatar.sampleFootstep(characterAudio.footsteps):characterAudio.footsteps.reset();
+      if(foot!==null)vehicleAudio.weather?.step(last,surfaceAt(last),fast||lastTravelSpeed>5);
       if(foot!==null)vehicleAudio.playCharacterCue({kind:"step",side:foot,
         strength:(fast||lastTravelSpeed>5)?.85:.55,
         surface:surfaceAt(last)});
@@ -1122,7 +1125,7 @@ export async function createNorthHeightsCity8(
       districtTimer=.25;
       const ear=machineView||mode==="fly"?camera.position:ridingAgent()??walk?.physics.playerPosition()??camera.position;
       const height="y" in ear&&typeof ear.y==="number"?ear.y-northHeightsGround(ear.x,ear.z):0;
-      vehicleAudio.district.update(districtMix(buildingGeometry,ear,height,atmosphere.status.minuteOfDay/60,!!interiorId));
+      vehicleAudio.district.update(districtMix(buildingGeometry,ear,height,atmosphere.status.minuteOfDay/60,!!interiorId,weatherBlend(atmosphere.render)));
     }
     if(traffic&&vehicleAudio.isUnlocked){
       audioAccumulator=Math.min(.15,audioAccumulator+dt);

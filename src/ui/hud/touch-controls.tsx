@@ -230,6 +230,7 @@ export function visibleTouchActions(driving:boolean,flying=false,_canEnterVehicl
   return actions.filter(a=>["jump","sprint","combat"].includes(a.action));
 }
 export function TouchControls({
+  contextActions,
   send,
   settings,
   onAction,
@@ -241,6 +242,7 @@ export function TouchControls({
   armed = false,
   combatEnabled = true,
 }: {
+  contextActions?:React.ReactNode;
   send: Send;
   settings: Settings;
   onAction: (action: GameAction) => void;
@@ -267,7 +269,8 @@ export function TouchControls({
       style={style}
     >
       {passenger ? <SedanPassengerPedals send={send} haptics={settings.haptics}/> : arrowMode ? <DrivingArrowControls send={send} haptics={settings.haptics}/> : <Joystick send={send} />}
-      <div className="touch-actions">
+      <div className="touch-actions" aria-label="Action controls">
+        {contextActions}
         {visibleTouchActions(driving,flying,canEnterVehicle,canExitVehicle)
           .filter(a=>a.action!=="combat"||combatEnabled)
           .flatMap(a=>a.action==="sprint"&&armed&&!driving&&!flying?[a,{action:"crouch" as GameAction,label:"Low crouch",icon:ArrowDown}]:[a])

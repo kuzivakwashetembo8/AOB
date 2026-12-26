@@ -387,6 +387,52 @@ function NorthHeightsPreview(){
     meridianTimeScale:meridianSpeed,interiorState:inside?"inside":"outside",
     flying:machineView||mode==="fly",
   };
+  const greeting=canGreet&&!vehicle&&!informationOpen&&!activeLift&&settings.enableCharacter;
+  // In the rare case that crouch and two nearby actions fill the upper row,
+  // keep the equipment selector accessible in its original header slot.
+  const fullRow=heldItem!=="hand"&&settings.enableCharacter&&
+    (greeting||!!activeLift)&&canEnterVehicle;
+  const selector=ready&&!paused&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
+         data-testid="reese-hand-selector"
+         aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
+         title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
+         className="gtd-hand-always z-40 flex items-center justify-center border border-white/20 bg-black/55"
+         onClick={()=>{const next=nextWeapon();setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
+         {heldItem==="hand"?<Hand size={18}/>:<Crosshair size={18}/>}
+       </Button>;
+  const contextActions=ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
+        <div className="aob010-context-actions" aria-label="Nearby actions">
+          {!fullRow&&selector}
+          {greeting&&<Button type="button" variant="control" className="aob010-context-button"
+            aria-label="Greet pedestrian" title="Greet pedestrian"
+            onClick={()=>controller.current?.greetPedestrian()}>
+            <MessageCircle size={22}/>
+          </Button>}
+
+          {!settings.enableCharacter&&!vehicle&&!activeLift?.available&&
+            <Button type="button" variant="control" data-testid="ual-flight"
+              className="aob-game-glass-panel aob010-context-button"
+              aria-pressed={mode==="fly"} aria-label={mode==="fly"?"Land UAL Soldier":"Activate UAL flight"}
+              title={mode==="fly"?"Land (V)":"Fly (V) · Space to rise · Ctrl to descend"}
+              onClick={()=>controller.current?.action("fly",true)}>
+              {mode==="fly"?<ArrowDownToLine size={25}/>:<Rocket size={25}/>}
+            </Button>}
+          {!vehicle&&activeLift&&<Button type="button" variant="control"
+            className="aob-game-glass-panel aob010-context-button"
+            data-testid="aob005-lift-independent" aria-label="Open elevator floor keypad"
+            title="Choose elevator floor" onClick={()=>setKeypadDismissedId(null)}>
+              <ListOrdered size={21}/>
+            </Button>}
+          {mode==="walk"&&(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
+            (!activeLift?.available||keypadDismissedId===activeLift.buildingId)&&
+            <Button type="button" variant="control"
+              data-testid="aob010-vehicle-context" className="aob-game-glass-panel aob010-context-button"
+              aria-label={vehicle?"Exit vehicle":"Enter vehicle"}
+              title={vehicle?"Exit vehicle (F)":"Enter vehicle (F)"}
+              onClick={()=>controller.current?.action("vehicle",true)}>
+              <Car size={21}/>
+            </Button>}
+        </div>;
   return(
     <main className={"game-shell game-viewport relative h-[100dvh] w-full overflow-hidden bg-[#07111c] text-white"+
       (settings.reducedMotion?" motion-reduced":"")+(settings.contrast?" high-contrast":"")+
@@ -455,12 +501,6 @@ function NorthHeightsPreview(){
         onRadioToggle={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}
         onOpenSettings={()=>{setInformationOpen(false);setPanel("settings");setPaused(true);}}
        />}
-      {ready&&canGreet&&!paused&&!vehicle&&!machineView&&!mapOpen&&!informationOpen&&settings.enableCharacter&&
-        <button type="button" aria-label="Greet pedestrian"
-          className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex min-h-12 -translate-x-1/2 touch-manipulation items-center gap-2 rounded-full border border-white/30 bg-black/65 px-5 text-sm font-semibold text-white shadow-lg active:bg-black/85"
-          onPointerDown={event=>event.stopPropagation()} onClick={()=>controller.current?.greetPedestrian()}>
-          <MessageCircle size={20} aria-hidden/> Greet
-        </button>}
       {ready&&!paused&&!vehicle&&!mapOpen&&machineView&&
        <div className="aob010-camera-status aob-game-glass-panel" role="status"
          aria-label="Machine Camera Activate · Disable to return to John">
@@ -483,14 +523,11 @@ function NorthHeightsPreview(){
          onClick={()=>setMachineView(controller.current?.toggleMachineCamera()??false)}>
          <Camera size={18}/>
        </Button>}
-      {ready&&!paused&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
-         data-testid="reese-hand-selector"
-         aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
-         title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
-         className="gtd-hand-always z-40 flex items-center justify-center border border-white/20 bg-black/55"
-         onClick={()=>{const next=nextWeapon();setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
-         {heldItem==="hand"?<Hand size={18}/>:<Crosshair size={18}/>}
-       </Button>}
+      {(fullRow||machineView)&&selector}
+      {!touchVisible&&!desktopVisible&&contextActions&&
+        <div className="touch-controls desktop-controls nh-context-only">
+          <div className="touch-actions">{contextActions}</div>
+        </div>}
       {ready&&!settings.hud&&<button type="button" className="absolute top-5 right-5 z-20"
         aria-label="Pause menu" onClick={()=>{setPanel("pause");setPaused(true);}}>II</button>}
       {ready&&!paused&&sedanTelemetry&&
@@ -542,32 +579,6 @@ function NorthHeightsPreview(){
           const link=document.createElement("a");link.href=url;link.download="gtd-north-heights-loading.json";link.click();
           window.setTimeout(()=>URL.revokeObjectURL(url),3000);}}
       />}
-      {ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
-        <div className="aob010-context-actions" aria-label="Contextual vehicle and elevator controls">
-          {!settings.enableCharacter&&!vehicle&&!activeLift?.available&&
-            <Button type="button" variant="control" data-testid="ual-flight"
-              className="aob-game-glass-panel aob010-context-button"
-              aria-pressed={mode==="fly"} aria-label={mode==="fly"?"Land UAL Soldier":"Activate UAL flight"}
-              title={mode==="fly"?"Land (V)":"Fly (V) · Space to rise · Ctrl to descend"}
-              onClick={()=>controller.current?.action("fly",true)}>
-              {mode==="fly"?<ArrowDownToLine size={25}/>:<Rocket size={25}/>}
-            </Button>}
-          {activeLift&&<Button type="button" variant="control"
-            className="aob-game-glass-panel aob010-context-button"
-            data-testid="aob005-lift-independent" aria-label="Open elevator floor keypad"
-            title="Choose elevator floor" onClick={()=>setKeypadDismissedId(null)}>
-              <ListOrdered size={21}/>
-            </Button>}
-          {mode==="walk"&&(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
-            (!activeLift?.available||keypadDismissedId===activeLift.buildingId)&&
-            <Button type="button" variant="control"
-              data-testid="aob010-vehicle-context" className="aob-game-glass-panel aob010-context-button"
-              aria-label={vehicle?"Exit vehicle":"Enter vehicle"}
-              title={vehicle?"Exit vehicle (F)":"Enter vehicle (F)"}
-              onClick={()=>controller.current?.action("vehicle",true)}>
-              <Car size={21}/>
-            </Button>}
-        </div>}
       {ready&&!paused&&!mapOpen&&dialogueIndex===null&&activeLift?.available&&
         keypadDismissedId!==activeLift.buildingId&&
         <NorthHeightsLiftKeypad019 lift={activeLift}
@@ -578,12 +589,12 @@ function NorthHeightsPreview(){
            :controller.current?.travelBuildingFloor019(activeLift.buildingId,floor);
           if(ok)setKeypadDismissedId(activeLift.buildingId);
          }}/>}
-      {touchVisible&&!paused&&!mapOpen&&<TouchControls settings={settings} send={send}
+      {touchVisible&&!paused&&!mapOpen&&<TouchControls contextActions={contextActions} settings={settings} send={send}
         driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
         combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25} onAction={()=>undefined}/>}
-      {desktopVisible&&!paused&&!mapOpen&&<DesktopControls send={send} onAction={()=>undefined}
+      {desktopVisible&&!paused&&!mapOpen&&<DesktopControls contextActions={contextActions} send={send} onAction={()=>undefined}
         driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
         combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
