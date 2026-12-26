@@ -1,7 +1,9 @@
+import {dashboardSpeed} from "@/game/traffic/driving-profile";
+import {quota,type InvasionStatus} from "@/game/experiments/ual-invasion";
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
-import {MessageCircle,X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
+import {Eye,MessageCircle,X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "@/ui/hud/game-glyphs";
 import {Button} from "@/components/ui/button";
 import {FINCH_INTRO_005,finchMissionVisit005} from "@/game/experiments/north-heights-finch-intro-005";
 import {DIANE_DIALOGUE_REPORT_001,DIANE_DIALOGUE_FAILED_009,DIANE_START_HINT_001,readDianeProgress001,dianeObjective001,type DianeMissionView001}
@@ -72,6 +74,7 @@ function NorthHeightsPreview(){
   const [meridianSpeed,setMeridianSpeed]=useState(2);
   const previousClockSpeed=useRef(2);
   const [mode,setMode]=useState<"walk"|"fly">("walk");
+  const [invasion,setInvasion]=useState<InvasionStatus|null>(null);
   const [canGreet,setCanGreet]=useState(false);
   const [machineView,setMachineView]=useState(false);
   const [heldItem,setHeldItem]=useState<"hand"|"m4a1"|"mpx9"|"p19">("hand");
@@ -337,7 +340,7 @@ function NorthHeightsPreview(){
              ...northHeightsProfile(window.location.search,Capacitor.isNativePlatform()),
              onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
              onRenderPause:()=>perfSession.current?.pause()},
-           near=>{if(!closed)setCanGreet(near);});
+           near=>{if(!closed)setCanGreet(near);},state=>{if(!closed)setInvasion(state);},speed=>{if(!closed)setVehicleSpeed(speed);});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -353,6 +356,10 @@ function NorthHeightsPreview(){
           }else instance.setAtmosphereClock(meridianMinute,dayIndex,meridianSpeed);
           refreshAtmosphere();
           instance.setPaused(paused);
+          if(new URLSearchParams(window.location.search).get("invasion")==="1"){
+            if(instance.invasion(true))setHeldItem("m4a1");
+            else setFeedback("Switch to Reese and start UAL invasion from Pause");
+          }
         }
       }catch(error){
         ledger.fail("nh:bootstrap",error);
@@ -387,12 +394,84 @@ function NorthHeightsPreview(){
     meridianTimeScale:meridianSpeed,interiorState:inside?"inside":"outside",
     flying:machineView||mode==="fly",
   };
+  const greeting=canGreet&&!vehicle&&!informationOpen&&!activeLift&&settings.enableCharacter;
+  // In the rare case that crouch and two nearby actions fill the upper row,
+  // keep the equipment selector accessible in its original header slot.
+  const fullRow=heldItem!=="hand"&&settings.enableCharacter&&
+    (greeting||!!activeLift)&&canEnterVehicle;
+  const selector=ready&&!paused&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
+         data-testid="reese-hand-selector"
+         aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
+         title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
+         className="gtd-hand-always z-40 flex items-center justify-center border border-white/20 bg-black/55"
+         onClick={()=>{const next=nextWeapon();setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
+         {heldItem==="hand"?<Hand size={18}/>:<Crosshair size={18}/>}
+       </Button>;
+  const contextActions=ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
+        <div className="aob010-context-actions" aria-label="Nearby actions">
+          {!fullRow&&selector}
+          {greeting&&<Button type="button" variant="control" className="aob010-context-button"
+            aria-label="Greet pedestrian" title="Greet pedestrian"
+            onClick={()=>controller.current?.greetPedestrian()}>
+            <MessageCircle size={22}/>
+          </Button>}
+
+          {!settings.enableCharacter&&!vehicle&&!activeLift?.available&&
+            <Button type="button" variant="control" data-testid="ual-flight"
+              className="aob-game-glass-panel aob010-context-button"
+              aria-pressed={mode==="fly"} aria-label={mode==="fly"?"Land UAL Soldier":"Activate UAL flight"}
+              title={mode==="fly"?"Land (V)":"Fly (V) · Space to rise · Ctrl to descend"}
+              onClick={()=>controller.current?.action("fly",true)}>
+              {mode==="fly"?<ArrowDownToLine size={25}/>:<Rocket size={25}/>}
+            </Button>}
+          {!vehicle&&activeLift&&<Button type="button" variant="control"
+            className="aob-game-glass-panel aob010-context-button"
+            data-testid="aob005-lift-independent" aria-label="Open elevator floor keypad"
+            title="Choose elevator floor" onClick={()=>setKeypadDismissedId(null)}>
+              <ListOrdered size={21}/>
+            </Button>}
+          {mode==="walk"&&(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
+            (!activeLift?.available||keypadDismissedId===activeLift.buildingId)&&
+            <Button type="button" variant="control"
+              data-testid="aob010-vehicle-context" className="aob-game-glass-panel aob010-context-button"
+              aria-label={vehicle?"Exit vehicle":"Enter vehicle"}
+              title={vehicle?"Exit vehicle (F)":"Enter vehicle (F)"}
+              onClick={()=>controller.current?.action("vehicle",true)}>
+              <Car size={21}/>
+            </Button>}
+        </div>;
   return(
     <main className={"game-shell game-viewport relative h-[100dvh] w-full overflow-hidden bg-[#07111c] text-white"+
       (settings.reducedMotion?" motion-reduced":"")+(settings.contrast?" high-contrast":"")+
       (settings.textSize==="Large"?" large-interface":"")}>
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
+      {ready&&vehicle&&!paused&&!mapOpen&&
+        <button type="button" aria-label="Toggle speedometer units"
+          className="absolute z-20 rounded bg-black/60 px-3 py-1 font-bold italic tabular-nums text-white"
+          style={{left:"clamp(98px,10vw,145px)",top:8}}
+          onClick={()=>save({...settings,speedUnit:settings.speedUnit==="KMH"?"MPH":"KMH"})}>
+          <span className="text-xl">{dashboardSpeed(vehicleSpeed,settings.speedUnit)}</span> {settings.speedUnit}
+        </button>}
+      {ready&&vehicle&&!paused&&!mapOpen&&radioState.preferences.enabled&&
+        (radioState.status==="playing"||radioState.status==="buffering")&&
+        <div aria-label="Vehicle music" className="nh-radio">
+          <div><strong>{radioState.track.title}</strong><small>{radioState.track.artist}</small></div>
+          <button aria-label="Previous track" onClick={()=>radio.current?.skip(-1)}>Prev</button>
+          <button aria-label={radioState.musicPaused?"Resume music":"Pause music"} onClick={()=>radio.current?.togglePlayback()}>{radioState.musicPaused?"Play":"Pause"}</button>
+          <button aria-label="Next track" onClick={()=>radio.current?.skip(1)}>Next</button>
+        </div>}
+      {ready&&invasion&&!paused&&!mapOpen&&
+        <div data-testid="ual-score" style={vehicle?{top:96}:undefined} className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
+          {invasion.phase==="error"?"UAL unavailable · retry in Pause":invasion.phase==="loading"?"UAL  /  INBOUND":
+            <>{invasion.phase==="clear"?"NORTH HEIGHTS CLEARED":"UAL"}　{invasion.kills} / {quota}
+              {invasion.phase==="active"&&invasion.armor!==undefined&&
+              <div className="mt-1 text-[10px] text-amber-300">
+                {invasion.gun?.toUpperCase()} · {invasion.armor?Math.ceil(invasion.armor*100/30)+"%":"DOWN"}
+                <div className="mt-1 h-0.5 bg-white/20"><div className="h-full bg-amber-300" style={{width:invasion.armor*100/30+"%"}}/></div>
+              </div>}
+            </>}
+        </div>}
       {ready&&aimGuideAvailable&&
        <button type="button" className="gtd-first-person-reticle"
         data-testid="lms-first-person-reticle"
@@ -404,7 +483,7 @@ function NorthHeightsPreview(){
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
           onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
-        metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="aob-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
+        metadataSlot={<div className="flex flex-col gap-2">{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
         className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
         <span>{sedanManual
           ?"STAGE 6 FREE DRIVE · ↑ FORWARD +30% · ↓ BRAKE / REVERSE · HOLD ← → TO STEER · BUILDINGS / TRAFFIC / TREES / LAMPS SOLID"
@@ -455,12 +534,6 @@ function NorthHeightsPreview(){
         onRadioToggle={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}
         onOpenSettings={()=>{setInformationOpen(false);setPanel("settings");setPaused(true);}}
        />}
-      {ready&&canGreet&&!paused&&!vehicle&&!machineView&&!mapOpen&&!informationOpen&&settings.enableCharacter&&
-        <button type="button" aria-label="Greet pedestrian"
-          className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex min-h-12 -translate-x-1/2 touch-manipulation items-center gap-2 rounded-full border border-white/30 bg-black/65 px-5 text-sm font-semibold text-white shadow-lg active:bg-black/85"
-          onPointerDown={event=>event.stopPropagation()} onClick={()=>controller.current?.greetPedestrian()}>
-          <MessageCircle size={20} aria-hidden/> Greet
-        </button>}
       {ready&&!paused&&!vehicle&&!mapOpen&&machineView&&
        <div className="aob010-camera-status aob-game-glass-panel" role="status"
          aria-label="Machine Camera Activate · Disable to return to John">
@@ -481,16 +554,13 @@ function NorthHeightsPreview(){
          title={machineView?"Return to Reese":"The Machine · Surveillance POV"}
          className="gtd-machine-camera-always flex items-center justify-center border border-white/20 bg-black/55"
          onClick={()=>setMachineView(controller.current?.toggleMachineCamera()??false)}>
-         <Camera size={18}/>
+         <Eye size={21}/>
        </Button>}
-      {ready&&!paused&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
-         data-testid="reese-hand-selector"
-         aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
-         title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
-         className="gtd-hand-always z-40 flex items-center justify-center border border-white/20 bg-black/55"
-         onClick={()=>{const next=nextWeapon();setHeldItem(next);controller.current?.setReeseWeapon(next);}}>
-         {heldItem==="hand"?<Hand size={18}/>:<Crosshair size={18}/>}
-       </Button>}
+      {(fullRow||machineView)&&selector}
+      {!touchVisible&&!desktopVisible&&contextActions&&
+        <div className="touch-controls desktop-controls nh-context-only">
+          <div className="touch-actions">{contextActions}</div>
+        </div>}
       {ready&&!settings.hud&&<button type="button" className="absolute top-5 right-5 z-20"
         aria-label="Pause menu" onClick={()=>{setPanel("pause");setPaused(true);}}>II</button>}
       {ready&&!paused&&sedanTelemetry&&
@@ -542,32 +612,6 @@ function NorthHeightsPreview(){
           const link=document.createElement("a");link.href=url;link.download="gtd-north-heights-loading.json";link.click();
           window.setTimeout(()=>URL.revokeObjectURL(url),3000);}}
       />}
-      {ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
-        <div className="aob010-context-actions" aria-label="Contextual vehicle and elevator controls">
-          {!settings.enableCharacter&&!vehicle&&!activeLift?.available&&
-            <Button type="button" variant="control" data-testid="ual-flight"
-              className="aob-game-glass-panel aob010-context-button"
-              aria-pressed={mode==="fly"} aria-label={mode==="fly"?"Land UAL Soldier":"Activate UAL flight"}
-              title={mode==="fly"?"Land (V)":"Fly (V) · Space to rise · Ctrl to descend"}
-              onClick={()=>controller.current?.action("fly",true)}>
-              {mode==="fly"?<ArrowDownToLine size={25}/>:<Rocket size={25}/>}
-            </Button>}
-          {activeLift&&<Button type="button" variant="control"
-            className="aob-game-glass-panel aob010-context-button"
-            data-testid="aob005-lift-independent" aria-label="Open elevator floor keypad"
-            title="Choose elevator floor" onClick={()=>setKeypadDismissedId(null)}>
-              <ListOrdered size={21}/>
-            </Button>}
-          {mode==="walk"&&(vehicle!==null?Math.abs(vehicleSpeed)<.25:canEnterVehicle)&&
-            (!activeLift?.available||keypadDismissedId===activeLift.buildingId)&&
-            <Button type="button" variant="control"
-              data-testid="aob010-vehicle-context" className="aob-game-glass-panel aob010-context-button"
-              aria-label={vehicle?"Exit vehicle":"Enter vehicle"}
-              title={vehicle?"Exit vehicle (F)":"Enter vehicle (F)"}
-              onClick={()=>controller.current?.action("vehicle",true)}>
-              <Car size={21}/>
-            </Button>}
-        </div>}
       {ready&&!paused&&!mapOpen&&dialogueIndex===null&&activeLift?.available&&
         keypadDismissedId!==activeLift.buildingId&&
         <NorthHeightsLiftKeypad019 lift={activeLift}
@@ -578,12 +622,12 @@ function NorthHeightsPreview(){
            :controller.current?.travelBuildingFloor019(activeLift.buildingId,floor);
           if(ok)setKeypadDismissedId(activeLift.buildingId);
          }}/>}
-      {touchVisible&&!paused&&!mapOpen&&<TouchControls settings={settings} send={send}
+      {touchVisible&&!paused&&!mapOpen&&<TouchControls settings={settings} send={send} contextActions={contextActions}
         driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
         combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25} onAction={()=>undefined}/>}
-      {desktopVisible&&!paused&&!mapOpen&&<DesktopControls send={send} onAction={()=>undefined}
+      {desktopVisible&&!paused&&!mapOpen&&<DesktopControls send={send} onAction={()=>undefined} contextActions={contextActions}
         driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
         combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
@@ -610,7 +654,14 @@ function NorthHeightsPreview(){
           </div>
           <h1 className="overlay-title">{panel==="pause"?"PAUSED.":panel==="objectives"?"OBJECTIVES.":panel==="diagnostics"?"PERFORMANCE.":"SAVE / LOAD."}</h1>
           {panel==="pause"?
-            <><GTDSessionPauseActions onResume={close}
+            <><button type="button" className="mb-3 w-full rounded border border-amber-300/50 p-3 text-sm font-bold text-amber-300"
+                onClick={()=>{
+                  const start=!invasion||invasion.phase==="error";
+                  if(!controller.current?.invasion(start)){setFeedback("Start outside on foot as Reese");close();return;}
+                  if(start)setHeldItem("m4a1");
+                  close();
+                }}>{invasion&&invasion.phase!=="error"?"End UAL invasion":"Start UAL invasion"}</button>
+              <GTDSessionPauseActions onResume={close}
               onObjectives={()=>setPanel("objectives")}
               onSettings={()=>setPanel("settings")}
               onSave={()=>setPanel("save")}/>

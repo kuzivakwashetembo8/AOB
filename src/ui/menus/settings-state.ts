@@ -32,6 +32,8 @@ export type Settings = {
   effects: number;
   muted: boolean;
   sensitivity: number;
+  speedUnit:"KMH"|"MPH";
+  armedSensitivity:number;
   touchSensitivity: number;
   thirdPersonCameraDistanceMeters: number;
   firstPersonShooting: boolean;
@@ -73,6 +75,8 @@ export const defaults: Settings = {
   effects: 85,
   muted: false,
   sensitivity: 50,
+  speedUnit:"KMH",
+  armedSensitivity:150,
   touchSensitivity: 60,
   thirdPersonCameraDistanceMeters: CAMERA_DISTANCE_DEFAULT,
   firstPersonShooting: false,
@@ -120,6 +124,8 @@ export function useSettings(active = true) {
         setSettings({
           ...defaults,
           ...stored,
+          speedUnit:stored.speedUnit==="MPH"?"MPH":"KMH",
+          armedSensitivity:Math.max(100,Math.min(250,Number(stored.armedSensitivity)||150)),
           enableCharacter,
           physicsDebug: stored.physicsDebug === true,
           physicsCapsuleDebug: stored.physicsCapsuleDebug === true,

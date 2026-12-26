@@ -22,7 +22,8 @@ describe("NH-007 shared settings and controls",()=>{
     expect(engine).toContain("loadMeridiaCharacterTrial(scene,true)");
     expect(engine).toContain("createReesePlayer001(scene)");
     expect(engine).toContain("actor.setDrivingHidden(!!ridingSedanId&&enabled)");
-    expect(engine).toContain("humanoid.root.setEnabled(!ridingSedanId||enabled)");
+    expect(engine).toContain("humanoid.root.setEnabled(!ridingSedanId&&!enabled)");
+    expect(engine).not.toContain("followPartner");
     // A.O.B: former G key toggles camera-only Machine surveillance, not character flight.
     expect(engine).toContain("controller.toggleMachineCamera()");
     expect(engine).toContain("machineView=!machineView");

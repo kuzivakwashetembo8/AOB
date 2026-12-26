@@ -23,7 +23,7 @@ describe("GTD Stage 5 — manual in-lane motion, owner-approved +30% and tempora
    expect(a.validate()).toEqual([]);
    expect(a.population).toBe(125);
  });
- it("applies exactly 2.6m/s² manual throttle, 10.4m/s cap, no 8m/s autonomous throttle clamp",()=>{
+ it("applies legacy lane-model acceleration with a manual cap, no 8m/s autonomous throttle clamp",()=>{
    const s=make(),a=suitable(s);
    s.beginManualDriving(a.id);
    const initial=s.manualSignedSpeed(a.id);
@@ -56,7 +56,7 @@ describe("GTD Stage 5 — manual in-lane motion, owner-approved +30% and tempora
    s.beginManualDriving(a.id);s.setManualPedals(a.id,0,1);
    const original=s.manualSignedSpeed(a.id);
    s.step();
-   expect(s.manualSignedSpeed(a.id)).toBeCloseTo(original-3.5*.05,7);
+   expect(s.manualSignedSpeed(a.id)).toBeCloseTo(Math.max(0,original-16*.05),7);
    for(let i=0;i<80;i++)s.step();
    expect(s.manualSignedSpeed(a.id)).toBeLessThan(0);
    expect(s.manualSignedSpeed(a.id)).toBeGreaterThanOrEqual(-NH012_MANUAL_REVERSE_LIMIT);

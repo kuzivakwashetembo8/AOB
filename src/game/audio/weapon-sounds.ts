@@ -46,13 +46,13 @@ export class WeaponSounds {
       for(const start of this.pending.splice(0))start();
     }).catch(()=>{this.pending.length=0;});
   }
-  private play(index:number,volume:number,rate=1,delay=0,cutoff=12000){
+  private play(index:number,volume:number,rate=1,delay=0,cutoff=12000,duration=.6){
     if(this.dead||this.live.size>=64)return;
     if(!this.bank){
       // The first equip gesture can also be the gesture unlocking Web Audio.
       const at=this.ctx.currentTime;
       if(this.pending.length<12)this.pending.push(()=>{
-        if(this.ctx.currentTime-at<.35)this.play(index,volume,rate,delay,cutoff);
+        if(this.ctx.currentTime-at<.35)this.play(index,volume,rate,delay,cutoff,duration);
       });
       return;
     }
@@ -68,7 +68,7 @@ export class WeaponSounds {
     source.onended=()=>{
       source.disconnect();filter?.disconnect();gain.disconnect();this.live.delete(source);
     };
-    source.start(ctx.currentTime+delay,index*.6,.6);
+    source.start(ctx.currentTime+delay,index*.6,duration);
   }
   handle(gun:Gun,cue:Handling){
     const rate=profiles[gun].rate;
@@ -112,6 +112,21 @@ export class WeaponSounds {
     gain.gain.cancelScheduledValues(now);
     gain.gain.setTargetAtTime(0,tail,.006);
     source.stop(tail+.024);
+  }
+  hostile(gun:Gun|"vesper"|"hit",distance:number){
+    const level=.32/(1+distance*.08);
+    if(gun==="hit")this.play(8,level,1.16);
+    else{
+      const shared=gun==="vesper"?"m4a1":gun;
+      const p=profiles[shared],m=reportMix({distance,indoor:false});
+      // Each confirmed burst round uses the same recording as the player's loop.
+      if(shared==="p19")this.play(p.take,p.gain*m.gain,.97+Math.random()*.06,m.delay,m.cutoff);
+      else {
+        const loop=bursts[shared];
+        this.play(loop.start/.6,loop.gain*m.gain,1,m.delay,m.cutoff,REESE_AUTOMATIC_FIRE_INTERVAL_MS_001/1000);
+      }
+      this.play(p.take,p.gain*m.gain*m.echo,.94,m.delay+m.reflection,2200);
+    }
   }
   shot(gun:Gun,space:ShotSpace){
     const p=profiles[gun],m=reportMix(space);

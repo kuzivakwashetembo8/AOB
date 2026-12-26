@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
-import {X} from "lucide-react";
+import {X} from "@/ui/hud/game-glyphs";
 
 /** NH-LIFT-019 — shared transparent game-control keypad for ANY floor count.
  * The actual floor count comes from the procedural building metadata.

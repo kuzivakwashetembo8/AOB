@@ -1,6 +1,6 @@
-import {PistolIcon009} from "./pistol-icon-009";
+import {PistolIcon009} from "./game-glyphs";
 import {useEffect,useState} from "react";
-import {ArrowDown} from "lucide-react";
+import {ArrowDown} from "@/ui/hud/game-glyphs";
 import {Button} from "@/components/ui/button";
 import type {GameAction,GameCommand} from "@/game/core/types";
 import {Joystick,visibleTouchActions,SedanPassengerPedals} from "./touch-controls";
@@ -8,6 +8,7 @@ import {Joystick,visibleTouchActions,SedanPassengerPedals} from "./touch-control
 type Send=(command:GameCommand)=>void;
 
 export function DesktopControls({
+  contextActions,
   send,
   onAction,
   driving=false,
@@ -16,6 +17,7 @@ export function DesktopControls({
   armed=false,
   combatEnabled=true,
 }:{
+  contextActions?:React.ReactNode;
   send:Send;
   onAction:(action:GameAction)=>void;
   driving?:boolean;
@@ -38,6 +40,7 @@ export function DesktopControls({
     <div className={`touch-controls desktop-controls ${driving&&passenger?"driving-arrow-mode":""} ${driving?"gtd-driving":flying?"gtd-flying":"gtd-walking"}`} aria-label="Desktop on-screen controls">
       {driving&&passenger?<SedanPassengerPedals send={send} haptics={false}/>:<Joystick send={send}/>}
       <div className="touch-actions" aria-label="Action controls">
+        {contextActions}
         {visibleActions.map(({action,label,icon:BaseIcon})=>{
           const Icon=action==="combat"&&armed?PistolIcon009:BaseIcon;
           const actualLabel=action==="combat"?(armed?"Fire pistol":"Punch"):label;
@@ -74,7 +77,7 @@ export function DesktopControls({
                 }
               }}
             >
-              <Icon size={19}/>
+              <Icon size={30}/>
             </Button>
           );
         })}

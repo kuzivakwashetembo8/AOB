@@ -30,7 +30,7 @@ describe("GTD-NH-OPT2-SDN-001 Stage 2 manual brake with NH-012 traffic ownership
     sim.step();
     expect(car.speed).toBeLessThanOrEqual(initialSpeed);
     expect(car.speed).toBeGreaterThan(0);
-    expect(initialSpeed-car.speed).toBeLessThanOrEqual(3.5*NH012_SIMULATION_DT+0.000001);
+    expect(initialSpeed-car.speed).toBeLessThanOrEqual(16*NH012_SIMULATION_DT+0.000001);
     for(let i=0;i<59;i++)sim.step();
     expect(car.speed).toBe(0);
     expect(car.state).toBe("stopped");

@@ -25,7 +25,7 @@ describe("NH-OPT2 pre-merge default Voight and uniform info button",()=>{
  it("renders an info glyph with the exact same button variant as Pause, not text labels",()=>{
    const hud=readFileSync("src/ui/hud/game-hud.tsx","utf8");
    const css=readFileSync("src/styles.css","utf8");
-   expect(hud).toContain('import { Info, Pause } from "lucide-react"');
+   expect(hud).toContain('import { Info, Pause } from "@/ui/hud/game-glyphs"');
    expect(hud).toContain('variant="control" className="gtd-header-reveal"');
    expect(hud).toContain('<Info size={18} aria-hidden="true" />');
    expect(hud).not.toContain('{headerVisible ? "HIDE INFO" : "INFO"}');

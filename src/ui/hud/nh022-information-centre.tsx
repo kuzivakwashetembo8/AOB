@@ -1,6 +1,6 @@
 /** NH-ATM-022: one compact [i] information modal with a custom Radix category select. */
 import {useEffect,useRef,useState} from "react";
-import {X} from "lucide-react";
+import {X} from "@/ui/hud/game-glyphs";
 import {Button} from "@/components/ui/button";
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select";
 import {

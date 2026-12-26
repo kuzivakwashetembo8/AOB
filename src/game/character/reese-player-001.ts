@@ -992,7 +992,7 @@ export function createReesePlayer001(scene:Scene,
   }
  }
  return {
-  anchor,ready,
+  anchor,ready,gender:"male" as const,
   receivePunch(){
    if(!controlled||hiddenDriving||!instance||closed)return;
    const flinch=findReeseClip001(instance.animationGroups,"Hit reaction");

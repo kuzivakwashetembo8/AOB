@@ -42,3 +42,11 @@ it("locates parking reflections, marked crossings and high exposed wind", () => 
   expect(districtMix(map, yard, 28, 12, false).wind).toBe(1);
   expect(districtMix(map, yard, 28, 12, true).wind).toBe(0);
 });
+it("dampens bird and insect activity as rain builds and raises tree rustle under cloud", () => {
+  const clear = districtMix(map, yard, 1, 12, false);
+  const dark = districtMix(map, yard, 1, 12, false, { cover: 1, rain: 0 });
+  const rain = districtMix(map, yard, 1, 12, false, { cover: 1, rain: 1 });
+  expect(dark.levels[2]).toBeGreaterThan(clear.levels[2]!);
+  expect(dark.levels[4]).toBeLessThan(clear.levels[4]!);
+  expect(rain.levels[4]).toEqual(0);
+});

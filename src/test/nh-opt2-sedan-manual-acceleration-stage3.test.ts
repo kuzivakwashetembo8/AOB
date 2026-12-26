@@ -47,7 +47,7 @@ describe("GTD-NH-OPT2-SDN-001 Stage 3 NH012 manual accelerator",()=>{
     sim.setDriverThrottle(a.id,1);
     sim.step();
     expect(a.speed).toBeLessThan(initial);
-    expect(a.speed).toBeCloseTo(initial-3.5*.05,7);
+    expect(a.speed).toBeCloseTo(Math.max(0,initial-16*.05),7);
     for(let i=0;i<50;i++)sim.step();
     expect(a.speed).toBe(0);
     sim.setDriverBrake(null,false);

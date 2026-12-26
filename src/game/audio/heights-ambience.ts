@@ -16,6 +16,7 @@ export function districtMix(
   height: number,
   hour: number,
   indoors: boolean,
+  sky = { cover: 0, rain: 0 },
 ) {
   const ix = Math.round((p.x - origin) / spacing),
     iz = Math.round((p.z - origin) / spacing);
@@ -65,10 +66,15 @@ export function districtMix(
         (1 - 0.55 * night) *
         (indoors ? 0.18 : 1) *
         (1 - high * 0.45),
-      0.105 * shops * (1 - 0.88 * night) * street,
-      0.095 * tree * street,
-      (0.02 + 0.07 * Math.max(home, tree)) * night * street,
-      0.042 * Math.max(home, 0.25 * tree) * (1 - night) * street,
+      0.105 * shops * (1 - 0.88 * night) * street * (1 - sky.rain * 0.6),
+      0.095 * tree * street * (1 + sky.cover * 0.32),
+      (0.02 + 0.07 * Math.max(home, tree)) * night * street * (1 - sky.rain * 0.85),
+      0.042 *
+        Math.max(home, 0.25 * tree) *
+        (1 - night) *
+        street *
+        (1 - sky.cover * 0.55) *
+        (1 - sky.rain),
     ],
     crossing: zebra * street * (1 - night * 0.7),
     wind: indoors ? 0 : high,
