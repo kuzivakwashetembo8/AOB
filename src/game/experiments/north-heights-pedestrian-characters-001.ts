@@ -11,7 +11,7 @@ export const PED001_OPTIMIZED_FILES=PED002_NPC_FILES;
 export const PED001_OPTIMIZED_SOURCE_BYTES=PED002_NPC_BYTES;
 export const PED001_OPTIMIZED_TOTAL_BYTES=PED002_NPC_TOTAL_BYTES;
 import {FootstepClock} from "../audio/character/footstep-clock";
-type Clip=NonNullable<NonNullable<PedAgent001["reaction"]>["pose"]>|"idle"|"walk"|"run";
+type Clip="walkingWave"|NonNullable<NonNullable<PedAgent001["reaction"]>["pose"]>|"idle"|"walk"|"run";
 type PlayerPoint=Readonly<{x:number;z:number}>;
 type Slot={
  appearance:number;anchor:TransformNode;model:TransformNode;
@@ -154,9 +154,25 @@ export async function loadNorthHeightsPedestrianCharacters001(
  };
  const play=(slot:Slot,clip:Clip)=>{
    if(slot.clip===clip)return;
+   if(slot.clip==="walkingWave")slot.groups.find(g=>g.name==="moving-arms")?.stop();
    slot.playing?.stop();slot.clock.reset();
-   const loop=clip==="idle"||clip==="walk"||clip==="run";
-   let group=slot.groups.find(g=>g.name.toLowerCase().endsWith(clip.toLowerCase()));
+   const loop=clip==="walkingWave"||clip==="idle"||clip==="walk"||clip==="run";
+   let group=slot.groups.find(g=>g.name===clip||(g.name!=="walkingWave"&&g.name.toLowerCase().endsWith(clip.toLowerCase())));
+   if(clip==="walkingWave"){
+     const walk=slot.groups.find(g=>/walk$/i.test(g.name));
+     const source=library.find(g=>g.name==="Wave");
+     if(!group&&walk&&source){
+       const arms=bindPedestrianPose(scene,source,walk,slot.restHeight);
+       arms.name="moving-arms";
+       const upper=/shoulder|arm|hand|thumb|index|middle|ring|pinky/i;
+       for(const t of [...arms.targetedAnimations])if(!upper.test(t.target.name))arms.removeTargetedAnimation(t.animation);
+       group=new AnimationGroup("walkingWave",scene);
+       for(const t of walk.targetedAnimations)if(!upper.test(t.target.name))group.addTargetedAnimation(t.animation,t.target);
+       slot.groups.push(group,arms);
+     }
+     group??=walk;
+     slot.groups.find(g=>g.name==="moving-arms")?.start(false);
+   }
    if(!group&&!loop){
      const source=library.find(g=>g.name===clip);
      const walk=slot.groups.find(g=>/walk/i.test(g.name));
@@ -308,11 +324,11 @@ export async function loadNorthHeightsPedestrianCharacters001(
        lastUsed.set(slot.appearance,frame);
        slot.anchor.position.set(a.x,supportY(a),a.z);
        slot.anchor.rotation.y+=angleDelta(slot.anchor.rotation.y,a.reaction?.facing??a.heading)*.25;
-       const gait=a.reaction?.pose??(a.reaction?.panic&&a.state!=="wait"?"run":pedestrianCharacterClip001(a.state));
+       const gait=a.reaction?.pose==="Wave"&&a.reaction.walkingWave?"walkingWave":a.reaction?.pose??(a.reaction?.panic&&a.state!=="wait"?"run":pedestrianCharacterClip001(a.state));
        play(slot,gait);
-       if(step&&slot.playing&&(gait==="walk"||gait==="run")&&
+       if(step&&slot.playing&&(gait==="walk"||gait==="run"||gait==="walkingWave")&&
           (a.x-point.x)**2+(a.z-point.z)**2<12**2&&audible++<4){
-         const side=slot.clock.sample(slot.playing,gait);
+         const side=slot.clock.sample(slot.playing,gait==="walkingWave"?"walk":gait);
          if(side!==null)step(a,side,gait==="run",slot.anchor.position.y);
        }else slot.clock.reset();
      }

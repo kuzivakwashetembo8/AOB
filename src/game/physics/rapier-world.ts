@@ -314,9 +314,10 @@ export class MeridianPhysics {
     );
   }
 
-  /** Audio only. Reuse nearby physical geometry, never apply damage or forces. */
+  /** Nearest visible contact, shared by audio and combat. */
   private readonly pedestrianShape=new RAPIER.Capsule(.55,.34);
-  soundContact(origin:Vec3,direction:Vec3,people:readonly (Vec3&{id:string})[]=[]){
+  private readonly crouchedShape=new RAPIER.Capsule(.32,.34);
+  soundContact(origin:Vec3,direction:Vec3,people:readonly (Vec3&{id:string;crouched?:boolean})[]=[]){
     const ray=new RAPIER.Ray(origin,direction);
     const hit=this.world.castRayAndGetNormal(ray,100,true,undefined,undefined,this.playerCollider);
     let distance=hit?.timeOfImpact??100,personId:string|undefined;
@@ -327,7 +328,7 @@ export class MeridianPhysics {
     // Beyond the local physics bubble, query only displayed rigs. Never
     // extend the ray beyond the first building, vehicle or terrain contact.
     for(const person of people){
-      const t=this.pedestrianShape.castRay(ray,person,{x:0,y:0,z:0,w:1},distance,true);
+      const t=(person.crouched?this.crouchedShape:this.pedestrianShape).castRay(ray,person,{x:0,y:0,z:0,w:1},distance,true);
       if(t>=0&&t<distance){distance=t;personId=person.id;}
     }
     if(personId)return {point:ray.pointAt(distance),distance,personId,floor:false,metal:false};

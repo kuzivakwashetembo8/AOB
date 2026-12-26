@@ -2312,3 +2312,13 @@ html[data-display="standalone"] body > * {
 @media(max-width:740px) and (orientation:landscape) {
   .game-shell .aob010-camera-status {top:calc(max(8px,env(safe-area-inset-top)) + 48px);}
 }
+
+/* North Heights in-car header and independent touch surfaces */
+.nh-radio{position:absolute;z-index:20;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:3px;font-size:13px;line-height:1.15;color:white;text-shadow:0 1px 4px #000,0 0 8px #000}
+.nh-radio small{display:block;font-size:11px;}
+.nh-radio button{background:none;border:none;text-shadow:inherit;font:700 12px/1 system-ui;min-width:42px;height:40px;color:inherit;padding:0;touch-action:manipulation;}
+@media(max-width:740px){.nh-radio{top:52px}}
+.joystick-left,.gtd-uniform-action,.game-viewport canvas{touch-action:none}
+.gtd-first-person-reticle{width:36px;height:36px}
+.gtd-first-person-reticle::before{inset:2px;background-size:3px 9px,3px 9px,9px 3px,9px 3px;filter:drop-shadow(0 0 1px #000)}
+.gtd-first-person-reticle::after{width:4px;height:4px}

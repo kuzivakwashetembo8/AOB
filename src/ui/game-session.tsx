@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useModalFocus } from "@/ui/menus/use-modal-focus";
 import { GameCanvasHost } from "@/game/renderer/game-canvas-host";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, X } from "@/ui/hud/game-glyphs";
 import { Button } from "@/components/ui/button";
 import { Scene } from "@/ui/menus/shell";
 import { useSessionPause } from "@/game/bridge/use-session-pause";

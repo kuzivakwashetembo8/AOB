@@ -45,12 +45,18 @@ export function constrainNorthHeightsRearCameraXZ(actor:CameraPoint,position:Cam
 }
 export function resolveNorthHeightsThirdPersonCamera(
   actor:CameraPoint,yaw:number,pitch:number,distanceMeters:number,
-  terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],rearAligned=false,
+  terrain:(x:number,z:number)=>number,blockers:readonly CameraBox[]=[],rearAligned=false,shoulderRatio=0,
 ){
-  const orbit=clampNorthHeightsPitch(pitch),distance=normalizeThirdPersonCameraDistance(distanceMeters);
+  const orbit=clampNorthHeightsPitch(pitch),distance=shoulderRatio?1.12:normalizeThirdPersonCameraDistance(distanceMeters);
   const target={x:actor.x,y:actor.y+.55,z:actor.z};
   const direction={x:-Math.sin(yaw)*Math.cos(orbit),y:.21-Math.sin(orbit),z:-Math.cos(yaw)*Math.cos(orbit)};
-  const origin={x:target.x,y:target.y+.25,z:target.z};
+  if(shoulderRatio){
+    // Same obstruction sweep as free orbit, including the lateral boom.
+    direction.x-=Math.cos(yaw)*shoulderRatio;
+    direction.z+=Math.sin(yaw)*shoulderRatio;
+    direction.y=-Math.sin(orbit);
+  }
+  const origin={x:target.x,y:target.y+(shoulderRatio?0:.25),z:target.z};
   const far={x:origin.x+direction.x*distance,y:origin.y+direction.y*distance,z:origin.z+direction.z*distance};
   const segment={x:far.x-origin.x,y:far.y-origin.y,z:far.z-origin.z};
   let radius=distance;
@@ -70,7 +76,7 @@ export function resolveNorthHeightsThirdPersonCamera(
       if(entry>exit)break;
     }
     if(entry<=exit&&exit>=0&&entry<=1){
-      radius=Math.min(radius,Math.max(1.65,entry*distance-.3));
+      radius=Math.min(radius,Math.max(shoulderRatio?.32:1.65,entry*distance-.3));
     }
   }
   // Actor and detached-camera limits do not apply to the follow boom.

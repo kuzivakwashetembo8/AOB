@@ -1,6 +1,6 @@
 /** Canonical South Ward pause-actions and settings shell shared by every GTD district. */
 import {Link} from "@tanstack/react-router";
-import {ArrowRight,X} from "lucide-react";
+import {ArrowRight,X} from "@/ui/hud/game-glyphs";
 import {Button} from "@/components/ui/button";
 import {SettingsEditor} from "@/ui/menus/settings-editor";
 import type {Settings} from "@/ui/menus/settings-state";

@@ -1,6 +1,6 @@
-import {PistolIcon009} from "./pistol-icon-009";
+import {PistolIcon009} from "./game-glyphs";
 import {useEffect,useState} from "react";
-import {ArrowDown} from "lucide-react";
+import {ArrowDown} from "@/ui/hud/game-glyphs";
 import {Button} from "@/components/ui/button";
 import type {GameAction,GameCommand} from "@/game/core/types";
 import {Joystick,visibleTouchActions,SedanPassengerPedals} from "./touch-controls";
@@ -77,7 +77,7 @@ export function DesktopControls({
                 }
               }}
             >
-              <Icon size={19}/>
+              <Icon size={30}/>
             </Button>
           );
         })}
