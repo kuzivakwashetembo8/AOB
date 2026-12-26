@@ -1,3 +1,4 @@
+import {StreetReactions,grounded as fallen} from "./pedestrian-reactions";
 import {CompanionTrail} from "../character/companion-trail";
 import {FootstepClock} from "../audio/character/footstep-clock";
 import type {Vec3} from "../physics/rapier-world";
@@ -243,6 +244,9 @@ export async function createNorthHeightsCity8(
     dispose:()=>void;
   }>();
   let pedestrians:NorthHeightsPedestrianSimulator001|null=null;
+  const streetPeople=()=>pedestrians?.blockLocal?pedestrians.agents.filter(a=>
+    a.state!=="inside"&&pedestrianCharacters?.isPresented(a.id)):[];
+  const reactions=new StreetReactions((a,cue)=>vehicleAudio.pedestrians?.play(a,northHeightsGround(a.x,a.z),cue));
   let pedestrianAccumulator=0;
   let pedestrianCharacters:PedestrianCharacterRenderer001|null=null;
   let pedestrianLoading=false,pedestrianLoadError="";
@@ -776,6 +780,9 @@ export async function createNorthHeightsCity8(
         if(pedestrians.blockLocal&&pedestrianCharacters&&walk){
           const player=ridingAgent()??walk.physics.playerPosition();
           pedestrians.updateBlockTraffic(player,pedestrianCharacters.prepareAppearance);
+          const crowd=streetPeople();
+          reactions.tick(crowd,!ridingSedanId&&mode==="walk"&&interiorId===null?player:null,.05);
+          vehicleAudio.pedestrians?.follow(crowd,northHeightsGround);
         }
         pedestrians.step(.05);pedestrianAccumulator-=.05;
         if(profileAt!==null)perf?.ticks("pedestrian",1);
@@ -784,7 +791,7 @@ export async function createNorthHeightsCity8(
       // Before Reese's next Rapier movement, register nearby NPC capsules.
       if(walk){
         walk.physics.syncNearbyPedestrians(pedestrians.agents
-          .filter(a=>a.state!=="inside"&&(!pedestrians?.blockLocal||pedestrianCharacters?.isPresented(a.id)))
+          .filter(a=>!fallen(a)&&a.state!=="inside"&&(!pedestrians?.blockLocal||pedestrianCharacters?.isPresented(a.id)))
           .map(a=>({id:a.id,x:a.x,y:northHeightsGround(a.x,a.z)+.92,z:a.z})));
       }
       const driven=ridingAgent();
@@ -801,7 +808,7 @@ export async function createNorthHeightsCity8(
     hornCheck+=dt;
     if(hornCheck>=.30&&traffic&&pedestrians&&vehicleAudio.isUnlocked){
       hornCheck=0;
-      const visiblePeople=pedestrians.agents.filter(p=>p.state!=="inside"&&
+      const visiblePeople=pedestrians.agents.filter(p=>!fallen(p)&&p.state!=="inside"&&
         (!pedestrians?.blockLocal||pedestrianCharacters?.isPresented(p.id)));
       const reese=!ridingSedanId&&walk?walk.physics.playerPosition():null;
       let hornCount=0;
@@ -1587,6 +1594,7 @@ export async function createNorthHeightsCity8(
       traffic.onImpact=(car,other,speed)=>{
         const player=car.id===ridingSedanId||other?.id===ridingSedanId;
         if(!player&&(car.x-camera.position.x)**2+(car.z-camera.position.z)**2>62**2)return;
+        if(speed>6&&pedestrians?.blockLocal)reactions.danger(pedestrians,streetPeople(),car,undefined,10);
         vehicleAudio.playCrash(car.x,northHeightsGround(car.x,car.z),car.z,speed,player);
       };
       const registerTrafficHulls=()=>{
@@ -1705,13 +1713,20 @@ export async function createNorthHeightsCity8(
       if(!walk)return;
       const player=walk.physics.playerPosition();
       // The camera can be in front of Reese. Impacts follow his weapon.
-      const direction=firstPersonCameraActive||reeseAiming?camera.getForwardRay().direction:
+      let direction=firstPersonCameraActive||reeseAiming?camera.getForwardRay().direction:
         new Vector3(Math.sin(headingYaw),0,Math.cos(headingYaw));
-      const hit=walk.physics.soundContact(muzzle,direction);
+      const crowd=streetPeople();
+      const targets=crowd.filter(a=>!fallen(a)).map(a=>({id:a.id,x:a.x,y:northHeightsGround(a.x,a.z)+.92,z:a.z}));
+      if(reeseAiming&&!firstPersonCameraActive){
+        const aim=walk.physics.soundContact(camera.position,direction,targets);
+        if(aim)direction=new Vector3(aim.point.x,aim.point.y,aim.point.z).subtract(muzzle).normalize();
+      }
+      const hit=walk.physics.soundContact(firstPersonCameraActive?camera.position:muzzle,direction,targets);
+      if(pedestrians?.blockLocal)reactions.danger(pedestrians,crowd,muzzle,hit?.personId);
       vehicleAudio.weaponShot(weapon,{
         distance:Vector3.Distance(camera.position,muzzle),indoor:interiorId!==null,
         floor:surfaceAt(player),
-        hit:hit?{distance:hit.distance,surface:hit.metal?"metal":hit.floor?surfaceAt(hit.point):"concrete"}:null,
+        hit:hit&&!hit.personId?{distance:hit.distance,surface:hit.metal?"metal":hit.floor?surfaceAt(hit.point):"concrete"}:null,
       });
     },(weapon,cue)=>vehicleAudio.weaponHandling(weapon,cue),()=>vehicleAudio.releaseBurst());
     actor.setControlled(true);
@@ -1783,7 +1798,9 @@ export async function createNorthHeightsCity8(
       if(!trafficFeatures.pedestrians||pedestrianLoading||pedestrianCharacters)return;
       pedestrianLoading=true;
       void loadNorthHeightsPedestrianCharacters001(scene,northHeightsGround,mobile,
-        message=>console.info("[PED-001 optimized]",message),()=>closed,!trafficFeatures.finch)
+        message=>console.info("[PED-001 optimized]",message),()=>closed,!trafficFeatures.finch,
+        actor?.pedestrianClips,(a,side,running,y)=>vehicleAudio.pedestrianStep(a,y,{
+          kind:"step",side,strength:running?.88:.57,surface:axleSurface(a.x,a.z)}))
         .then(renderer=>{
           if(closed){renderer.dispose();return;}
           pedestrianCharacters=renderer;

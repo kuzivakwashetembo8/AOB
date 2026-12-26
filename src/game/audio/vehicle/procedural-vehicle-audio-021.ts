@@ -1,3 +1,4 @@
+import {StreetAudio} from "../street-audio";
 import {WeaponSounds,type Handling,type ShotSpace} from "../weapon-sounds";
 import type {ReeseWeaponId001} from "../../weapons/gun-runtime-001";
 import {Cabin,fleetTone,roadMix} from "./fleet-sound";
@@ -184,6 +185,11 @@ export class ProceduralVehicleAudio021 {
   private nextCrash=0;
   private nextPlayerCrash=0;
   private motion:MotionSounds|null=null;
+  private street:StreetAudio|undefined;
+  get pedestrians(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.street:undefined;}
+  pedestrianStep(a:Parameters<StreetAudio["step"]>[1],y:number,cue:CharacterCue){
+    if(this.shoes)this.pedestrians?.step(this.shoes,a,y,cue);
+  }
   private shoes:ShoeSteps|null=null;
   private weapons:WeaponSounds|null=null;
   private voices=new Map<string,ProceduralVoice021>();
@@ -234,6 +240,7 @@ export class ProceduralVehicleAudio021 {
         void decodeCarSounds(ctx).then(bank=>{
           if(!this.closed&&this.ctx===ctx)this.carBank=bank;
         }).catch(()=>{ /* Other effects remain available on decoder failure. */ });
+        this.street=new StreetAudio(ctx,this.trafficBus);
         void ShoeSteps.load(ctx).then(shoes=>{
           if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
         }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
@@ -260,6 +267,7 @@ export class ProceduralVehicleAudio021 {
     const ctx=this.ctx,bus=this.masterBus;
     if(!ctx||!bus)return;
     const audible=!this.volume.muted&&!this.paused&&!this.hidden;
+    if(!audible)this.street?.clear();
     const master=bounded(this.volume.master,0,100)/100;
     const effects=bounded(this.volume.effects,0,100)/100;
     // Reserved headroom: live radio uses an independent HTMLAudioElement.
@@ -436,6 +444,7 @@ export class ProceduralVehicleAudio021 {
     if(this.closed)return;this.weapons?.dispose();this.weapons=null;this.closed=true;
     for(const voice of this.voices.values())voice.stop();
     this.voices.clear();this.selections=[];this.lastHorn.clear();
+    this.street?.clear();this.street=undefined;
     this.cabin?.dispose();this.cabin=undefined;this.windows?.disconnect();this.windows=undefined;
     this.playerBus?.disconnect();
     this.trafficBus?.disconnect();

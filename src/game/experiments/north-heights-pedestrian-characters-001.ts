@@ -10,12 +10,13 @@ import {PED002_NPC_FILES,PED002_NPC_BYTES,PED002_NPC_TOTAL_BYTES,ped002FileForAp
 export const PED001_OPTIMIZED_FILES=PED002_NPC_FILES;
 export const PED001_OPTIMIZED_SOURCE_BYTES=PED002_NPC_BYTES;
 export const PED001_OPTIMIZED_TOTAL_BYTES=PED002_NPC_TOTAL_BYTES;
-type Clip="idle"|"walk"|"run";
+import {FootstepClock} from "../audio/character/footstep-clock";
+type Clip=NonNullable<NonNullable<PedAgent001["reaction"]>["pose"]>|"idle"|"walk"|"run";
 type PlayerPoint=Readonly<{x:number;z:number}>;
 type Slot={
  appearance:number;anchor:TransformNode;model:TransformNode;
  entries:InstantiatedEntries;groups:AnimationGroup[];clip:Clip|null;
- assigned:string|null;phase:number;
+ restHeight:number;clock:FootstepClock;playing?:AnimationGroup|undefined;assigned:string|null;phase:number;
 };
 const angleDelta=(a:number,b:number)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 /** Planar player-distance envelope. Camera/frustum state is deliberately absent.
@@ -49,6 +50,8 @@ export interface PedestrianCharacterRenderer001{
 export async function loadNorthHeightsPedestrianCharacters001(
  scene:Scene,ground:(x:number,z:number)=>number,mobile:boolean,
  report?:(message:string)=>void,isClosed?:()=>boolean,blockLocal=false,
+ library:readonly AnimationGroup[]=[],
+ step?:(a:PedAgent001,side:number,running:boolean,y:number)=>void,
 ):Promise<PedestrianCharacterRenderer001>{
  const containers=new Map<number,AssetContainer>();
  const pool:Slot[]=[];
@@ -67,7 +70,7 @@ export async function loadNorthHeightsPedestrianCharacters001(
    if(slot.assigned)assigned.delete(slot.assigned);
    slot.assigned=null;
    slot.groups.forEach(g=>g.stop());
-   slot.clip=null;slot.anchor.setEnabled(false);
+   slot.clock.reset();slot.clip=null;slot.anchor.setEnabled(false);
  };
  const discardAsset=(id:number)=>{
    // Never evict an appearance whose character remains resident.
@@ -138,7 +141,7 @@ export async function loadNorthHeightsPedestrianCharacters001(
         entries.skeletons.length<1)
        throw Error("PED-001 optimized GLB missing Idle/Walk or skeleton: "+appearance);
      const slot:Slot={appearance,anchor,model,entries,groups,clip:null,
-       assigned:null,phase:((pool.length*47)%97)/97};
+       restHeight:groups.find(g=>/walk/i.test(g.name))?.targetedAnimations.find(t=>t.animation.targetProperty==="position")?.target.position.y??1,clock:new FootstepClock(),assigned:null,phase:((pool.length*47)%97)/97};
      groups.forEach(g=>g.stop());
      anchor.setEnabled(false);
      pool.push(slot);
@@ -151,13 +154,23 @@ export async function loadNorthHeightsPedestrianCharacters001(
  };
  const play=(slot:Slot,clip:Clip)=>{
    if(slot.clip===clip)return;
-   slot.groups.forEach(g=>g.stop());
-   const group=slot.groups.find(g=>new RegExp(clip,"i").test(g.name))??
-     slot.groups.find(g=>/walk/i.test(g.name));
-   if(group){
-     group.start(true,1,group.from,group.to,false);
-     group.goToFrame(group.from+(group.to-group.from)*slot.phase);
+   slot.playing?.stop();slot.clock.reset();
+   const loop=clip==="idle"||clip==="walk"||clip==="run";
+   let group=slot.groups.find(g=>g.name.toLowerCase().endsWith(clip.toLowerCase()));
+   if(!group&&!loop){
+     const source=library.find(g=>g.name===clip);
+     const walk=slot.groups.find(g=>/walk/i.test(g.name));
+     if(source&&walk){
+       group=bindPedestrianPose(scene,source,walk,slot.restHeight);
+       slot.groups.push(group);
+     }
    }
+   group??=slot.groups.find(g=>/idle/i.test(g.name));
+   if(group){
+     group.start(loop,1,group.from,group.to,false);
+     if(loop)group.goToFrame(group.from+(group.to-group.from)*slot.phase);
+   }
+   slot.playing=group;
    slot.clip=clip;
  };
  const requestAsset=(appearance:number)=>{
@@ -288,17 +301,42 @@ export async function loadNorthHeightsPedestrianCharacters001(
        play(slot,pedestrianCharacterClip001(a.state));
        activatedThisFrame++;
      }
+     let audible=0;
      for(const [id,slot] of assigned){
        const a=byId.get(id);
        if(!a)continue;
        lastUsed.set(slot.appearance,frame);
        slot.anchor.position.set(a.x,supportY(a),a.z);
-       slot.anchor.rotation.y+=angleDelta(slot.anchor.rotation.y,a.heading)*.25;
-       play(slot,pedestrianCharacterClip001(a.state));
+       slot.anchor.rotation.y+=angleDelta(slot.anchor.rotation.y,a.reaction?.facing??a.heading)*.25;
+       const gait=a.reaction?.pose??(a.reaction?.panic&&a.state!=="wait"?"run":pedestrianCharacterClip001(a.state));
+       play(slot,gait);
+       if(step&&slot.playing&&(gait==="walk"||gait==="run")&&
+          (a.x-point.x)**2+(a.z-point.z)**2<12**2&&audible++<4){
+         const side=slot.clock.sample(slot.playing,gait);
+         if(side!==null)step(a,side,gait==="run",slot.anchor.position.y);
+       }else slot.clock.reset();
      }
      if(frame%90===0||(blockLocal&&releasedThisFrame>0))prune();
      lastUpdateMs=performance.now()-started;
    },
    dispose,
  };
+}
+
+// Keep the source curves immutable. Only the hip translation needs a copy,
+// scaled by the rest heights of these two compatible rigs.
+export function bindPedestrianPose(scene:Scene,source:AnimationGroup,walk:AnimationGroup,restHeight:number){
+ const targets=new Map(walk.targetedAnimations.map(t=>[t.target.name.replace(/^ped001-\d+-/,""),t.target]));
+ const group=new AnimationGroup(source.name,scene);
+ for(const {target,animation} of source.targetedAnimations){
+   const joint=targets.get(target.name);
+   if(!joint)continue;
+   if(target.name==="Hips"&&animation.targetProperty==="position"){
+     const ratio=restHeight/target.position.y;
+     const motion=animation.clone();
+     motion.setKeys(animation.getKeys().map(k=>({...k,value:k.value.scale(ratio)})));
+     group.addTargetedAnimation(motion,joint);
+   }else group.addTargetedAnimation(animation,joint);
+ }
+ return group;
 }

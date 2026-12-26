@@ -315,11 +315,24 @@ export class MeridianPhysics {
   }
 
   /** Audio only. Reuse nearby physical geometry, never apply damage or forces. */
-  soundContact(origin:Vec3,direction:Vec3){
+  private readonly pedestrianShape=new RAPIER.Capsule(.55,.34);
+  soundContact(origin:Vec3,direction:Vec3,people:readonly (Vec3&{id:string})[]=[]){
     const ray=new RAPIER.Ray(origin,direction);
     const hit=this.world.castRayAndGetNormal(ray,100,true,undefined,undefined,this.playerCollider);
+    let distance=hit?.timeOfImpact??100,personId:string|undefined;
+    if(hit&&people.length){
+      const body=hit.collider.parent();
+      personId=people.find(p=>this.nearbyPeople.get(p.id)?.handle===body?.handle&&body)?.id;
+    }
+    // Beyond the local physics bubble, query only displayed rigs. Never
+    // extend the ray beyond the first building, vehicle or terrain contact.
+    for(const person of people){
+      const t=this.pedestrianShape.castRay(ray,person,{x:0,y:0,z:0,w:1},distance,true);
+      if(t>=0&&t<distance){distance=t;personId=person.id;}
+    }
+    if(personId)return {point:ray.pointAt(distance),distance,personId,floor:false,metal:false};
     if(!hit)return null;
-    return {point:ray.pointAt(hit.timeOfImpact),distance:hit.timeOfImpact,
+    return {personId,point:ray.pointAt(hit.timeOfImpact),distance:hit.timeOfImpact,
       floor:hit.normal.y>.65,metal:hit.collider.parent()?.isKinematic()&&hit.collider.shapeType()===RAPIER.ShapeType.Cuboid};
   }
 

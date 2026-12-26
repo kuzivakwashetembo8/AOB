@@ -1,0 +1,9 @@
+North Heights pedestrian voices and movement
+Original spoken cues generated for AOB with OpenAI Sound, edited, normalized and packed in a mono MP3.
+Shoes use the existing recordings documented in footstep-credits.txt.
+
+Additional CC0 effects resynthesized, trimmed, resampled and normalized from Earshot
+https://github.com/Leonxlnx/earshot/blob/613c86743cc912c1dbbbf7a8c54ac472184b5b05/earshot/data/resyn/CREDITS.md
+gasp-breath-1, gasp-breath-3 — jawbutch and jayfrosting
+scream-person-1, scream-person-2 — Vidrik
+heavy-drop-floor-1 — BigSoundBank

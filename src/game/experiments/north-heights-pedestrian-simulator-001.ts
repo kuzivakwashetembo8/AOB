@@ -1,3 +1,4 @@
+import type {Reaction} from "./pedestrian-reactions";
 /** PED-001 Stage 3: deterministic building-to-building journey lifecycle.
  * Logical simulation only: no Babylon, GLB, Rapier, or vehicle coupling.
  * Walking-distance distribution is intentionally NOT decided here. */
@@ -11,6 +12,7 @@ import {PED002_NPC_COUNT} from "./north-heights-pedestrian-asset-manifest-002";
 
 export type PedState001="depart"|"walk"|"park"|"wait"|"cross"|"arrive"|"inside";
 export type PedAgent001={
+ reaction?:Reaction;
  id:string;appearanceId:number;origin:string;destination:string;
  route:string[];segment:number;progress:number;x:number;z:number;
  speed:number;heading:number;state:PedState001;stateAge:number;insideSeconds:number;
@@ -461,7 +463,8 @@ export class NorthHeightsPedestrianSimulator001{
        if(a.insideSeconds<=0)this.beginJourney(a);
        continue;
      }
-     let remaining=a.speed*delta*(this.hornAlertUntil.get(a.id)!>this.tick?1.35:1),iterations=0;
+     if(a.reaction?.pose)continue;
+     let remaining=(a.reaction?.panic?4.4:a.speed)*delta*(this.hornAlertUntil.get(a.id)!>this.tick?1.35:1),iterations=0;
      while(remaining>EPS&&iterations++<8){
        if(a.segment>=a.route.length-1){
          this.arrive(a);

@@ -993,6 +993,7 @@ export function createReesePlayer001(scene:Scene,
  }
  return {
   anchor,ready,
+  get pedestrianClips(){return asset?.animationGroups??[];},
   sampleFootstep(clock:FootstepClock){
    if(!active||!groundingEnabled||!controlled||hiddenDriving||flight||
     currentGait==="idle"||wasAirborne||landingRemaining>0||combatRemaining>0)return clock.reset();
