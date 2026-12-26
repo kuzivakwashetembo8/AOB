@@ -589,12 +589,12 @@ function NorthHeightsPreview(){
            :controller.current?.travelBuildingFloor019(activeLift.buildingId,floor);
           if(ok)setKeypadDismissedId(activeLift.buildingId);
          }}/>}
-      {touchVisible&&!paused&&!mapOpen&&<TouchControls contextActions={contextActions} settings={settings} send={send}
+      {touchVisible&&!paused&&!mapOpen&&<TouchControls settings={settings} send={send} contextActions={contextActions}
         driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
         combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
         canEnterVehicle={canEnterVehicle} canExitVehicle={Math.abs(vehicleSpeed)<.25} onAction={()=>undefined}/>}
-      {desktopVisible&&!paused&&!mapOpen&&<DesktopControls contextActions={contextActions} send={send} onAction={()=>undefined}
+      {desktopVisible&&!paused&&!mapOpen&&<DesktopControls send={send} onAction={()=>undefined} contextActions={contextActions}
         driving={vehicle!==null} flying={machineView||mode==="fly"} armed={settings.enableCharacter&&heldItem!=="hand"}
         combatEnabled={settings.enableCharacter&&dialogueIndex===null&&!missionCompletedBanner&&(!activeLift?.available||keypadDismissedId===activeLift.buildingId)}
         passenger={showPedals}
