@@ -457,9 +457,9 @@ function NorthHeightsPreview(){
         (radioState.status==="playing"||radioState.status==="buffering")&&
         <div aria-label="Vehicle music" className="nh-radio">
           <div><strong>{radioState.track.title}</strong><small>{radioState.track.artist}</small></div>
-          <button aria-label="Previous track" onClick={()=>radio.current?.skip(-1)}>↤</button>
-          <button aria-label={radioState.musicPaused?"Resume music":"Pause music"} onClick={()=>radio.current?.togglePlayback()}>{radioState.musicPaused?"▶":"Ⅱ"}</button>
-          <button aria-label="Next track" onClick={()=>radio.current?.skip(1)}>↦</button>
+          <button aria-label="Previous track" onClick={()=>radio.current?.skip(-1)}>Prev</button>
+          <button aria-label={radioState.musicPaused?"Resume music":"Pause music"} onClick={()=>radio.current?.togglePlayback()}>{radioState.musicPaused?"Play":"Pause"}</button>
+          <button aria-label="Next track" onClick={()=>radio.current?.skip(1)}>Next</button>
         </div>}
       {ready&&invasion&&!paused&&!mapOpen&&
         <div data-testid="ual-score" style={vehicle?{top:96}:undefined} className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
