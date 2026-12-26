@@ -2322,3 +2322,15 @@ html[data-display="standalone"] body > * {
 .gtd-first-person-reticle{width:36px;height:36px}
 .gtd-first-person-reticle::before{inset:2px;background-size:3px 9px,3px 9px,9px 3px,9px 3px;filter:drop-shadow(0 0 1px #000)}
 .gtd-first-person-reticle::after{width:4px;height:4px}
+
+.nh-auto-aim {
+  position:absolute;z-index:18;top:max(8px,env(safe-area-inset-top));
+  left:calc(max(12px,env(safe-area-inset-left)) + 128px);
+  display:grid;place-content:center;gap:3px;min-width:72px;height:44px;
+  background:rgb(5 12 20 / 72%);color:white;border:1px solid #ffffff40;border-radius:5px;
+  font:700 10px/1 system-ui;text-transform:uppercase;letter-spacing:.06em;touch-action:manipulation;
+}
+.nh-auto-aim strong{font-size:13px;color:#a2ffda}
+.nh-auto-aim[aria-pressed=false] strong{color:#c2c8ce}
+@media(max-width:740px){.nh-auto-aim{left:calc(max(12px,env(safe-area-inset-left)) + 92px)}}
+@media(max-width:510px){.nh-auto-aim{top:calc(max(8px,env(safe-area-inset-top)) + 60px);left:50%;transform:translateX(-50%)}}
