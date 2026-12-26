@@ -1,3 +1,4 @@
+import {manualLimit,brakeSpeed,topKmh} from "./driving-profile";
 /** NH-012: deterministic microscopic car traffic. Pure TypeScript, no GLB, Rapier or DOM.
  * The moving dots and future GLBs are ONLY views of these agent positions. */
 import {
@@ -24,7 +25,7 @@ export type NH012DriverTurn="left"|"right";
 export type NH012TurnResult="queued"|"unavailable"|"locked"|"missing";
 export type NH012ManualTurnResult="turning"|"too-early"|"unavailable"|"locked"|"missing"|"not-manual";
 export const NH012_MANUAL_ACCEL=2.6;
-export const NH012_MANUAL_MAX_SPEED=10.4;
+export const NH012_MANUAL_MAX_SPEED=Math.max(...Object.values(topKmh))/3.6;
 export const NH012_MANUAL_REVERSE_LIMIT=5.2;
 export const NH012_MANUAL_TURN_ZONE=8;
 const NH012_MANUAL_COAST=1.5;
@@ -94,6 +95,8 @@ export class NH012TrafficSimulator {
  }
  /** SDN-001 Stage 2: one rider can request braking for ONE original traffic
   * agent. No separate car transform, chassis physics or replacement renderer. */
+ private brakeHeld=0;
+ private reverseDelay=0;
  private driverBrakeId:string|null=null;
  /** Stage 3: a separate bounded throttle request. The traffic simulator still
   * owns the one actual route, pose, speed and intersection reservation.
@@ -386,6 +389,7 @@ export class NH012TrafficSimulator {
    this.freeParkedAgents.delete(agentId);
    this.impactMotion.delete(agentId);
    this.impactRecovery.delete(agentId);
+   this.brakeHeld=this.reverseDelay=0;
    this.manual={agentId,velocity:agent.speed,forward:0,reverse:0,history:[],
      steering:0,steeringRequest:0,free:!!this.freeDrivingAdmission};
    this.setDriverBrake(null,false);this.setDriverThrottle(null,0);
@@ -467,16 +471,25 @@ export class NH012TrafficSimulator {
    const m=this.manual,agent=this.agents.find(a=>a.id===m.agentId);
    if(!agent){this.manual=null;return;}
    // Driver direction and speed supersede ALL normal traffic stop permissions.
-   // Reverse first brakes forward at 3.5m/s²; then reverses at 2.6m/s².
-   if(m.reverse>0){
-     m.velocity=m.velocity>0?Math.max(0,m.velocity-BRAKE*dt*m.reverse)
-       :Math.max(-NH012_MANUAL_REVERSE_LIMIT,m.velocity-NH012_MANUAL_ACCEL*dt*m.reverse);
-   }else if(m.forward>0){
-     m.velocity=m.velocity<0?Math.min(0,m.velocity+BRAKE*dt*m.forward)
-       :Math.min(NH012_MANUAL_MAX_SPEED,m.velocity+NH012_MANUAL_ACCEL*dt*m.forward);
+   // Down is shared by braking and reverse. Allow a deliberate stop before backing up.
+   if(m.reverse>0&&m.velocity>0){
+     m.velocity=brakeSpeed(m.velocity,dt,this.brakeHeld,m.reverse);
+     this.brakeHeld+=dt;
+     this.reverseDelay=.35;
+   }else if(m.reverse>0){
+     this.reverseDelay=Math.max(0,this.reverseDelay-dt);
+     if(!this.reverseDelay)m.velocity=Math.max(-NH012_MANUAL_REVERSE_LIMIT,m.velocity-NH012_MANUAL_ACCEL*dt*m.reverse);
    }else{
-     const d=NH012_MANUAL_COAST*dt;
-     m.velocity=m.velocity>0?Math.max(0,m.velocity-d):Math.min(0,m.velocity+d);
+     this.brakeHeld=this.reverseDelay=0;
+     if(m.forward>0){
+       const limit=manualLimit(agent.modelId);
+       const acceleration=fleetVehicle(agent.modelId)?limit/6:NH012_MANUAL_ACCEL;
+       m.velocity=m.velocity<0?-brakeSpeed(-m.velocity,dt,0,m.forward)
+         :Math.min(limit,m.velocity+acceleration*dt*m.forward);
+     }else{
+       const d=NH012_MANUAL_COAST*dt;
+       m.velocity=m.velocity>0?Math.max(0,m.velocity-d):Math.min(0,m.velocity+d);
+     }
    }
    if(m.free&&this.freeDrivingAdmission){
      const steering=stage6SteerStep(
@@ -946,7 +959,7 @@ export class NH012TrafficSimulator {
      // chassis must not release the crossing to another conflicting vehicle.
      const braking=this.driverBrakeId===agent.id;
      const throttle=this.driverThrottleFor(agent.id);
-     let v=braking?Math.max(0,agent.speed-BRAKE*dt)
+     let v=braking?brakeSpeed(agent.speed,dt)
        :Math.min(4,agent.speed+ACCEL*dt*(throttle>0?throttle:1));
      if(this.dianePace001?.id===agent.id)v=Math.min(v,this.dianePace001.maxSpeed);
      let ds=Math.min(remaining,v*dt);
@@ -1012,7 +1025,7 @@ export class NH012TrafficSimulator {
      // its original BRAKE deceleration and stop-line limits retain priority.
      // Full throttle equals the existing AI acceleration limit; partial
      // throttle produces a genuinely lower driver-selected acceleration.
-     const v=braking?Math.min(aiV,Math.max(0,agent.speed-BRAKE*dt))
+     const v=braking?Math.min(aiV,brakeSpeed(agent.speed,dt))
        :throttle>0&&allowed>=agent.speed
          ?Math.min(allowed,agent.speed+ACCEL*dt*throttle)
          :aiV;

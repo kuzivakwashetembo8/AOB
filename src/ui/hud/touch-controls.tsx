@@ -1,6 +1,6 @@
-import {PistolIcon009} from "./pistol-icon-009";
+import {PistolIcon009} from "./game-glyphs";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { Hand, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Footprints, Car, Zap, HandFist } from "lucide-react";
+import { Hand, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Footprints, Car, Zap, HandFist } from "@/ui/hud/game-glyphs";
 import { Button } from "@/components/ui/button";
 import type { GameAction, GameCommand } from "@/game/core/types";
 import type { Settings } from "@/ui/menus/settings-state";
@@ -312,7 +312,7 @@ export function TouchControls({
               }
             }}
           >
-            <Icon size={19} />
+            <Icon size={30} />
           </Button>
         );})}
 

@@ -26,6 +26,7 @@ export type Reaction = {
   cooldown: number;
   alarm: number;
   reply: number;
+  walkingWave?:boolean;
   facing?: number | undefined;
 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -86,6 +87,18 @@ export function streetTarget(
   return best;
 }
 
+export function waveInMotion(a:Person,player:Point|null){
+  if(a.state==="wait"||a.state==="inside")return false;
+  if(!player)return true;
+  const dx=player.x-a.x,dz=player.z-a.z;
+  const forward=dx*Math.sin(a.heading)+dz*Math.cos(a.heading);
+  const across=dx*Math.cos(a.heading)-dz*Math.sin(a.heading);
+  return Math.hypot(dx,dz)>1.5&&!(forward>0&&forward<2.6&&Math.abs(across)<.65);
+}
+function wave(a:Person,r:Reaction,player:Point|null){
+  r.walkingWave=waveInMotion(a,player);
+  r.facing=r.walkingWave||!player?undefined:Math.atan2(player.x-a.x,player.z-a.z);
+}
 export class StreetReactions {
   private quiet = 0;
   private chat = 3;
@@ -98,6 +111,7 @@ export class StreetReactions {
     const r = state(a);
     r.facing = Math.atan2(player.x - a.x, player.z - a.z);
     r.pose = "Wave";
+    wave(a,r,player);
     r.remaining = 1.6;
     r.cooldown = 18;
     this.quiet = 2;
@@ -174,6 +188,7 @@ export class StreetReactions {
       if (r.alarm > 0 && (r.alarm -= dt) <= 0) this.sound(a, "alarm");
       if (r.reply > 0 && (r.reply -= dt) <= 0) this.sound(a, "reply");
       if (r.pose) {
+        if(r.pose==="Wave")wave(a,r,player);
         r.remaining -= dt;
         if (r.pose === "Knockdown" && r.remaining <= 4.2 && r.remaining + dt > 4.2)
           this.sound(a, "fall");
@@ -214,6 +229,7 @@ export class StreetReactions {
       const r = state(a);
       r.facing = Math.atan2(b.x - a.x, b.z - a.z);
       r.pose = cue === "hello" ? "Wave" : "Talk";
+      if(r.pose==="Wave")wave(a,r,b);
       r.remaining = cue === "ask" || cue === "reply" ? 3.4 : 1.6;
       r.cooldown = 18;
       if (cue === "reply") r.reply = 1.65;
@@ -225,7 +241,7 @@ export class StreetReactions {
         r = state(a);
       const forward =
         (player.x - a.x) * Math.sin(a.heading) + (player.z - a.z) * Math.cos(a.heading);
-      if (d < 1.55 && forward > d * 0.65 && r.cooldown < 12 && clear(a)) {
+      if (d <= 1.5 && forward > d * 0.65 && r.cooldown < 12 && clear(a)) {
         speak(a, player, "blocked");
         this.quiet = 3;
         return;

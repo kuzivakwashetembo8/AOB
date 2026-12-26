@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Info, Pause } from "lucide-react";
+import { Info, Pause } from "@/ui/hud/game-glyphs";
 import { Button } from "@/components/ui/button";
 import type { GameSnapshot, HudContext, InputMode } from "@/game/core/types";
 

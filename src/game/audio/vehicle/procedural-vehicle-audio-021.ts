@@ -193,8 +193,8 @@ export class ProceduralVehicleAudio021 {
   get district(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.ambience:undefined;}
   private street:StreetAudio|undefined;
   get pedestrians(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.street:undefined;}
-  greet(a:Parameters<StreetAudio["play"]>[0],y:number){
-    if(!this.paused&&!this.hidden&&!this.volume.muted)this.street?.play(a,y,"greet");
+  greet(a:Parameters<StreetAudio["play"]>[0],y:number,delay=0){
+    if(!this.paused&&!this.hidden&&!this.volume.muted)this.street?.play(a,y,"greet",delay);
   }
   pedestrianStep(a:Parameters<StreetAudio["step"]>[1],y:number,cue:CharacterCue){
     if(this.shoes)this.pedestrians?.step(this.shoes,a,y,cue);

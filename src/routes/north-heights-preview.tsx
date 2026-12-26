@@ -1,8 +1,9 @@
+import {dashboardSpeed} from "@/game/traffic/driving-profile";
 import {quota,type InvasionStatus} from "@/game/experiments/ual-invasion";
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
-import {MessageCircle,X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
+import {Eye,MessageCircle,X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "@/ui/hud/game-glyphs";
 import {Button} from "@/components/ui/button";
 import {FINCH_INTRO_005,finchMissionVisit005} from "@/game/experiments/north-heights-finch-intro-005";
 import {DIANE_DIALOGUE_REPORT_001,DIANE_DIALOGUE_FAILED_009,DIANE_START_HINT_001,readDianeProgress001,dianeObjective001,type DianeMissionView001}
@@ -339,7 +340,7 @@ function NorthHeightsPreview(){
              ...northHeightsProfile(window.location.search,Capacitor.isNativePlatform()),
              onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
              onRenderPause:()=>perfSession.current?.pause()},
-           near=>{if(!closed)setCanGreet(near);},state=>{if(!closed)setInvasion(state);});
+           near=>{if(!closed)setCanGreet(near);},state=>{if(!closed)setInvasion(state);},speed=>{if(!closed)setVehicleSpeed(speed);});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -445,8 +446,23 @@ function NorthHeightsPreview(){
       (settings.textSize==="Large"?" large-interface":"")}>
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
+      {ready&&vehicle&&!paused&&!mapOpen&&
+        <button type="button" aria-label="Toggle speedometer units"
+          className="absolute z-20 rounded bg-black/60 px-3 py-1 font-bold italic tabular-nums text-white"
+          style={{left:"clamp(98px,10vw,145px)",top:8}}
+          onClick={()=>save({...settings,speedUnit:settings.speedUnit==="KMH"?"MPH":"KMH"})}>
+          <span className="text-xl">{dashboardSpeed(vehicleSpeed,settings.speedUnit)}</span> {settings.speedUnit}
+        </button>}
+      {ready&&vehicle&&!paused&&!mapOpen&&radioState.preferences.enabled&&
+        (radioState.status==="playing"||radioState.status==="buffering")&&
+        <div aria-label="Vehicle music" className="nh-radio">
+          <div><strong>{radioState.track.title}</strong><small>{radioState.track.artist}</small></div>
+          <button aria-label="Previous track" onClick={()=>radio.current?.skip(-1)}>↤</button>
+          <button aria-label={radioState.musicPaused?"Resume music":"Pause music"} onClick={()=>radio.current?.togglePlayback()}>{radioState.musicPaused?"▶":"Ⅱ"}</button>
+          <button aria-label="Next track" onClick={()=>radio.current?.skip(1)}>↦</button>
+        </div>}
       {ready&&invasion&&!paused&&!mapOpen&&
-        <div data-testid="ual-score" className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
+        <div data-testid="ual-score" style={vehicle?{top:96}:undefined} className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
           {invasion.phase==="error"?"UAL unavailable · retry in Pause":invasion.phase==="loading"?"UAL  /  INBOUND":
             <>{invasion.phase==="clear"?"NORTH HEIGHTS CLEARED":"UAL"}　{invasion.kills} / {quota}
               {invasion.phase==="active"&&invasion.armor!==undefined&&
@@ -467,7 +483,7 @@ function NorthHeightsPreview(){
         context={vehicle?"driving":"walking"}
         mapSlot={<NorthHeightsMiniMap position={position} poi={missionAvailable?dianeMission.poi:null} buildings={mapBuildings}
           onExpand={()=>{controller.current?.playMapCue("open");setMapOpen(true);}}/>}
-        metadataSlot={<div className="flex flex-col gap-2">{vehicle&&!paused&&<div className="aob-game-glass-panel flex items-center gap-2 rounded px-3 py-2 text-xs text-white" aria-label="Vehicle music"><span>VEHICLE MUSIC · {radioState.status.toUpperCase()}</span><button type="button" onClick={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}>{radioState.preferences.enabled?"OFF":"ON"}</button></div>}{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
+        metadataSlot={<div className="flex flex-col gap-2">{sedanPassenger&&!paused&&<div data-testid="nh-opt2-sedan-passenger"
         className="flex max-w-[min(85vw,360px)] flex-wrap items-center gap-2 rounded bg-black/75 px-3 py-1 text-center text-xs text-white">
         <span>{sedanManual
           ?"STAGE 6 FREE DRIVE · ↑ FORWARD +30% · ↓ BRAKE / REVERSE · HOLD ← → TO STEER · BUILDINGS / TRAFFIC / TREES / LAMPS SOLID"
@@ -538,7 +554,7 @@ function NorthHeightsPreview(){
          title={machineView?"Return to Reese":"The Machine · Surveillance POV"}
          className="gtd-machine-camera-always flex items-center justify-center border border-white/20 bg-black/55"
          onClick={()=>setMachineView(controller.current?.toggleMachineCamera()??false)}>
-         <Camera size={18}/>
+         <Eye size={21}/>
        </Button>}
       {(fullRow||machineView)&&selector}
       {!touchVisible&&!desktopVisible&&contextActions&&

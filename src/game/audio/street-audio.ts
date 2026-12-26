@@ -1,13 +1,15 @@
+import {interactionTake,type Gender} from "./interaction-voice";
 import url from "./npc.mp3?inline";
 import { takes } from "./npc-takes";
 import type { Cue } from "../experiments/pedestrian-reactions";
 import type { CharacterCue } from "./character/character-audio-001";
 import type { ShoeSteps } from "./character/shoe-steps";
 
-type Person = { id: string; appearanceId: number; x: number; z: number };
+type Person = { gender?:Gender; id: string; appearanceId: number; x: number; z: number };
 type Voice = { source: AudioBufferSourceNode; pan: PannerNode; priority: number };
 const pick = () => (Math.random() < 0.5 ? 0 : 1);
 function take(a: Person, cue: Exclude<Cue, "quiet">) {
+  if(a.gender&&cue!=="fall")return interactionTake({gender:a.gender},cue);
   const start = (a.appearanceId % 5) * 8;
   switch (cue) {
     case "insult":
@@ -35,7 +37,7 @@ function take(a: Person, cue: Exclude<Cue, "quiet">) {
 
 export class StreetAudio {
   private bank?: AudioBuffer;
-  private pending: { person: Person; y: number; expires: number } | null = null;
+  private pending = new Map<string,{person:Person;y:number;expires:number;delay:number}>();
   private voices = new Map<string, Voice>();
   private feet: PannerNode[] = [];
   private next = 0;
@@ -48,9 +50,9 @@ export class StreetAudio {
       .decodeAudioData(data.buffer)
       .then((b) => {
         this.bank = b;
-        const cue = this.pending;
-        this.pending = null;
-        if (cue && performance.now() < cue.expires) this.play(cue.person, cue.y, "greet");
+        for(const cue of this.pending.values())
+          if(performance.now()<cue.expires)this.play(cue.person,cue.y,"greet",cue.delay);
+        this.pending.clear();
       })
       .catch((e) => console.warn("NPC audio unavailable", e));
   }
@@ -69,6 +71,7 @@ export class StreetAudio {
   follow(people: Person[], ground: (x: number, z: number) => number) {
     for (const [id, v] of this.voices) {
       const a = people.find((p) => p.id === id);
+      if(id==="controlled-speaker")continue;
       if (!a) this.stop(id);
       else this.position(v.pan, a, ground(a.x, a.z) + (v.priority === 2 ? 0.15 : 1.45));
     }
@@ -79,10 +82,10 @@ export class StreetAudio {
     this.position(pan, a, y);
     shoes.play(this.ctx, pan, cue, 0.075);
   }
-  play(a: Person, y: number, cue: Cue) {
+  play(a: Person, y: number, cue: Cue,delay=0) {
     if (!this.bank) {
-      if (cue === "greet") this.pending = { person: a, y, expires: performance.now() + 1200 };
-      else if (this.pending?.person.id === a.id) this.pending = null;
+      if (cue === "greet") this.pending.set(a.id,{person:a,y,delay,expires:performance.now()+1200});
+      else this.pending.delete(a.id);
       return;
     }
     this.stop(a.id);
@@ -100,7 +103,9 @@ export class StreetAudio {
       if (!free) return;
       this.stop(free[0]);
     }
-    const [offset, duration] = takes[take(a, cue)]!;
+    const index=take(a,cue);
+    if(index===null)return;
+    const [offset,duration]=takes[index]!;
     const source = this.ctx.createBufferSource(),
       gain = this.ctx.createGain(),
       pan = this.panner();
@@ -117,7 +122,7 @@ export class StreetAudio {
       gain.disconnect();
       pan.disconnect();
     };
-    source.start(0, offset, duration);
+    source.start(this.ctx.currentTime+delay, offset, duration);
   }
   private stop(id: string) {
     const voice = this.voices.get(id);
@@ -127,7 +132,7 @@ export class StreetAudio {
     }
   }
   clear() {
-    this.pending = null;
+    this.pending.clear();
     for (const id of this.voices.keys()) this.stop(id);
     for (const p of this.feet) p.disconnect();
     this.feet = [];

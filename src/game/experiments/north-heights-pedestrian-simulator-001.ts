@@ -463,7 +463,7 @@ export class NorthHeightsPedestrianSimulator001{
        if(a.insideSeconds<=0)this.beginJourney(a);
        continue;
      }
-     if(a.reaction?.pose)continue;
+     if(a.reaction?.pose&&!(a.reaction.pose==="Wave"&&a.reaction.walkingWave))continue;
      let remaining=(a.reaction?.panic?4.4:a.speed)*delta*(this.hornAlertUntil.get(a.id)!>this.tick?1.35:1),iterations=0;
      while(remaining>EPS&&iterations++<8){
        if(a.segment>=a.route.length-1){

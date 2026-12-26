@@ -1,6 +1,6 @@
 import { buildingRanges } from "@/game/renderer/building-range";
 import { useEffect, useState } from "react";
-import { Check, RotateCcw, Monitor, Volume2, Gamepad2, Eye, PanelsTopLeft, Smartphone, Activity, RefreshCw } from "lucide-react";
+import { Check, RotateCcw, Monitor, Volume2, Gamepad2, Eye, PanelsTopLeft, Smartphone, Activity, RefreshCw } from "@/ui/hud/game-glyphs";
 import { Button } from "@/components/ui/button";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -246,6 +246,7 @@ export function SettingsEditor({
             {category === "Interface" && (
               <>
                 {toggle("hud", "Show HUD")}
+                {select("speedUnit","Speedometer",["KMH","MPH"])}
                 {toggle("objective", "Show objectives")}
                 {select("textSize", "Text size", ["Standard", "Large"])}
               </>
@@ -255,6 +256,7 @@ export function SettingsEditor({
                 {select("drivingTouchLayout", "Driving controls", ["drag", "arrows"])}
                 <p className="overlay-note">Drag (existing) or four arrows while driving. Arrows: tap for a small turn; hold for progressively stronger steering. Walking controls are unchanged.</p>
                 {range("touchSensitivity", "Touch camera sensitivity", 100, 10)}
+                {range("armedSensitivity","Armed touch aim",250,100,"%",5)}
                 {toggle("invertY", "Invert vertical camera swipe")}
                 {range("opacity", "Control opacity", 100, 20)}
                 {range("scale", "Control scale", 120, 80)}

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
-import {X,Plus,Minus,MapPinned} from "lucide-react";
+import {X,Plus,Minus,MapPinned} from "@/ui/hud/game-glyphs";
 import {
  NORTH_HEIGHTS_MAP_ROADS_010,
  NORTH_HEIGHTS_MAP_PARKING_010,NORTH_HEIGHTS_MAP_FINCH_HQ_001,northHeightsMapPoint010,
