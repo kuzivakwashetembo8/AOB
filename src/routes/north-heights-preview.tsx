@@ -471,6 +471,15 @@ function NorthHeightsPreview(){
               </div>}
             </>}
         </div>}
+      {ready&&aimGuideAvailable&&settings.hud&&
+        <button type="button" className="nh-auto-aim" aria-label="Auto-aim"
+          aria-pressed={settings.autoAim} data-testid="nh-auto-aim"
+          onClick={()=>{
+            const next={...settings,autoAim:!settings.autoAim};
+            save(next);controller.current?.applySettings(next);
+          }}>
+          <span>Auto-aim</span><strong>{settings.autoAim?"ON":"OFF"}</strong>
+        </button>}
       {ready&&aimGuideAvailable&&
        <button type="button" className="gtd-first-person-reticle"
         data-testid="lms-first-person-reticle"
