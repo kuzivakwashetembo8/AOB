@@ -1,4 +1,4 @@
-import type {Reaction} from "./pedestrian-reactions";
+import {grounded, type Reaction} from "./pedestrian-reactions";
 /** PED-001 Stage 3: deterministic building-to-building journey lifecycle.
  * Logical simulation only: no Babylon, GLB, Rapier, or vehicle coupling.
  * Walking-distance distribution is intentionally NOT decided here. */
@@ -272,18 +272,19 @@ export class NorthHeightsPedestrianSimulator001{
    const distance=(a:PedAgent001)=>Math.hypot(a.x-player.x,a.z-player.z);
    for(const a of [...this.agents]){
      if(a.state==="inside"){this.removeLocalAgent(a);continue;}
+     if(grounded(a)){this.retiring.delete(a.id);continue;}
      if(zone!==oldZone){
        if(this.repairLocalRoute(a,zone))this.retiring.delete(a.id);
        else if(!this.retiring.has(a.id))this.retiring.set(a.id,this.tick+30+Math.round(this.blockRandom()*50));
      }
      if(this.retiring.has(a.id)&&this.tick>=this.retiring.get(a.id)!)this.removeLocalAgent(a);
    }
-   const active=this.agents.filter(a=>!this.retiring.has(a.id)).sort((a,b)=>distance(b)-distance(a));
+   const active=this.agents.filter(a=>!grounded(a)&&!this.retiring.has(a.id)).sort((a,b)=>distance(b)-distance(a));
    for(const a of active.slice(0,Math.max(0,active.length-PED_BLOCK_ACTIVE)))
      this.retiring.set(a.id,this.tick+30+Math.round(this.blockRandom()*30));
    const old=this.agents.filter(a=>this.retiring.has(a.id)).sort((a,b)=>distance(b)-distance(a));
    for(const a of old.slice(0,Math.max(0,old.length-PED_BLOCK_TRANSITION)))this.removeLocalAgent(a);
-   const activeCount=this.agents.length-this.retiring.size;
+   const activeCount=active.length;
    if(activeCount>=PED_BLOCK_ACTIVE||this.population>=PED_BLOCK_TOTAL||this.tick<this.nextSpawnTick)return;
    if(this.pendingAppearance===null)this.pendingAppearance=this.chooseAppearance();
    const appearance=this.pendingAppearance;

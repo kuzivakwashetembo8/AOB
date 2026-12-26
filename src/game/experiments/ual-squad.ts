@@ -9,6 +9,7 @@ import {
   TransformNode,
   Vector3,
 } from "@babylonjs/core";
+import { FallenSoldiers } from "./fallen-soldiers";
 import { Invasion, type District, type Point, type Gun, type Unit } from "./ual-invasion";
 
 function rig(
@@ -36,10 +37,12 @@ function rig(
     return result;
   };
   const find = (pattern: RegExp) => model.animationGroups.find((g) => pattern.test(g.name));
-  const death = bind("Death01"),
+  const back = bind("Death01"), front = bind("death_forward"),
     aim = find(/^(rifle_aim|Pistol_Aim_Neutral)$/)!;
 
   const scout = slot === 4;
+  // A 1.40 m crouch becomes 1.85 m. The flying pose already stands tall.
+  body.scaling.setAll(scout ? 1 : 1.32);
   const pistol = aim.name === "Pistol_Aim_Neutral";
   const lower = /^(root$|pelvis$|thigh_|calf_|foot_|ball_)/;
   function crouch(name: string) {
@@ -89,10 +92,10 @@ function rig(
   return {
     body,
     shoot(u: Unit, p: Point) {
-      const from = new Vector3(u.x, u.y - 0.1, u.z),
+      const from = new Vector3(u.x, u.y + 0.14, u.z),
         to = new Vector3(p.x, p.y + 0.12, p.z);
       const dir = to.subtract(from).normalize();
-      from.addInPlace(dir.scale(u.gun === "p19" ? 0.38 : 0.8));
+      from.addInPlace(dir.scale(body.scaling.x * (u.gun === "p19" ? 0.38 : 0.8)));
       from.x += dir.z * 0.09;
       from.z -= dir.x * 0.09;
       bolt.position.copyFrom(Vector3.Center(from, to));
@@ -103,22 +106,23 @@ function rig(
     update(u: Unit, p: Point, dt: number) {
       shot -= dt;
       bolt.setEnabled(shot > 0 && u.hp > 0);
-      body.setEnabled(u.hp > 0 || u.fall > 0);
+      body.setEnabled(u.hp > 0 || !!u.landing);
       if (!body.isEnabled()) return;
       const target = u.aim ?? p;
       const x = target.x - u.x,
         z = target.z - u.z;
       if (u.hp) body.rotation.y = Math.atan2(x, z);
+      const death = u.landing === "front" ? front : back;
       const next = !u.hp ? death : u.stride ? walk : hold;
       const weight =
         Math.hypot(u.x - body.position.x, u.z - body.position.z) > 5 ||
         !current ||
-        (current === death && next !== death)
+        ((current === back || current === front) && u.hp)
           ? 1
           : Math.min(1, dt * 19);
       body.position.x += (u.x - body.position.x) * weight;
       body.position.z += (u.z - body.position.z) * weight;
-      body.position.y += (u.y - (u.hp ? 1.04 : 0.91) - body.position.y) * weight;
+      body.position.y += (u.y - (u.hp ? 1.04 : 0.875) - body.position.y) * weight;
       if (next !== current) {
         current?.stop();
         current = next;
@@ -128,6 +132,10 @@ function rig(
           else if (!aim.isPlaying) aim.start(true);
         }
         next.start(next !== death);
+        if (next === death) next.pause();
+      }
+      if (next === death) {
+        death.goToFrame(death.from + (death.to - death.from) * Math.min(1, (2-u.fall)/1.9));
       }
       if (legs) {
         const on = u.hp > 0 && (u.air > 0 || u.stride > 0);
@@ -154,12 +162,14 @@ export async function loadSquad(
   sound: (gun: Gun | "hit", distance: number) => void,
   cancelled: () => boolean,
 ) {
+  const fallen = new FallenSoldiers();
   const pool = new Map<Gun, AssetContainer>();
   const rigs: ReturnType<typeof rig>[] = [];
   const tracer = new StandardMaterial("ual-pulse", scene);
   tracer.disableLighting = true;
   tracer.emissiveColor = new Color3(1, 0.39, 0.12);
   const dispose = () => {
+    fallen.dispose();
     rigs.forEach((r) => r.dispose());
     pool.forEach((a) => a.dispose());
     tracer.dispose();
@@ -189,6 +199,8 @@ export async function loadSquad(
     const game = new Invasion(world, player(), regular, (u, p) => {
       rigs[u.slot]!.shoot(u, p);
       sound(u.gun, Math.hypot(p.x - u.x, p.z - u.z));
+    }, u => {
+      fallen.add(rigs[u.slot]!.body, u.landing!, world.ground(u.x, u.z));
     });
     for (const u of game.units)
       rigs.push(
@@ -208,11 +220,12 @@ export async function loadSquad(
           .filter((u) => u.hp)
           .map((u) => {
             const { x, y, z } = rigs[u.slot]!.body.position;
-            return { id: u.id, x, y: y + (u.air ? 0.91 : 0.66), z, crouched: !u.air };
+            return { id: u.id, x, y: y + 0.93, z, soldier: true };
           });
       },
       update(dt: number) {
         const p = player();
+        fallen.update(dt);
         game.update(dt, p);
         for (const u of game.units) rigs[u.slot]!.update(u, p, dt);
       },

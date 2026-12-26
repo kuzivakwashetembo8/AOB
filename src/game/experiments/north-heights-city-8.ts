@@ -1,3 +1,4 @@
+import {AimAssist,intendedOpponent} from "./aim-assist";
 import {loadSquad} from "./ual-squad";
 import {quota,type InvasionStatus} from "./ual-invasion";
 import {weatherBlend} from "../audio/weather-audio";
@@ -242,7 +243,9 @@ export async function createNorthHeightsCity8(
   let yaw = 0, pitch = 0, closed = false;
   let firstPersonCameraActive=false;
   let reeseAiming=false,shooting=false;
-  const sighted=()=>reeseAiming||shooting;
+  const assist=new AimAssist();
+  const armedOnFoot=()=>activeReese&&actor?.handItem==="gun"&&!ridingSedanId&&mode==="walk"&&!machineView;
+  const sighted=()=>armedOnFoot()||reeseAiming||shooting;
   let savedFirstPersonOrbit={yaw:Math.PI,pitch:0};
   let buildingGeometry:NorthHeightsGenerated|null=null;
   let treeHandle: {dispose:()=>void;update:(camera:Vector3,dt:number)=>void} | null = null;
@@ -420,6 +423,7 @@ export async function createNorthHeightsCity8(
       pendingLookAt=event.timeStamp>=0&&event.timeStamp<=now?event.timeStamp:now;
     }
     event.preventDefault();
+    if(dx||dy)assist.reset();
     yaw += dx*gain;
     pitch=clampNorthHeightsPitch(pitch + northHeightsPointerPitchDelta(dy,gain,settings.invertY));
   };
@@ -505,7 +509,7 @@ export async function createNorthHeightsCity8(
       camera.setTarget(eye.add(direction));
       return;
     }
-    const shoulder=sighted()&&activeReese&&actor?.handItem==="gun"&&!ridingSedanId&&mode==="walk"&&!machineView;
+    const shoulder=armedOnFoot();
     const computed=resolveNorthHeightsThirdPersonCamera(
       player,yaw,pitch,normalizeThirdPersonCameraDistance(settings.thirdPersonCameraDistanceMeters),
       northHeightsGround,
@@ -612,9 +616,9 @@ export async function createNorthHeightsCity8(
   };
   let squad:Awaited<ReturnType<typeof loadSquad>>;
   let speedTick=0;
-  let generation=0,invading=false,showArmor=0;
+  let generation=0,invading=false,showDown=0;
   const endInvasion=()=>{
-    generation++;showArmor=0;
+    generation++;showDown=0;
     squad?.dispose();squad=undefined;
     if(invading&&!closed){
       onInvasion?.(null);
@@ -903,7 +907,7 @@ export async function createNorthHeightsCity8(
       setCameraAt(p);
     }else if(mode==="walk"&&walk&&actor&&humanoid){
       // Free orbit: use the same camera-relative directions for keys, stick and touch.
-      const cameraFacing=firstPersonCameraActive||wantsFirstPerson()||reeseAiming||shooting;
+      const cameraFacing=firstPersonCameraActive||wantsFirstPerson()||reeseAiming||shooting||armedOnFoot();
       const forward=heading.scale(z).add(side.scale(x));
       if(cameraFacing)headingYaw=yaw;
       else if(Math.hypot(x,z)>.02)headingYaw=Math.atan2(forward.x,forward.z);
@@ -959,7 +963,7 @@ export async function createNorthHeightsCity8(
     if(invading&&walk){
       humanoid?.root.setEnabled(false);
       squad?.update(dt);
-      if(squad&&showArmor>0&&(showArmor-=dt)<=0&&squad.game.kills<quota)
+      if(squad&&showDown>0&&(showDown-=dt)<=0&&squad.game.kills<quota)
         onInvasion?.({phase:"active",kills:squad.game.kills});
     }
     if(!machineView&&!ridingSedanId)
@@ -1333,6 +1337,7 @@ export async function createNorthHeightsCity8(
           actor?.setCombatHeld(false);return;
         }
         if(actor?.handItem==="gun"&&walk){
+          if(!shooting)assist.reset();
           shooting=true;
           actor.setAiming(true);
           setCameraAt(walk.physics.playerPosition());
@@ -1436,8 +1441,8 @@ export async function createNorthHeightsCity8(
         const at={x:x+dx,y:northHeightsGround(x+dx,z+dz)+1.05,z:z+dz};
         if(physics.isPlayerPositionClear(at)){walk.reset(at.x,at.z);break;}
       }
-      setCameraAt(physics.playerPosition());
       actor.setWeapon("m4a1");
+      setCameraAt(physics.playerPosition());
       const token=generation;
       invading=true;
       onInvasion?.({phase:"loading",kills:0});
@@ -1466,7 +1471,11 @@ export async function createNorthHeightsCity8(
         });
       return true;
     },
-    setReeseWeapon(id){shooting=false;vehicleAudio.unlockFromGesture();actor?.setWeapon(id);},
+    setReeseWeapon(id){
+      shooting=false;assist.reset();vehicleAudio.unlockFromGesture();actor?.setWeapon(id);
+      if(id==="hand")reeseAiming=false;
+      if(walk&&!ridingSedanId&&!machineView&&mode==="walk")setCameraAt(walk.physics.playerPosition());
+    },
     setReeseAiming(active){
       const wasAiming=reeseAiming;
       reeseAiming=settings.enableCharacter&&Boolean(active)&&Boolean(actor?.handItem==="gun")&&
@@ -1771,20 +1780,40 @@ export async function createNorthHeightsCity8(
         new Vector3(Math.sin(headingYaw),0,Math.cos(headingYaw));
       const crowd=streetPeople();
       const targets=crowd.filter(a=>!fallen(a)).map(a=>({id:a.id,x:a.x,y:northHeightsGround(a.x,a.z)+.92,z:a.z}));
-      if(squad)targets.push(...squad.targets());
-      if(sighted()&&!firstPersonCameraActive){
-        const aim=walk.physics.soundContact(camera.position,direction,targets);
-        const focus=aim?new Vector3(aim.point.x,aim.point.y,aim.point.z):camera.position.add(direction.scale(100));
-        direction=focus.subtract(muzzle).normalize();
+      const opponents=squad?.targets()??[];
+      targets.push(...opponents);
+      if(sighted()&&(opponents.length||!firstPersonCameraActive)){
+        const physics=walk.physics;
+        const aim=physics.soundContact(camera.position,direction,targets);
+        const assisted=assist.acquire(settings.autoAim&&shooting&&armedOnFoot(),dragPointer!==null,!!aim?.personId,
+          ()=>intendedOpponent(camera.position,direction,opponents,target=>{
+            const clearFrom=(from:Vector3)=>physics.soundContact(from,
+              new Vector3(target.x,target.y,target.z).subtract(from).normalize(),targets)?.personId===target.id;
+            return clearFrom(camera.position)&&(firstPersonCameraActive||clearFrom(muzzle));
+          }));
+        if(assisted){
+          const focus=new Vector3(assisted.x,assisted.y,assisted.z);
+          // Re-evaluate once after moving the shoulder boom to correct parallax.
+          for(let i=0;i<(firstPersonCameraActive?1:2);i++){
+            const delta=focus.subtract(camera.position);
+            yaw=Math.atan2(delta.x,delta.z);
+            pitch=clampNorthHeightsPitch(Math.atan2(delta.y,Math.hypot(delta.x,delta.z)));
+            setCameraAt(player);
+          }
+          direction=focus.subtract(firstPersonCameraActive?camera.position:muzzle).normalize();
+        }else if(!firstPersonCameraActive){
+          const focus=aim?new Vector3(aim.point.x,aim.point.y,aim.point.z):camera.position.add(direction.scale(100));
+          direction=focus.subtract(muzzle).normalize();
+        }
       }
       const hit=walk.physics.soundContact(firstPersonCameraActive?camera.position:muzzle,direction,targets);
       if(hit?.personId&&squad){
         const unit=squad.game.hit(hit.personId,weapon);
         if(unit){
           vehicleAudio.hostile("hit",hit.distance);
-          showArmor=1.5;
+          showDown=1.5;
           const kills=squad.game.kills;
-          onInvasion?.({phase:kills===quota?"clear":"active",kills,gun:unit.gun,armor:unit.hp});
+          onInvasion?.({phase:kills===quota?"clear":"active",kills,gun:unit.gun});
         }
       }
       if(pedestrians?.blockLocal)reactions.danger(pedestrians,crowd,muzzle,hit?.personId);

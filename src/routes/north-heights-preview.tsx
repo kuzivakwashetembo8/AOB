@@ -465,13 +465,21 @@ function NorthHeightsPreview(){
         <div data-testid="ual-score" style={vehicle?{top:96}:undefined} className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
           {invasion.phase==="error"?"UAL unavailable · retry in Pause":invasion.phase==="loading"?"UAL  /  INBOUND":
             <>{invasion.phase==="clear"?"NORTH HEIGHTS CLEARED":"UAL"}　{invasion.kills} / {quota}
-              {invasion.phase==="active"&&invasion.armor!==undefined&&
+              {invasion.phase==="active"&&invasion.gun&&
               <div className="mt-1 text-[10px] text-amber-300">
-                {invasion.gun?.toUpperCase()} · {invasion.armor?Math.ceil(invasion.armor*100/30)+"%":"DOWN"}
-                <div className="mt-1 h-0.5 bg-white/20"><div className="h-full bg-amber-300" style={{width:invasion.armor*100/30+"%"}}/></div>
+                {invasion.gun?.toUpperCase()} · DOWN
               </div>}
             </>}
         </div>}
+      {ready&&aimGuideAvailable&&settings.hud&&
+        <button type="button" className="nh-auto-aim" aria-label="Auto-aim"
+          aria-pressed={settings.autoAim} data-testid="nh-auto-aim"
+          onClick={()=>{
+            const next={...settings,autoAim:!settings.autoAim};
+            save(next);controller.current?.applySettings(next);
+          }}>
+          <span>Auto-aim</span><strong>{settings.autoAim?"ON":"OFF"}</strong>
+        </button>}
       {ready&&aimGuideAvailable&&
        <button type="button" className="gtd-first-person-reticle"
         data-testid="lms-first-person-reticle"

@@ -9,24 +9,24 @@ function glyph(path: string, angle = 0) {
         <defs>
           <linearGradient id={id} x2="0" y2="1">
             <stop stopColor="#fff" />
-            <stop offset=".45" stopColor="#ffedb7" />
-            <stop offset=".5" stopColor="#ffb543" />
-            <stop offset="1" stopColor="#ffdf82" />
+            <stop offset=".45" stopColor="#fafafa" />
+            <stop offset=".5" stopColor="#c9cdd2" />
+            <stop offset="1" stopColor="#ffffff" />
           </linearGradient>
         </defs>
         <g fillRule="evenodd" strokeLinejoin="round">
           <path
             d={path}
             transform={`translate(0 2) rotate(${angle} 14 13)`}
-            fill="#a65214"
-            stroke="#160e0b"
+            fill="#636972"
+            stroke="#101215"
             strokeWidth="2"
           />
           <path
             d={path}
             transform={`rotate(${angle} 14 13)`}
             fill={`url(#${id})`}
-            stroke="#fff2c9"
+            stroke="#ffffff"
             strokeWidth=".65"
           />
         </g>
