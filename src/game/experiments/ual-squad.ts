@@ -25,12 +25,12 @@ function rig(
   const nodes = new Map(body.getChildTransformNodes().map((n) => [n.name, n]));
   const mount = nodes.get("WeaponMount");
   for (const mesh of body.getChildMeshes()) mesh.isPickable = false;
-  const bind = (name: string, legs = false) => {
+  const bind = (name: string) => {
     const source = clips.find((g) => g.name === name)!;
     const result = new AnimationGroup("ual-" + name, scene);
     for (const t of source.targetedAnimations) {
       const node = nodes.get(t.target.name);
-      if (node && (!legs || /^(thigh|calf|foot|ball)_/.test(node.name)))
+      if (node)
         result.addTargetedAnimation(t.animation, node);
     }
     model.animationGroups.push(result);
@@ -40,29 +40,23 @@ function rig(
   const back = bind("Death01"), front = bind("death_forward"),
     aim = find(/^(rifle_aim|Pistol_Aim_Neutral)$/)!;
 
-  const scout = slot === 4;
-  // A 1.40 m crouch becomes 1.85 m. The flying pose already stands tall.
-  body.scaling.setAll(scout ? 1 : 1.32);
-  const pistol = aim.name === "Pistol_Aim_Neutral";
+  // Standing rifle stance with a staggered base. Preserve the aimed upper
+  // body and grip while the legs advance, including on the pistol rig.
+  body.scaling.setAll(1.05);
   const lower = /^(root$|pelvis$|thigh_|calf_|foot_|ball_)/;
-  function crouch(name: string) {
-    const group = find(new RegExp("^" + name + "$"));
-    if (group) return group;
-    // P-19 ships without crouch clips. Reuse the same skeleton's lower body.
+  function lowerBody(name: string) {
     const result = new AnimationGroup("ual-" + name, scene);
-    for (const t of clips.find((g) => g.name === name)!.targetedAnimations) {
+    for (const t of clips.find(g => g.name === name)!.targetedAnimations) {
       const node = nodes.get(t.target.name);
       if (node && lower.test(node.name)) result.addTargetedAnimation(t.animation, node);
     }
     model.animationGroups.push(result);
     return result;
   }
-  const hold = scout ? aim : crouch("rifle_crouch_aim");
-  const walk = scout ? aim : crouch("rifle_crouch_walk");
-  const legs = scout ? bind("flyIdle", true) : null;
-  if (pistol && mount) {
-    // Pistol clips key the mount in scene space. Preserve its authored grip as
-    // the borrowed crouch moves the pelvis and right hand below standing height.
+  const hold = lowerBody("rifle_aim");
+  const walk = lowerBody("rifle_walk");
+  if (mount && aim.targetedAnimations.some(t => t.target === mount)) {
+    // Preserve the authored grip when the pelvis moves.
     const hand = nodes.get("hand_r")!;
     aim.start(false);
     aim.goToFrame(aim.from);
@@ -73,11 +67,8 @@ function rig(
     for (const t of [...aim.targetedAnimations])
       if (t.target === mount) aim.removeTargetedAnimation(t.animation);
   }
-  if (scout || pistol) {
-    for (const t of [...aim.targetedAnimations]) {
-      if (scout ? /^(thigh|calf|foot|ball)_/.test(t.target.name) : lower.test(t.target.name))
-        aim.removeTargetedAnimation(t.animation);
-    }
+  for (const t of [...aim.targetedAnimations]) {
+    if (lower.test(t.target.name)) aim.removeTargetedAnimation(t.animation);
   }
   const bolt = MeshBuilder.CreateBox(
     "ual-tracer",
@@ -92,7 +83,7 @@ function rig(
   return {
     body,
     shoot(u: Unit, p: Point) {
-      const from = new Vector3(u.x, u.y + 0.14, u.z),
+      const from = new Vector3(u.x, u.y + 0.46, u.z),
         to = new Vector3(p.x, p.y + 0.12, p.z);
       const dir = to.subtract(from).normalize();
       from.addInPlace(dir.scale(body.scaling.x * (u.gun === "p19" ? 0.38 : 0.8)));
@@ -107,7 +98,11 @@ function rig(
       shot -= dt;
       bolt.setEnabled(shot > 0 && u.hp > 0);
       body.setEnabled(u.hp > 0 || !!u.landing);
-      if (!body.isEnabled()) return;
+      if (!body.isEnabled()) {
+        current?.stop();
+        current = undefined;
+        return;
+      }
       const target = u.aim ?? p;
       const x = target.x - u.x,
         z = target.z - u.z;
@@ -126,24 +121,14 @@ function rig(
       if (next !== current) {
         current?.stop();
         current = next;
-        mount?.setEnabled(!scout && next !== death);
-        if (pistol) {
-          if (next === death) aim.stop();
-          else if (!aim.isPlaying) aim.start(true);
-        }
+        mount?.setEnabled(next !== death);
+        if (next === death) aim.stop();
+        else if (!aim.isPlaying) aim.start(true);
         next.start(next !== death);
         if (next === death) next.pause();
       }
       if (next === death) {
         death.goToFrame(death.from + (death.to - death.from) * Math.min(1, (2-u.fall)/1.9));
-      }
-      if (legs) {
-        const on = u.hp > 0 && (u.air > 0 || u.stride > 0);
-        if (on && !legs.isPlaying) legs.start(true);
-        if (!on && legs.isPlaying) {
-          legs.goToFrame(legs.from);
-          legs.stop();
-        }
       }
     },
     dispose() {
@@ -190,7 +175,7 @@ export async function loadSquad(
         return;
       }
       for (const group of [...asset.animationGroups]) {
-        if (!/^(rifle_(aim|crouch_aim|crouch_walk)|Pistol_Aim_Neutral)$/.test(group.name)) {
+        if (!/^(rifle_aim|Pistol_Aim_Neutral)$/.test(group.name)) {
           asset.animationGroups.splice(asset.animationGroups.indexOf(group), 1);
           group.dispose();
         }
@@ -207,11 +192,13 @@ export async function loadSquad(
         rig(
           scene,
           pool.get(u.gun)!,
-          [...pool.get("vesper")!.animationGroups, ...clips],
+          clips,
           u.slot,
           tracer,
         ),
       );
+    await fallen.prepare(rigs[0]!.body);
+    if (cancelled()) { dispose(); return; }
     return {
       game,
       dispose,
@@ -225,7 +212,7 @@ export async function loadSquad(
       },
       update(dt: number) {
         const p = player();
-        fallen.update(dt);
+        fallen.update(dt, p);
         game.update(dt, p);
         for (const u of game.units) rigs[u.slot]!.update(u, p, dt);
       },

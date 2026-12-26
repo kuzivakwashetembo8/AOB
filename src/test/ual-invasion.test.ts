@@ -19,7 +19,7 @@ function advance(game: Invasion, seconds: number, p: Point = start) {
 }
 
 describe("UAL invasion", () => {
-  it("covers all four exits, then abandons posts and keeps a single unarmed scout", () => {
+  it("covers all four exits, then abandons posts and pursues on foot", () => {
     const g = create();
     expect(g.units.map((u) => u.gun).filter((x) => x === "vesper")).toHaveLength(4);
     const directions = g.units
@@ -38,11 +38,10 @@ describe("UAL invasion", () => {
     const first = g.units[4]!;
     g.hit(first.id, "p19");
     advance(g, 0.25);
-    expect(first.y).toBeLessThan(4);
+    expect(first.y).toBeCloseTo(0.91);
     expect(g.units[5]!.role).toBe("chase");
-    expect(g.units.filter((u) => u.air && u.hp)).toHaveLength(0);
     advance(g, 2);
-    expect(g.units.filter((u) => u.air)).toHaveLength(1);
+    expect(g.units.every(u => u.y === 1.04)).toBe(true);
   });
   it("hands off both final poses exactly once before reusing combat slots", () => {
     const poses: string[] = [];
@@ -81,7 +80,7 @@ describe("UAL invasion", () => {
     expect(fire).not.toHaveBeenCalled();
     advance(create(fire), 5, p);
     expect(fire).toHaveBeenCalled();
-    expect(fire.mock.calls.every(([unit]) => unit.air === 0)).toBe(true);
+    expect(new Set(fire.mock.calls.map(([unit]) => unit.slot)).size).toBe(6);
     expect(p).toEqual(start);
   });
 });
