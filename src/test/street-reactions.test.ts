@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { StreetReactions, grounded, type Cue } from "@/game/experiments/pedestrian-reactions";
+import {
+  StreetReactions,
+  streetTarget,
+  grounded,
+  type Cue,
+} from "@/game/experiments/pedestrian-reactions";
 import {
   NorthHeightsPedestrianSimulator001,
   type PedAgent001,
@@ -75,4 +80,77 @@ it("checks displayed targets beyond the physics bubble, including occlusion and 
   } finally {
     world.destroy();
   }
+});
+
+it("greets the nearest clear pedestrian even during the spontaneous cooldown", () => {
+  const { a, b, reaction, sounds } = street(),
+    player = { x: 0, z: 2 };
+  expect(streetTarget([a, b], player, () => true)).toBe(b);
+  expect(streetTarget([a, b], player, (p) => p !== b)).toBe(a);
+  expect(streetTarget([a, b], player, () => false)).toBeUndefined();
+  expect(streetTarget([a, b], { x: 0, z: 5 }, () => true)).toBeUndefined();
+  reaction.greet(b, player);
+  expect(streetTarget([b], player, () => true)).toBeUndefined();
+  reaction.tick([b], player, 1.7);
+  reaction.greet(b, player);
+  expect(sounds).toEqual(["greet", "greet"]);
+  expect(b.reaction?.pose).toEqual("Wave");
+});
+it("limits punches to visible forward targets within reach", () => {
+  const { a, b } = street();
+  expect(streetTarget([b], a, () => true, 0)).toBe(b);
+  expect(streetTarget([b], a, () => true, Math.PI)).toBeUndefined();
+  expect(streetTarget([b], a, () => false, 0)).toBeUndefined();
+  b.z = 2;
+  expect(streetTarget([b], a, () => true, 0)).toBeUndefined();
+});
+it.each(["counter", "insult", "question", "flee"])("responds to a punch with %s", (answer) => {
+  const { sim, a, b, sounds } = street();
+  const index = ["counter", "insult", "question", "flee"].indexOf(answer);
+  const reactions = new StreetReactions(
+    (_, cue) => sounds.push(cue),
+    () => index * 0.25,
+  );
+  reactions.punch(sim, b, a);
+  expect(b.reaction?.pose).toBe("Hit reaction");
+  let strikes = 0;
+  for (let i = 0; i < 18; i++)
+    reactions.tick(
+      [b],
+      a,
+      0.05,
+      () => true,
+      () => strikes++,
+    );
+  expect(strikes).toBe(index === 0 ? 1 : 0);
+  if (index === 0) expect(b.reaction?.pose).toBe("Punch");
+  else if (index === 3) expect(b.reaction?.panic).toBeGreaterThan(0);
+  else expect(sounds).toEqual(["pain", answer]);
+});
+it("lets Reese evade a counterpunch and interrupts retaliation on gunfire", () => {
+  const { reaction, sim, a, b } = street();
+  reaction.punch(sim, b, a);
+  reaction.tick([b], a, 0.5);
+  reaction.tick(
+    [b],
+    { x: 4, z: 0 },
+    0.3,
+    () => true,
+    () => {
+      throw Error("out of range");
+    },
+  );
+  reaction.punch(sim, b, a);
+  reaction.tick([b], a, 0.5);
+  reaction.danger(sim, [b], a, b.id);
+  reaction.tick(
+    [b],
+    a,
+    0.3,
+    () => true,
+    () => {
+      throw Error("already down");
+    },
+  );
+  expect(grounded(b)).toBe(true);
 });
