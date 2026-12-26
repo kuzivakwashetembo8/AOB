@@ -305,9 +305,10 @@ export class MeridianPhysics {
 
   /** Test a potential disembark capsule against the actual Rapier buildings,
    * parked vehicles and ground. The original player capsule is excluded. */
+  private readonly clearanceShape=new RAPIER.Capsule(0.55,0.35);
   isPlayerPositionClear(position: Vec3): boolean {
     if(![position.x,position.y,position.z].every(Number.isFinite))return false;
-    const capsule=new RAPIER.Capsule(0.55,0.35);
+    const capsule=this.clearanceShape;
     const identity={x:0,y:0,z:0,w:1};
     return !this.world.intersectionWithShape(
       position,identity,capsule,undefined,undefined,this.playerCollider,

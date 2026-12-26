@@ -66,7 +66,7 @@ export function GameHud({
         {showObjective ? <div className="objective"><span className="system-label text-primary">OBJECTIVE</span><p>{snapshot.objective}</p></div> : <div />}
 
         <div className="hud-top-right">
-          {onInfo ? <div className="system-label rounded border border-white/20 bg-black/45 px-2 py-1 text-white/80">
+          {onInfo ? <div className="system-label nh-header-text px-2 py-1">
             MERIDIAN // {snapshot.meridianTime}
           </div> : <div className="relative">
             <button
@@ -147,7 +147,7 @@ export function GameHud({
           </div>}
 
           {snapshot.flying && (
-            <span className="system-label self-center rounded border border-white/30 bg-black/60 px-2 py-1 text-white">
+            <span className="system-label self-center nh-header-text px-2 py-1">
               THE MACHINE / SURVEILLANCE
             </span>
           )}

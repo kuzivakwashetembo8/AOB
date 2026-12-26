@@ -1,19 +1,10 @@
-import { useId, type SVGProps } from "react";
+import { type SVGProps } from "react";
 
 type Props = SVGProps<SVGSVGElement> & { size?: number };
 function glyph(path: string, angle = 0) {
   return function GameGlyph({ size = 22, ...props }: Props) {
-    const id = "metal" + useId().replace(/[^a-zA-Z0-9]/g, "");
     return (
       <svg viewBox="0 0 28 28" width={size} height={size} style={{width:size,height:size}} aria-hidden="true" {...props}>
-        <defs>
-          <linearGradient id={id} x2="0" y2="1">
-            <stop stopColor="#fff" />
-            <stop offset=".45" stopColor="#fafafa" />
-            <stop offset=".5" stopColor="#c9cdd2" />
-            <stop offset="1" stopColor="#ffffff" />
-          </linearGradient>
-        </defs>
         <g fillRule="evenodd" strokeLinejoin="round">
           <path
             d={path}
@@ -25,7 +16,7 @@ function glyph(path: string, angle = 0) {
           <path
             d={path}
             transform={`rotate(${angle} 14 13)`}
-            fill={`url(#${id})`}
+            fill="#fff"
             stroke="#ffffff"
             strokeWidth=".65"
           />

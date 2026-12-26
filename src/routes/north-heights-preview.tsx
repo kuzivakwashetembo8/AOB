@@ -395,11 +395,7 @@ function NorthHeightsPreview(){
     flying:machineView||mode==="fly",
   };
   const greeting=canGreet&&!vehicle&&!informationOpen&&!activeLift&&settings.enableCharacter;
-  // In the rare case that crouch and two nearby actions fill the upper row,
-  // keep the equipment selector accessible in its original header slot.
-  const fullRow=heldItem!=="hand"&&settings.enableCharacter&&
-    (greeting||!!activeLift)&&canEnterVehicle;
-  const selector=ready&&!paused&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
+  const selector=ready&&!paused&&!mapOpen&&!vehicle&&settings.enableCharacter&&<Button type="button" variant="control"
          data-testid="reese-hand-selector"
          aria-label={heldItem==="hand"?"Equip M4A1":heldItem==="m4a1"?"Switch to MPX-9":heldItem==="mpx9"?"Switch to P-19":"Holster weapon"}
          title={heldItem==="hand"?"Empty hands · next M4A1":heldItem==="m4a1"?"Equipped M4A1 · next MPX-9":heldItem==="mpx9"?"Equipped MPX-9 · next P-19":"Equipped P-19 · next empty hand"}
@@ -409,7 +405,6 @@ function NorthHeightsPreview(){
        </Button>;
   const contextActions=ready&&!paused&&!mapOpen&&!machineView&&dialogueIndex===null&&
         <div className="aob010-context-actions" aria-label="Nearby actions">
-          {!fullRow&&selector}
           {greeting&&<Button type="button" variant="control" className="aob010-context-button"
             aria-label="Greet pedestrian" title="Greet pedestrian"
             onClick={()=>controller.current?.greetPedestrian()}>
@@ -448,7 +443,7 @@ function NorthHeightsPreview(){
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
       {ready&&vehicle&&!paused&&!mapOpen&&
         <button type="button" aria-label="Toggle speedometer units"
-          className="absolute z-20 rounded bg-black/60 px-3 py-1 font-bold italic tabular-nums text-white"
+          className="nh-header-text absolute z-20 px-3 py-1 font-bold italic tabular-nums text-white"
           style={{left:"clamp(98px,10vw,145px)",top:8}}
           onClick={()=>save({...settings,speedUnit:settings.speedUnit==="KMH"?"MPH":"KMH"})}>
           <span className="text-xl">{dashboardSpeed(vehicleSpeed,settings.speedUnit)}</span> {settings.speedUnit}
@@ -462,17 +457,17 @@ function NorthHeightsPreview(){
           <button aria-label="Next track" onClick={()=>radio.current?.skip(1)}>Next</button>
         </div>}
       {ready&&invasion&&!paused&&!mapOpen&&
-        <div data-testid="ual-score" style={vehicle?{top:96}:undefined} className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
+        <div data-testid="ual-score" style={vehicle?{top:96}:undefined} className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 nh-header-text px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
           {invasion.phase==="error"?"UAL unavailable · retry in Pause":invasion.phase==="loading"?"UAL  /  INBOUND":
             <>{invasion.phase==="clear"?"NORTH HEIGHTS CLEARED":"UAL"}　{invasion.kills} / {quota}
               {invasion.phase==="active"&&invasion.gun&&
-              <div className="mt-1 text-[10px] text-amber-300">
+              <div className="mt-1 text-[10px] text-white">
                 {invasion.gun?.toUpperCase()} · DOWN
               </div>}
             </>}
         </div>}
       {ready&&aimGuideAvailable&&settings.hud&&
-        <button type="button" className="nh-auto-aim" aria-label="Auto-aim"
+        <button type="button" className="nh-auto-aim nh-header-text" aria-label="Auto-aim"
           aria-pressed={settings.autoAim} data-testid="nh-auto-aim"
           onClick={()=>{
             const next={...settings,autoAim:!settings.autoAim};
@@ -564,7 +559,7 @@ function NorthHeightsPreview(){
          onClick={()=>setMachineView(controller.current?.toggleMachineCamera()??false)}>
          <Eye size={21}/>
        </Button>}
-      {(fullRow||machineView)&&selector}
+      {selector}
       {!touchVisible&&!desktopVisible&&contextActions&&
         <div className="touch-controls desktop-controls nh-context-only">
           <div className="touch-actions">{contextActions}</div>
