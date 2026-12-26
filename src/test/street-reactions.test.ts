@@ -36,7 +36,7 @@ function street() {
   };
   return { sim, sounds, reaction, a, b, tick };
 }
-it("interrupts a conversation and holds a direct hit down before recovery", () => {
+it("interrupts a conversation and retires a fallen pedestrian after a full minute on the ground", () => {
   const { sim, sounds, reaction, a, b, tick } = street();
   tick(62);
   reaction.tick([a, b], { x: 9, z: 0 }, 0.05);
@@ -47,11 +47,13 @@ it("interrupts a conversation and holds a direct hit down before recovery", () =
   expect(grounded(a)).toBe(true);
   expect(grounded(b)).toBe(false);
   expect(b.reaction?.panic).toBeGreaterThan(0);
-  tick(73);
-  expect(a.reaction?.pose).toBe("Get up (from back)");
-  tick(44);
-  expect(grounded(a)).toBe(false);
-  expect(a.reaction?.panic).toBeGreaterThan(0);
+  tick(1195);
+  expect(a.state).toBe("walk");
+  expect(a.reaction?.pose).toBe("Death (fall backward)");
+  tick(2);
+  expect(a.state).toBe("inside");
+  reaction.danger(sim, [b], {x:0,z:-10}, b.id);
+  expect(b.reaction?.pose).toBe("Death (fall forward)");
 });
 it("greets on approach, objects to obstruction and limits repeated reactions", () => {
   const { reaction, sounds, a, b } = street();

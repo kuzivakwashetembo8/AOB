@@ -18,7 +18,7 @@ export type Cue =
   | "greet";
 export type Reaction = {
   pose?:
-    "Knockdown" | "Get up (from back)" | "Wave" | "Talk" | "Punch" | "Hit reaction" | undefined;
+    "Death (fall backward)" | "Death (fall forward)" | "Wave" | "Talk" | "Punch" | "Hit reaction" | undefined;
   response?: "counter" | "insult" | "question" | "flee";
   contact?: number;
   remaining: number;
@@ -34,7 +34,7 @@ function state(a: Person) {
   return (a.reaction ??= { remaining: 0, panic: 0, cooldown: 0, alarm: 0, reply: 0 } as Reaction);
 }
 export function grounded(a: Person) {
-  return a.reaction?.pose === "Knockdown" || a.reaction?.pose === "Get up (from back)";
+  return a.reaction?.pose === "Death (fall backward)" || a.reaction?.pose === "Death (fall forward)";
 }
 
 // Reverse only along a valid path. Preserve lateral obstacle clearance and
@@ -142,7 +142,7 @@ export class StreetReactions {
       if (grounded(a) || (!hit && distance(a, source) > radius)) continue;
       const r = state(a);
       if (!r.panic) {
-        escape(city, a, source);
+        if (!hit) escape(city, a, source);
         this.sound(a, "quiet");
         r.alarm = 0.05 + this.random() * 0.55;
       }
@@ -154,8 +154,10 @@ export class StreetReactions {
       r.panic = 6 + this.random() * 3;
       if (hit) {
         r.alarm = 0;
-        r.pose = "Knockdown";
-        r.remaining = 5.4;
+        const front = (source.x-a.x)*Math.sin(a.heading)+(source.z-a.z)*Math.cos(a.heading);
+        r.pose = front >= 0 ? "Death (fall backward)" : "Death (fall forward)";
+        r.remaining = 60 + (front >= 0 ? 1.8 : 1.7);
+        r.panic = 0;
         this.sound(a, "pain");
       }
     }
@@ -190,7 +192,7 @@ export class StreetReactions {
       if (r.pose) {
         if(r.pose==="Wave")wave(a,r,player);
         r.remaining -= dt;
-        if (r.pose === "Knockdown" && r.remaining <= 4.2 && r.remaining + dt > 4.2)
+        if (grounded(a) && r.remaining <= 60.55 && r.remaining + dt > 60.55)
           this.sound(a, "fall");
         if (r.remaining <= 0) {
           if (r.pose === "Hit reaction" && r.response) {
@@ -213,9 +215,8 @@ export class StreetReactions {
                 this.sound(a, answer === "question" ? "question" : "insult");
               }
             }
-          } else if (r.pose === "Knockdown") {
-            r.pose = "Get up (from back)";
-            r.remaining = 2.2;
+          } else if (grounded(a)) {
+            a.state = "inside"; // standard block removal, never resume this route
           } else {
             r.pose = undefined;
             r.facing = undefined;

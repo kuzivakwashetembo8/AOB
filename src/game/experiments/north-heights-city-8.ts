@@ -612,9 +612,9 @@ export async function createNorthHeightsCity8(
   };
   let squad:Awaited<ReturnType<typeof loadSquad>>;
   let speedTick=0;
-  let generation=0,invading=false,showArmor=0;
+  let generation=0,invading=false,showDown=0;
   const endInvasion=()=>{
-    generation++;showArmor=0;
+    generation++;showDown=0;
     squad?.dispose();squad=undefined;
     if(invading&&!closed){
       onInvasion?.(null);
@@ -959,7 +959,7 @@ export async function createNorthHeightsCity8(
     if(invading&&walk){
       humanoid?.root.setEnabled(false);
       squad?.update(dt);
-      if(squad&&showArmor>0&&(showArmor-=dt)<=0&&squad.game.kills<quota)
+      if(squad&&showDown>0&&(showDown-=dt)<=0&&squad.game.kills<quota)
         onInvasion?.({phase:"active",kills:squad.game.kills});
     }
     if(!machineView&&!ridingSedanId)
@@ -1782,9 +1782,9 @@ export async function createNorthHeightsCity8(
         const unit=squad.game.hit(hit.personId,weapon);
         if(unit){
           vehicleAudio.hostile("hit",hit.distance);
-          showArmor=1.5;
+          showDown=1.5;
           const kills=squad.game.kills;
-          onInvasion?.({phase:kills===quota?"clear":"active",kills,gun:unit.gun,armor:unit.hp});
+          onInvasion?.({phase:kills===quota?"clear":"active",kills,gun:unit.gun});
         }
       }
       if(pedestrians?.blockLocal)reactions.danger(pedestrians,crowd,muzzle,hit?.personId);

@@ -3,7 +3,6 @@ export type Gun = "m4a1" | "mpx9" | "p19" | "vesper";
 export type InvasionStatus = {
   phase: "loading" | "active" | "clear" | "error";
   kills: number;
-  armor?: number;
   gun?: Gun;
 };
 export const quota = 100;
@@ -27,6 +26,7 @@ export interface Unit extends Point {
   gun: Gun;
   air: number;
   hp: number;
+  landing?: "front" | "back";
   fall: number;
   burst: number;
   aim: Point | null;
@@ -50,6 +50,7 @@ export class Invasion {
     start: Point,
     regular: Gun[],
     private fire: (unit: Unit, target: Point) => void,
+    private landed?: (unit: Unit) => void,
   ) {
     this.last = { ...start };
     for (let slot = 0; slot < 6; slot++) {
@@ -77,7 +78,7 @@ export class Invasion {
     const sector = u.slot < 4 ? u.slot : u.slot === 4 ? (this.heading + 2) % 4 : this.heading;
     for (let i = 0; i < 16; i++) {
       const [dx, dz] = exits[(sector + Math.floor(i / 4)) % 4]!;
-      const range = (u.air ? 15 : 21) + (i % 4) * 3;
+      const range = (u.air ? 15 : 21) + ((i + this.issued) % 4) * 3;
       const side = (u.air ? 4 : 0) + (i % 2 ? -2 : 2) * (u.slot % 2 ? -1 : 1);
       const x = bound(dx ? p.x + dx * range : street(p.x) + side);
       const z = bound(dz ? p.z + dz * range : street(p.z) - side);
@@ -89,7 +90,7 @@ export class Invasion {
       )
         continue;
       Object.assign(u, at, {
-        hp: relocate ? u.hp : 30,
+        hp: 1,
         fall: 0,
         stride: 0,
         flash: 0,
@@ -105,13 +106,13 @@ export class Invasion {
   hit(id: string, gun: string) {
     const u = this.units.find((v) => v.id === id && v.hp > 0);
     if (!u || !["p19", "mpx9", "m4a1"].includes(gun)) return;
-    u.hp = Math.max(0, u.hp - (gun === "p19" ? 2 : 1));
-    if (!u.hp) {
-      this.kills++;
-      u.fall = 2;
-      u.flash = 0;
-      u.stride = 0;
-    }
+    u.hp = 0;
+    // Scouts pitch forward. Mix collapses and knockbacks for frontal volleys.
+    u.landing = u.air || (this.kills + u.slot) % 3 === 1 ? "front" : "back";
+    this.kills++;
+    u.fall = 2;
+    u.flash = 0;
+    u.stride = 0;
     return u;
   }
   update(dt: number, p: Point) {
@@ -136,6 +137,10 @@ export class Invasion {
       if (!u.hp) {
         u.fall = Math.max(0, u.fall - 0.05);
         u.y = Math.max(this.world.ground(u.x, u.z) + 0.91, u.y - (2 - u.fall) * 0.7);
+        if (!u.fall && u.landing) {
+          this.landed?.(u);
+          delete u.landing;
+        }
         if (!u.fall && this.issued < quota) this.deploy(u, p);
         continue;
       }
@@ -172,7 +177,7 @@ export class Invasion {
       let x = p.x + offset * (u.role === "intercept" ? hx : dx);
       let z = p.z + offset * (u.role === "intercept" ? hz : dz);
       // Route around blocks via a shared street junction when sight is lost.
-      const muzzle = { x: u.x, y: u.y - 0.1, z: u.z };
+      const muzzle = { x: u.x, y: u.y + 0.14, z: u.z };
       const sight = this.world.visible(muzzle, p);
       if (d > 10 && !sight) {
         const ns = Math.abs(street(u.x) - u.x) < Math.abs(street(u.z) - u.z);
