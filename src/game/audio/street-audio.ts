@@ -10,6 +10,12 @@ const pick = () => (Math.random() < 0.5 ? 0 : 1);
 function take(a: Person, cue: Exclude<Cue, "quiet">) {
   const start = (a.appearanceId % 5) * 8;
   switch (cue) {
+    case "insult":
+      return start === 32 ? 27 : start + 3;
+    case "question":
+      return start < 16 ? 4 : 36;
+    case "greet":
+      return start + (start === 16 ? 1 : 0);
     case "hello":
       return start + (start === 0 ? 0 : start === 16 ? 1 : pick());
     case "blocked":
@@ -29,6 +35,7 @@ function take(a: Person, cue: Exclude<Cue, "quiet">) {
 
 export class StreetAudio {
   private bank?: AudioBuffer;
+  private pending: { person: Person; y: number; expires: number } | null = null;
   private voices = new Map<string, Voice>();
   private feet: PannerNode[] = [];
   private next = 0;
@@ -39,7 +46,12 @@ export class StreetAudio {
     const data = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
     void ctx
       .decodeAudioData(data.buffer)
-      .then((b) => (this.bank = b))
+      .then((b) => {
+        this.bank = b;
+        const cue = this.pending;
+        this.pending = null;
+        if (cue && performance.now() < cue.expires) this.play(cue.person, cue.y, "greet");
+      })
       .catch((e) => console.warn("NPC audio unavailable", e));
   }
   private panner() {
@@ -68,10 +80,21 @@ export class StreetAudio {
     shoes.play(this.ctx, pan, cue, 0.075);
   }
   play(a: Person, y: number, cue: Cue) {
-    if (!this.bank) return;
+    if (!this.bank) {
+      if (cue === "greet") this.pending = { person: a, y, expires: performance.now() + 1200 };
+      else if (this.pending?.person.id === a.id) this.pending = null;
+      return;
+    }
     this.stop(a.id);
     if (cue === "quiet") return;
-    const priority = cue === "pain" ? 3 : cue === "fall" ? 2 : cue === "alarm" ? 1 : 0;
+    const priority =
+      cue === "pain"
+        ? 3
+        : cue === "fall"
+          ? 2
+          : ["greet", "insult", "question", "alarm"].includes(cue)
+            ? 1
+            : 0;
     if (this.voices.size >= 3) {
       const free = [...this.voices].find(([, v]) => v.priority < priority);
       if (!free) return;
@@ -104,6 +127,7 @@ export class StreetAudio {
     }
   }
   clear() {
+    this.pending = null;
     for (const id of this.voices.keys()) this.stop(id);
     for (const p of this.feet) p.disconnect();
     this.feet = [];

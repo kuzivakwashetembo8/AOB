@@ -1,3 +1,4 @@
+import {HeightsAmbience} from "../heights-ambience";
 import {StreetAudio} from "../street-audio";
 import {WeaponSounds,type Handling,type ShotSpace} from "../weapon-sounds";
 import type {ReeseWeaponId001} from "../../weapons/gun-runtime-001";
@@ -185,8 +186,13 @@ export class ProceduralVehicleAudio021 {
   private nextCrash=0;
   private nextPlayerCrash=0;
   private motion:MotionSounds|null=null;
+  private ambience:HeightsAmbience|undefined;
+  get district(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.ambience:undefined;}
   private street:StreetAudio|undefined;
   get pedestrians(){return this.isUnlocked&&!this.paused&&!this.hidden&&!this.volume.muted?this.street:undefined;}
+  greet(a:Parameters<StreetAudio["play"]>[0],y:number){
+    if(!this.paused&&!this.hidden&&!this.volume.muted)this.street?.play(a,y,"greet");
+  }
   pedestrianStep(a:Parameters<StreetAudio["step"]>[1],y:number,cue:CharacterCue){
     if(this.shoes)this.pedestrians?.step(this.shoes,a,y,cue);
   }
@@ -241,6 +247,7 @@ export class ProceduralVehicleAudio021 {
           if(!this.closed&&this.ctx===ctx)this.carBank=bank;
         }).catch(()=>{ /* Other effects remain available on decoder failure. */ });
         this.street=new StreetAudio(ctx,this.trafficBus);
+        this.ambience=new HeightsAmbience(ctx,this.trafficBus,this.playerBus,this.masterBus,buffer);
         void ShoeSteps.load(ctx).then(shoes=>{
           if(!this.closed&&this.ctx===ctx)this.shoes=shoes;
         }).catch(()=>{ /* Keep procedural contacts if audio decoding fails. */ });
@@ -444,6 +451,7 @@ export class ProceduralVehicleAudio021 {
     if(this.closed)return;this.weapons?.dispose();this.weapons=null;this.closed=true;
     for(const voice of this.voices.values())voice.stop();
     this.voices.clear();this.selections=[];this.lastHorn.clear();
+    this.ambience?.dispose();this.ambience=undefined;
     this.street?.clear();this.street=undefined;
     this.cabin?.dispose();this.cabin=undefined;this.windows?.disconnect();this.windows=undefined;
     this.playerBus?.disconnect();

@@ -4,9 +4,23 @@ import type {
 } from "./north-heights-pedestrian-simulator-001";
 
 type Point = { x: number; z: number };
-export type Cue = "hello" | "blocked" | "ask" | "reply" | "alarm" | "pain" | "fall" | "quiet";
+export type Cue =
+  | "hello"
+  | "blocked"
+  | "ask"
+  | "reply"
+  | "alarm"
+  | "pain"
+  | "fall"
+  | "quiet"
+  | "insult"
+  | "question"
+  | "greet";
 export type Reaction = {
-  pose?: "Knockdown" | "Get up (from back)" | "Wave" | "Talk" | undefined;
+  pose?:
+    "Knockdown" | "Get up (from back)" | "Wave" | "Talk" | "Punch" | "Hit reaction" | undefined;
+  response?: "counter" | "insult" | "question" | "flee";
+  contact?: number;
   remaining: number;
   panic: number;
   cooldown: number;
@@ -44,6 +58,34 @@ function escape(city: City, a: Person, source: Point) {
   a.destination = path[0]!;
 }
 
+// The same line-of-sight check gates the prompt, a tap, and both sides of a punch.
+export function streetTarget(
+  people: Person[],
+  player: Point,
+  clear: (a: Person) => boolean,
+  heading?: number,
+) {
+  let best: Person | undefined;
+  let reach = heading === undefined ? 3.2 : 1.65;
+  for (const a of people) {
+    if (a.state === "inside" || grounded(a)) continue;
+    const d = distance(player, a);
+    if (d > reach) continue;
+    if (heading === undefined) {
+      if (a.state === "cross" || a.reaction?.panic || a.reaction?.pose) continue;
+    } else if (
+      (a.x - player.x) * Math.sin(heading) + (a.z - player.z) * Math.cos(heading) <
+      0.65 * d
+    )
+      continue;
+    if (clear(a)) {
+      best = a;
+      reach = d;
+    }
+  }
+  return best;
+}
+
 export class StreetReactions {
   private quiet = 0;
   private chat = 3;
@@ -51,6 +93,33 @@ export class StreetReactions {
     private sound: (a: Person, cue: Cue) => void,
     private random = Math.random,
   ) {}
+
+  greet(a: Person, player: Point) {
+    const r = state(a);
+    r.facing = Math.atan2(player.x - a.x, player.z - a.z);
+    r.pose = "Wave";
+    r.remaining = 1.6;
+    r.cooldown = 18;
+    this.quiet = 2;
+    this.sound(a, "greet");
+  }
+
+  punch(city: City, a: Person, player: Point) {
+    if (grounded(a)) return;
+    const r = state(a);
+    if (!r.panic) escape(city, a, player);
+    r.response = r.panic
+      ? "flee"
+      : (["counter", "insult", "question", "flee"] as const)[Math.floor(this.random() * 4)]!;
+    r.facing = Math.atan2(player.x - a.x, player.z - a.z);
+    r.reply = r.alarm = r.panic = 0;
+    delete r.contact;
+    r.pose = "Hit reaction";
+    r.remaining = 0.45;
+    r.cooldown = 20;
+    this.quiet = 3;
+    this.sound(a, "pain");
+  }
 
   danger(city: City, people: Person[], source: Point, victim?: string, radius = 34) {
     this.quiet = 6;
@@ -63,6 +132,8 @@ export class StreetReactions {
         this.sound(a, "quiet");
         r.alarm = 0.05 + this.random() * 0.55;
       }
+      delete r.response;
+      delete r.contact;
       r.pose = undefined;
       r.facing = undefined;
       r.reply = 0;
@@ -76,12 +147,30 @@ export class StreetReactions {
     }
   }
 
-  tick(people: Person[], player: Point | null, dt: number) {
+  tick(
+    people: Person[],
+    player: Point | null,
+    dt: number,
+    clear: (a: Person) => boolean = () => true,
+    strike?: (a: Person) => void,
+  ) {
     this.quiet -= dt;
     this.chat -= dt;
     for (const a of people) {
       const r = state(a);
       r.cooldown -= dt;
+      if (r.contact !== undefined && (r.contact -= dt) <= 0) {
+        delete r.contact;
+        if (
+          player &&
+          distance(player, a) <= 1.75 &&
+          clear(a) &&
+          (player.x - a.x) * Math.sin(r.facing ?? a.heading) +
+            (player.z - a.z) * Math.cos(r.facing ?? a.heading) >
+            0
+        )
+          strike?.(a);
+      }
       if (r.alarm > 0 && (r.alarm -= dt) <= 0) this.sound(a, "alarm");
       if (r.reply > 0 && (r.reply -= dt) <= 0) this.sound(a, "reply");
       if (r.pose) {
@@ -89,7 +178,27 @@ export class StreetReactions {
         if (r.pose === "Knockdown" && r.remaining <= 4.2 && r.remaining + dt > 4.2)
           this.sound(a, "fall");
         if (r.remaining <= 0) {
-          if (r.pose === "Knockdown") {
+          if (r.pose === "Hit reaction" && r.response) {
+            const answer = r.response;
+            delete r.response;
+            if (answer === "flee" || !player || distance(player, a) > 3.2 || !clear(a)) {
+              r.pose = undefined;
+              r.facing = undefined;
+              r.panic = 7;
+              this.sound(a, "alarm");
+            } else {
+              r.facing = Math.atan2(player.x - a.x, player.z - a.z);
+              if (answer === "counter" && distance(player, a) <= 1.75) {
+                r.pose = "Punch";
+                r.remaining = 0.65;
+                r.contact = 0.25;
+              } else {
+                r.pose = "Talk";
+                r.remaining = 1.65;
+                this.sound(a, answer === "question" ? "question" : "insult");
+              }
+            }
+          } else if (r.pose === "Knockdown") {
             r.pose = "Get up (from back)";
             r.remaining = 2.2;
           } else {
@@ -116,12 +225,12 @@ export class StreetReactions {
         r = state(a);
       const forward =
         (player.x - a.x) * Math.sin(a.heading) + (player.z - a.z) * Math.cos(a.heading);
-      if (d < 1.55 && forward > d * 0.65 && r.cooldown < 12) {
+      if (d < 1.55 && forward > d * 0.65 && r.cooldown < 12 && clear(a)) {
         speak(a, player, "blocked");
         this.quiet = 3;
         return;
       }
-      if (d < 4 && d > 1.6 && forward > 0 && r.cooldown <= 0) {
+      if (d < 4 && d > 1.6 && forward > 0 && r.cooldown <= 0 && clear(a)) {
         r.cooldown = 18;
         if (this.random() < 0.45) {
           speak(a, player, "hello");

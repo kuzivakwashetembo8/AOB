@@ -993,6 +993,11 @@ export function createReesePlayer001(scene:Scene,
  }
  return {
   anchor,ready,
+  receivePunch(){
+   if(!controlled||hiddenDriving||!instance||closed)return;
+   const flinch=findReeseClip001(instance.animationGroups,"Hit reaction");
+   if(flinch){combatRemaining=.48;play(flinch,false,true);}
+  },
   get pedestrianClips(){return asset?.animationGroups??[];},
   sampleFootstep(clock:FootstepClock){
    if(!active||!groundingEnabled||!controlled||hiddenDriving||flight||

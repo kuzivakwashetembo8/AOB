@@ -1,7 +1,7 @@
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
-import {X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
+import {MessageCircle,X,Hand,Crosshair,Rocket,ArrowDownToLine,ListOrdered,ArrowRight,Camera,Car} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {FINCH_INTRO_005,finchMissionVisit005} from "@/game/experiments/north-heights-finch-intro-005";
 import {DIANE_DIALOGUE_REPORT_001,DIANE_DIALOGUE_FAILED_009,DIANE_START_HINT_001,readDianeProgress001,dianeObjective001,type DianeMissionView001}
@@ -72,6 +72,7 @@ function NorthHeightsPreview(){
   const [meridianSpeed,setMeridianSpeed]=useState(2);
   const previousClockSpeed=useRef(2);
   const [mode,setMode]=useState<"walk"|"fly">("walk");
+  const [canGreet,setCanGreet]=useState(false);
   const [machineView,setMachineView]=useState(false);
   const [heldItem,setHeldItem]=useState<"hand"|"m4a1"|"mpx9"|"p19">("hand");
   const weaponCycle=["hand","m4a1","mpx9","p19"] as const;
@@ -335,7 +336,8 @@ function NorthHeightsPreview(){
            {ledger,runtime:telemetry?.runtimeEnabled??false,detailed:telemetry?.detailedEnabled??false,
              ...northHeightsProfile(window.location.search,Capacitor.isNativePlatform()),
              onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
-             onRenderPause:()=>perfSession.current?.pause()});
+             onRenderPause:()=>perfSession.current?.pause()},
+           near=>{if(!closed)setCanGreet(near);});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -453,6 +455,12 @@ function NorthHeightsPreview(){
         onRadioToggle={()=>radio.current?.setEnabled(!radioState.preferences.enabled)}
         onOpenSettings={()=>{setInformationOpen(false);setPanel("settings");setPaused(true);}}
        />}
+      {ready&&canGreet&&!paused&&!vehicle&&!machineView&&!mapOpen&&!informationOpen&&settings.enableCharacter&&
+        <button type="button" aria-label="Greet pedestrian"
+          className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex min-h-12 -translate-x-1/2 touch-manipulation items-center gap-2 rounded-full border border-white/30 bg-black/65 px-5 text-sm font-semibold text-white shadow-lg active:bg-black/85"
+          onPointerDown={event=>event.stopPropagation()} onClick={()=>controller.current?.greetPedestrian()}>
+          <MessageCircle size={20} aria-hidden/> Greet
+        </button>}
       {ready&&!paused&&!vehicle&&!mapOpen&&machineView&&
        <div className="aob010-camera-status aob-game-glass-panel" role="status"
          aria-label="Machine Camera Activate · Disable to return to John">

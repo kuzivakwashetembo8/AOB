@@ -1,4 +1,5 @@
-import {StreetReactions,grounded as fallen} from "./pedestrian-reactions";
+import {districtMix} from "../audio/heights-ambience";
+import {StreetReactions,streetTarget,grounded as fallen} from "./pedestrian-reactions";
 import {CompanionTrail} from "../character/companion-trail";
 import {FootstepClock} from "../audio/character/footstep-clock";
 import type {Vec3} from "../physics/rapier-world";
@@ -85,6 +86,7 @@ import type {NorthHeightsMapBuilding011} from "@/ui/hud/north-heights-map-010";
 
 type Control = "forward" | "back" | "left" | "right" | "up" | "down" | "fast";
 export interface NorthHeightsInspection {
+  greetPedestrian:()=>void;
   press: (control: Control, down: boolean) => void;
   move: (x:number,y:number) => void;
   action: (action:GameAction,pressed:boolean) => void;
@@ -140,6 +142,7 @@ export async function createNorthHeightsCity8(
   onBuildingLiftChange?: (state:BuildingLiftState019|null)=>void,
   onMachineModeChange?: (active:boolean)=>void,
   diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean;fleetDrawBatches?:boolean;mobileBudget?:boolean;trafficShells?:boolean;gpuQueue?:boolean;adaptiveScale?:boolean;onRenderedFrame?:(at:number,lookLatencyMs:number|null)=>void;onRenderPause?:()=>void},
+  onPedestrianNearby?:(near:boolean)=>void,
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
@@ -167,6 +170,22 @@ export async function createNorthHeightsCity8(
   // No AudioContext or audio asset is created during critical world loading.
   const vehicleAudio=new ProceduralVehicleAudio021(mobile);
   let audioAccumulator=0;
+  let districtTimer=0;
+  let punchDelay=0,greetingVisible=false;
+  function showGreeting(value:boolean){
+    if(value!==greetingVisible){greetingVisible=value;onPedestrianNearby?.(value);}
+  }
+  const streetPlayer=()=>activeReese&&settings.enableCharacter&&mode==="walk"&&!ridingSedanId&&!machineView&&
+    !paused&&!uiBlocked&&interiorId===null&&!liftFrame?.traveling&&!genericLiftFrame?.traveling
+      ?walk?.physics.playerPosition()??null:null;
+  function streetClear(a:{x:number;z:number;id:string}){
+    const player=streetPlayer();
+    if(!player||!walk)return false;
+    const target={id:a.id,x:a.x,y:northHeightsGround(a.x,a.z)+.92,z:a.z};
+    if(Math.abs(target.y-player.y)>1.1)return false;
+    const ray=new Vector3(target.x-player.x,target.y-player.y,target.z-player.z).normalize();
+    return walk.physics.soundContact(player,ray,[target])?.personId===a.id;
+  }
   scene.clearColor = new Color4(0.68, 0.78, 0.86, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogDensity = 0.00115;
@@ -246,7 +265,11 @@ export async function createNorthHeightsCity8(
   let pedestrians:NorthHeightsPedestrianSimulator001|null=null;
   const streetPeople=()=>pedestrians?.blockLocal?pedestrians.agents.filter(a=>
     a.state!=="inside"&&pedestrianCharacters?.isPresented(a.id)):[];
-  const reactions=new StreetReactions((a,cue)=>vehicleAudio.pedestrians?.play(a,northHeightsGround(a.x,a.z),cue));
+  const reactions=new StreetReactions((a,cue)=>{
+    const y=northHeightsGround(a.x,a.z);
+    if(cue==="greet")vehicleAudio.greet(a,y);
+    else vehicleAudio.pedestrians?.play(a,y,cue);
+  });
   let pedestrianAccumulator=0;
   let pedestrianCharacters:PedestrianCharacterRenderer001|null=null;
   let pedestrianLoading=false,pedestrianLoadError="";
@@ -781,7 +804,16 @@ export async function createNorthHeightsCity8(
           const player=ridingAgent()??walk.physics.playerPosition();
           pedestrians.updateBlockTraffic(player,pedestrianCharacters.prepareAppearance);
           const crowd=streetPeople();
-          reactions.tick(crowd,!ridingSedanId&&mode==="walk"&&interiorId===null?player:null,.05);
+          const reese=streetPlayer();
+          if(punchDelay>0&&((punchDelay-=.05)<=1e-6||!reese)){
+            punchDelay=0;
+            const victim=reese&&streetTarget(crowd,reese,streetClear,headingYaw);
+            if(victim&&reese)reactions.punch(pedestrians,victim,reese);
+          }
+          reactions.tick(crowd,reese,.05,streetClear,()=>{
+            actor?.receivePunch();vehicleAudio.playPunch();
+          });
+          showGreeting(!!reese&&!!streetTarget(crowd,reese,streetClear));
           vehicleAudio.pedestrians?.follow(crowd,northHeightsGround);
         }
         pedestrians.step(.05);pedestrianAccumulator-=.05;
@@ -1086,6 +1118,12 @@ export async function createNorthHeightsCity8(
     // 20Hz sound telemetry, gated behind the actual unlocked AudioContext.
     // Query NH012's authoritative positions; never infer engine load from
     // Babylon wheel animation or spawn another car for positional audio.
+    if(buildingGeometry&&vehicleAudio.district&&(districtTimer-=dt)<=0){
+      districtTimer=.25;
+      const ear=machineView||mode==="fly"?camera.position:ridingAgent()??walk?.physics.playerPosition()??camera.position;
+      const height="y" in ear&&typeof ear.y==="number"?ear.y-northHeightsGround(ear.x,ear.z):0;
+      vehicleAudio.district.update(districtMix(buildingGeometry,ear,height,atmosphere.status.minuteOfDay/60,!!interiorId));
+    }
     if(traffic&&vehicleAudio.isUnlocked){
       audioAccumulator=Math.min(.15,audioAccumulator+dt);
       if(audioAccumulator>=.05){
@@ -1233,6 +1271,15 @@ export async function createNorthHeightsCity8(
     }
   };
   const controller: NorthHeightsInspection = {
+    greetPedestrian(){
+      const player=streetPlayer();
+      if(!player)return;
+      const a=streetTarget(streetPeople(),player,streetClear);
+      if(!a)return;
+      vehicleAudio.unlockFromGesture();
+      reactions.greet(a,player);
+      showGreeting(false);
+    },
     getTrafficPopulation:()=>({vehicles:traffic?.population??0,pedestrians:pedestrians?.population??0}),
     getRenderBudgetMetrics:()=>({
       "game.distantCars":trafficRenderStats.distant,"game.detailedCars":trafficRenderStats.full,
@@ -1329,7 +1376,7 @@ export async function createNorthHeightsCity8(
           actor?.setCombatHeld(false);return;
         }
         const kind=actor?.setCombatHeld(true);
-        if(kind==="punch")vehicleAudio.playPunch();
+        if(kind==="punch"){vehicleAudio.playPunch();punchDelay=.2;}
         return;
       }
       const control=northHeightsActionControl007(action);
