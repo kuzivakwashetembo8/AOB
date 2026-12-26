@@ -1,3 +1,5 @@
+import {loadSquad} from "./ual-squad";
+import {quota,type InvasionStatus} from "./ual-invasion";
 import {weatherBlend} from "../audio/weather-audio";
 import {districtMix} from "../audio/heights-ambience";
 import {StreetReactions,streetTarget,grounded as fallen} from "./pedestrian-reactions";
@@ -115,6 +117,7 @@ export interface NorthHeightsInspection {
   startDianeMission: () => boolean;
   reportDianeMission: () => boolean;
   setReeseHandItem:(item:"hand"|"gun")=>void;
+  invasion:(start:boolean)=>boolean;
   setReeseWeapon:(id:"hand"|"m4a1"|"mpx9"|"p19")=>void;
   setReeseAiming:(active:boolean)=>void;
   setFinchTalking:(active:boolean)=>void;
@@ -144,6 +147,7 @@ export async function createNorthHeightsCity8(
   onMachineModeChange?: (active:boolean)=>void,
   diagnostics?:{ledger:RealLoadingLedger;runtime:boolean;trafficVisualsEnabled?:boolean;detailed?:boolean;residentUpperFloors?:boolean;streamBuildings?:boolean;fleetDrawBatches?:boolean;mobileBudget?:boolean;trafficShells?:boolean;gpuQueue?:boolean;adaptiveScale?:boolean;onRenderedFrame?:(at:number,lookLatencyMs:number|null)=>void;onRenderPause?:()=>void},
   onPedestrianNearby?:(near:boolean)=>void,
+  onInvasion?:(status:InvasionStatus|null)=>void,
 ): Promise<NorthHeightsInspection> {
   const trafficFeatures=northHeightsTrafficFeatures();
   const trafficVisualsEnabled=diagnostics?.trafficVisualsEnabled!==false;
@@ -665,6 +669,18 @@ export async function createNorthHeightsCity8(
         strength:speed>5?.85:.55,surface:surfaceAt(p)},.34/Math.max(1,distance/2));
     }
   };
+  let squad:Awaited<ReturnType<typeof loadSquad>>;
+  let generation=0,invading=false,showArmor=0;
+  const endInvasion=()=>{
+    generation++;showArmor=0;
+    squad?.dispose();squad=undefined;
+    if(invading&&!closed){
+      humanoid?.root.setEnabled(!ridingSedanId);
+      if(walk&&activeReese)setActiveCharacter(true,true);
+      onInvasion?.(null);
+    }
+    invading=false;
+  };
   const setActiveCharacter=(enabled:boolean,init=false)=>{
     if(!actor||!humanoid||!walk)return;
     const current=walk.physics.playerPosition();
@@ -1014,7 +1030,12 @@ export async function createNorthHeightsCity8(
       // Same South Ward-style bounded third-person framing for walking.
       setCameraAt(last);
     }
-    followPartner(dt);
+    if(invading&&walk){
+      humanoid?.root.setEnabled(false);
+      squad?.update(dt);
+      if(squad&&showArmor>0&&(showArmor-=dt)<=0&&squad.game.kills<quota)
+        onInvasion?.({phase:"active",kills:squad.game.kills});
+    }else followPartner(dt);
     if(!machineView&&!ridingSedanId)
       vehicleAudio.updateMotion(activeReese,lastTravelSpeed,fallSpeed,mode==="fly");
     // P2: ordinary camera orbit never changes residency. The explicitly
@@ -1393,6 +1414,7 @@ export async function createNorthHeightsCity8(
       const characterChanged=settings.enableCharacter!==next.enableCharacter;
       settings=next;
       vehicleAudio.setSettings(next);
+      if(characterChanged&&invading)endInvasion();
       if(characterChanged)setActiveCharacter(next.enableCharacter);
       if(graphicsChanged)applyGraphics();
     },
@@ -1411,6 +1433,7 @@ export async function createNorthHeightsCity8(
       else {renderPacer.reset();trafficAccumulator=0;}
     },
     reset() {
+      endInvasion();
       reeseAiming=false;actor?.setAiming(false);
       machineView=false;onMachineModeChange?.(false);
       if(ridingSedanId){
@@ -1463,6 +1486,48 @@ export async function createNorthHeightsCity8(
     startDianeMission(){return dianeLevel?.assign()??false;},
     reportDianeMission(){return dianeLevel?.report()??false;},
     setReeseHandItem(item){actor?.setHandItem(item);},
+    invasion(start){
+      endInvasion();
+      if(!start)return true;
+      if(!actor||!walk||!humanoid||!activeReese||ridingSedanId||mode!=="walk"||machineView||interiorId)return false;
+      const physics=walk.physics;
+      const pos=physics.playerPosition();
+      const x=Math.max(-256,Math.min(256,Math.round(pos.x/64)*64));
+      const z=Math.max(-256,Math.min(256,Math.round(pos.z/64)*64));
+      for(const [dx,dz] of [[0,0],[3,3],[-3,-3],[4,-4]] as const){
+        const at={x:x+dx,y:northHeightsGround(x+dx,z+dz)+1.05,z:z+dz};
+        if(physics.isPlayerPositionClear(at)){walk.reset(at.x,at.z);break;}
+      }
+      setCameraAt(physics.playerPosition());
+      actor.setWeapon("m4a1");
+      const token=generation;
+      invading=true;
+      onInvasion?.({phase:"loading",kills:0});
+      void loadSquad(scene,humanoid.clips,{
+        ground:northHeightsGround,
+        clear:p=>physics.isPlayerPositionClear(p),
+        visible:(a,b)=>{
+          const delta=new Vector3(b.x-a.x,b.y-a.y,b.z-a.z);
+          const length=delta.length();
+          return length<.1||(physics.soundContact(a,delta.normalize())?.distance??100)>=length-.15;
+        }
+      },()=>{
+        const car=ridingAgent();
+        if(!car)return physics.playerPosition();
+        const p=sedanRoadPosition(car);
+        return {...p,y:p.y+1};
+      },(gun,d)=>vehicleAudio.hostile(gun,d),()=>token!==generation)
+        .then(result=>{
+          if(token!==generation){result?.dispose();return;}
+          squad=result;
+          onInvasion?.({phase:"active",kills:0});
+        }).catch(e=>{
+          if(token!==generation)return;
+          console.error("UAL invasion",e);
+          endInvasion();onInvasion?.({phase:"error",kills:0});
+        });
+      return true;
+    },
     setReeseWeapon(id){vehicleAudio.unlockFromGesture();actor?.setWeapon(id);},
     setReeseAiming(active){
       const wasAiming=reeseAiming;
@@ -1528,6 +1593,7 @@ export async function createNorthHeightsCity8(
     dispose() {
       if (closed) return;
       closed = true;
+      endInvasion();
       history.dispose();
       engine.stopRenderLoop();gpuGate?.reset();smoothing?.dispose(camera);smoothing=null;
       canvas.removeEventListener("pointerdown", pointerDown);
@@ -1767,11 +1833,21 @@ export async function createNorthHeightsCity8(
         new Vector3(Math.sin(headingYaw),0,Math.cos(headingYaw));
       const crowd=streetPeople();
       const targets=crowd.filter(a=>!fallen(a)).map(a=>({id:a.id,x:a.x,y:northHeightsGround(a.x,a.z)+.92,z:a.z}));
+      if(squad)targets.push(...squad.targets());
       if(reeseAiming&&!firstPersonCameraActive){
         const aim=walk.physics.soundContact(camera.position,direction,targets);
         if(aim)direction=new Vector3(aim.point.x,aim.point.y,aim.point.z).subtract(muzzle).normalize();
       }
       const hit=walk.physics.soundContact(firstPersonCameraActive?camera.position:muzzle,direction,targets);
+      if(hit?.personId&&squad){
+        const unit=squad.game.hit(hit.personId,weapon);
+        if(unit){
+          vehicleAudio.hostile("hit",hit.distance);
+          showArmor=1.5;
+          const kills=squad.game.kills;
+          onInvasion?.({phase:kills===quota?"clear":"active",kills,gun:unit.gun,armor:unit.hp});
+        }
+      }
       if(pedestrians?.blockLocal)reactions.danger(pedestrians,crowd,muzzle,hit?.personId);
       vehicleAudio.weaponShot(weapon,{
         distance:Vector3.Distance(camera.position,muzzle),indoor:interiorId!==null,

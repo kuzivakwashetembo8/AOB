@@ -1,3 +1,4 @@
+import {quota,type InvasionStatus} from "@/game/experiments/ual-invasion";
 import {northHeightsTrafficFeatures} from "@/game/experiments/north-heights-ambient-traffic";
 import {createFileRoute} from "@tanstack/react-router";
 import {useEffect,useRef,useState} from "react";
@@ -72,6 +73,7 @@ function NorthHeightsPreview(){
   const [meridianSpeed,setMeridianSpeed]=useState(2);
   const previousClockSpeed=useRef(2);
   const [mode,setMode]=useState<"walk"|"fly">("walk");
+  const [invasion,setInvasion]=useState<InvasionStatus|null>(null);
   const [canGreet,setCanGreet]=useState(false);
   const [machineView,setMachineView]=useState(false);
   const [heldItem,setHeldItem]=useState<"hand"|"m4a1"|"mpx9"|"p19">("hand");
@@ -337,7 +339,7 @@ function NorthHeightsPreview(){
              ...northHeightsProfile(window.location.search,Capacitor.isNativePlatform()),
              onRenderedFrame:(at,latency)=>perfSession.current?.renderedFrame(at,latency),
              onRenderPause:()=>perfSession.current?.pause()},
-           near=>{if(!closed)setCanGreet(near);});
+           near=>{if(!closed)setCanGreet(near);},state=>{if(!closed)setInvasion(state);});
         if(closed)instance.dispose();
         else{
           // First-frame completion is delivered by Babylon onAfterRender, not here.
@@ -353,6 +355,10 @@ function NorthHeightsPreview(){
           }else instance.setAtmosphereClock(meridianMinute,dayIndex,meridianSpeed);
           refreshAtmosphere();
           instance.setPaused(paused);
+          if(new URLSearchParams(window.location.search).get("invasion")==="1"){
+            if(instance.invasion(true))setHeldItem("m4a1");
+            else setFeedback("Switch to Reese and start UAL invasion from Pause");
+          }
         }
       }catch(error){
         ledger.fail("nh:bootstrap",error);
@@ -439,6 +445,17 @@ function NorthHeightsPreview(){
       (settings.textSize==="Large"?" large-interface":"")}>
       <canvas ref={canvas} aria-label="North Heights interactive city"
         className="absolute inset-0 h-full w-full" style={{touchAction:"none"}}/>
+      {ready&&invasion&&!paused&&!mapOpen&&
+        <div data-testid="ual-score" className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded bg-slate-950/80 px-3 py-2 text-center text-xs font-bold tracking-wide text-white">
+          {invasion.phase==="error"?"UAL unavailable · retry in Pause":invasion.phase==="loading"?"UAL  /  INBOUND":
+            <>{invasion.phase==="clear"?"NORTH HEIGHTS CLEARED":"UAL"}　{invasion.kills} / {quota}
+              {invasion.phase==="active"&&invasion.armor!==undefined&&
+              <div className="mt-1 text-[10px] text-amber-300">
+                {invasion.gun?.toUpperCase()} · {invasion.armor?Math.ceil(invasion.armor*100/30)+"%":"DOWN"}
+                <div className="mt-1 h-0.5 bg-white/20"><div className="h-full bg-amber-300" style={{width:invasion.armor*100/30+"%"}}/></div>
+              </div>}
+            </>}
+        </div>}
       {ready&&aimGuideAvailable&&
        <button type="button" className="gtd-first-person-reticle"
         data-testid="lms-first-person-reticle"
@@ -621,7 +638,14 @@ function NorthHeightsPreview(){
           </div>
           <h1 className="overlay-title">{panel==="pause"?"PAUSED.":panel==="objectives"?"OBJECTIVES.":panel==="diagnostics"?"PERFORMANCE.":"SAVE / LOAD."}</h1>
           {panel==="pause"?
-            <><GTDSessionPauseActions onResume={close}
+            <><button type="button" className="mb-3 w-full rounded border border-amber-300/50 p-3 text-sm font-bold text-amber-300"
+                onClick={()=>{
+                  const start=!invasion||invasion.phase==="error";
+                  if(!controller.current?.invasion(start)){setFeedback("Start outside on foot as Reese");close();return;}
+                  if(start)setHeldItem("m4a1");
+                  close();
+                }}>{invasion&&invasion.phase!=="error"?"End UAL invasion":"Start UAL invasion"}</button>
+              <GTDSessionPauseActions onResume={close}
               onObjectives={()=>setPanel("objectives")}
               onSettings={()=>setPanel("settings")}
               onSave={()=>setPanel("save")}/>

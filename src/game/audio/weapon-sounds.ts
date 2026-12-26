@@ -113,6 +113,11 @@ export class WeaponSounds {
     gain.gain.setTargetAtTime(0,tail,.006);
     source.stop(tail+.024);
   }
+  hostile(gun:Gun|"vesper"|"hit",distance:number){
+    const level=.32/(1+distance*.08);
+    if(gun==="hit")this.play(8,level,1.16);
+    else this.play(gun==="vesper"?2:profiles[gun].take,level,gun==="vesper"?.74:1,0,5800);
+  }
   shot(gun:Gun,space:ShotSpace){
     const p=profiles[gun],m=reportMix(space);
     const t=m.delay,level=p.gain*m.gain,rate=.97+Math.random()*.06;

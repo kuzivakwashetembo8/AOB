@@ -338,6 +338,9 @@ export class ProceduralVehicleAudio021 {
     oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
     oscillator.start(now);oscillator.stop(now+.145);
   }
+  hostile(gun:ReeseWeaponId001|"vesper"|"hit",distance:number){
+    if(!this.paused&&!this.hidden&&!this.volume.muted)this.weapons?.hostile(gun,distance);
+  }
   weaponShot(weapon:ReeseWeaponId001,space:ShotSpace){
     if(!this.paused&&!this.hidden&&!this.volume.muted)this.weapons?.shot(weapon,space);
   }

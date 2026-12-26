@@ -99,6 +99,7 @@ export function selectUalDrivingLoop<T extends {name:string}>(groups:readonly T[
 }
 
 export type LoadedMeridiaCharacter = VoightPrototype & {
+  clips:AnimationGroup[];
   readonly witness: Mesh;
   readonly report: () => CharacterTrialReport;
   sampleFootstep: (clock: FootstepClock) => number | null;
@@ -253,6 +254,7 @@ export async function loadMeridiaCharacterTrial(scene: Scene, soldier=false): Pr
   };
   return {
     root,
+    clips:imported.animationGroups,
     witness,
     report: (): CharacterTrialReport => ({
       ...reportInfo, activeAnimation: activeName, visualForwardDeg,
